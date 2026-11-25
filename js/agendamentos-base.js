@@ -568,6 +568,12 @@ function agFiltrarLista(lista, incluirBusca = true) {
   if (agFiltroCorretor) out = out.filter(item => agCorretorFiltroValor(item) === agFiltroCorretor);
   if (incluirBusca && agBusca.trim()) {
     const termo = agNormalizarTexto(agBusca);
+    // O telefone fica salvo formatado (ex: "(41) 99271-1419"), entao buscar
+    // so pelos digitos (ex: "41992711419") nunca batia com o texto cru.
+    // Por isso, alem da busca de texto normal, quando o termo digitado tiver
+    // digitos, comparamos tambem so os digitos do telefone do item com os
+    // digitos do termo buscado.
+    const termoDigitos = agTelefoneDigitos(agBusca);
     out = out.filter(item => {
       const pilha = [
         item.cliente,
@@ -578,7 +584,12 @@ function agFiltrarLista(lista, incluirBusca = true) {
         item.tipoVisita,
         item.canalAgendamento
       ].map(agNormalizarTexto).join(' ');
-      return pilha.includes(termo);
+      if (pilha.includes(termo)) return true;
+      if (termoDigitos) {
+        const telefoneDigitos = agTelefoneDigitos(item.telefone);
+        if (telefoneDigitos && telefoneDigitos.includes(termoDigitos)) return true;
+      }
+      return false;
     });
   }
   return out;
