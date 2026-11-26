@@ -9,6 +9,13 @@ zSetState('state.auth.role', role);
 zSetState('state.auth.usuarioLogado', usuarioLogado);
 zSetState('state.auth.senhasIndividuais', SENHAS_INDIVIDUAIS);
 
+// Restricao temporaria pedida pelo diretor em 26/11/2026: o modulo de
+// Agendamentos fica disponivel somente para o perfil Dono, nos demais
+// perfis o item some do menu e a navegacao direta fica bloqueada. Para
+// liberar de volta para todos, e so acrescentar os perfis desejados
+// nesta lista (ex: ['dono','dir','ger','cap','cor','fin','rh']).
+const AG_PERFIS_PERMITIDOS_AGENDAMENTOS = ['dono'];
+
 const RD = {
   dono: { av:'DO',  nome:'Dono',       role:'Dono'           },
   fin:  { av:'FI',  nome:'Financeiro', role:'Master / Admin' },
@@ -315,6 +322,8 @@ function atualizarTopbar(usuario, rv) {
   if (sbFolha) sbFolha.style.display = ['dono','fin'].includes(rv) ? 'flex' : 'none';
   const sbRh = document.getElementById('sb-rh');
   if (sbRh) sbRh.style.display = ['dono','dir','fin','rh'].includes(rv) ? 'flex' : 'none';
+  const sbAgendamentos = document.getElementById('sb-agendamentos');
+  if (sbAgendamentos) sbAgendamentos.style.display = AG_PERFIS_PERMITIDOS_AGENDAMENTOS.includes(rv) ? 'flex' : 'none';
   const sbEnvios = document.getElementById('sb-envios');
   if (sbEnvios) sbEnvios.style.display = ['dono','dir','fin','rh','ger'].includes(rv) ? 'flex' : 'none';
   document.getElementById('sb-av').textContent    = ini(usuario.nome);
@@ -341,6 +350,8 @@ function trocaRole(novoRole = '') {
   if (sbFolha) sbFolha.style.display = ['dono','fin'].includes(role) ? 'flex' : 'none';
   const sbRh = document.getElementById('sb-rh');
   if (sbRh) sbRh.style.display = ['dono','dir','fin','rh'].includes(role) ? 'flex' : 'none';
+  const sbAgendamentos = document.getElementById('sb-agendamentos');
+  if (sbAgendamentos) sbAgendamentos.style.display = AG_PERFIS_PERMITIDOS_AGENDAMENTOS.includes(role) ? 'flex' : 'none';
   const sbEnvios = document.getElementById('sb-envios');
   if (sbEnvios) sbEnvios.style.display = ['dono','dir','fin','rh','ger'].includes(role) ? 'flex' : 'none';
   if (!['dono','dir','fin','rh'].includes(role) && !document.getElementById('mod-rh').classList.contains('hidden')) {
@@ -352,6 +363,10 @@ function trocaRole(novoRole = '') {
     setMod('dashboard', btnDashboard || undefined);
   }
   if (!['dono','fin'].includes(role) && !document.getElementById('mod-reembolsos-ato').classList.contains('hidden')) {
+    const btnDashboard = document.getElementById('sb-dashboard');
+    setMod('dashboard', btnDashboard || undefined);
+  }
+  if (!AG_PERFIS_PERMITIDOS_AGENDAMENTOS.includes(role) && !document.getElementById('mod-agendamentos').classList.contains('hidden')) {
     const btnDashboard = document.getElementById('sb-dashboard');
     setMod('dashboard', btnDashboard || undefined);
   }
@@ -425,6 +440,10 @@ function setMod(m, el) {
   }
   if (m === 'reembolsos-ato' && !['dono','fin'].includes(role)) {
     showToast(zUiText('🔒'), zUiText('Somente Dono ou Financeiro podem acessar os Reembolsos de ATO.'));
+    return;
+  }
+  if (m === 'agendamentos' && !AG_PERFIS_PERMITIDOS_AGENDAMENTOS.includes(role)) {
+    showToast(zUiText('🔒'), zUiText('O modulo de Agendamentos esta temporariamente disponivel apenas para o Dono.'));
     return;
   }
   try { localStorage.setItem('zel_ultimo_modulo', m); } catch (e) {}

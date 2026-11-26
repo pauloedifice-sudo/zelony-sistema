@@ -675,6 +675,11 @@ function verificarPendenciasAgendamento(opcoes = {}) {
 
 function iniciarMonitorTratativaAgendamento() {
   encerrarMonitorTratativaAgendamento();
+  // Enquanto o modulo de Agendamentos estiver restrito (ver
+  // AG_PERFIS_PERMITIDOS_AGENDAMENTOS em auth.js), ninguem fora dessa lista
+  // deve ser forcado a dar tratativa/feedback em um modulo que nem aparece
+  // mais para o perfil dele.
+  if (typeof AG_PERFIS_PERMITIDOS_AGENDAMENTOS !== 'undefined' && !AG_PERFIS_PERMITIDOS_AGENDAMENTOS.includes(role)) return;
   agMonitorarAgendaCompartilhada({
     forcar: true,
     renderizar: agModuloVisivel(),
