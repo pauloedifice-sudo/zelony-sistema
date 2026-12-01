@@ -174,6 +174,7 @@ function getHistVisual(h){
   if(h.tipo==='edicao') return {label:'✏️ Edição registrada',color:'#3060B8'};
   if(h.tipo==='distrato') return {label:'⚠️ Distrato',color:'#C05030'};
   if(h.tipo==='reversao') return {label:'↩ Etapa revertida',color:'#C08020'};
+  if(h.tipo==='reversao_distrato') return {label:'↩️ Distrato revertido',color:'#2E7E5E'};
   if(h.tipo==='bonus_gestao'){
     const meta=typeof bonusStatusMeta==='function'?bonusStatusMeta(h.bonusStatus||'pendente'):{label:'Gestão do bonus',color:'#2E7E5E'};
     return {label:`🎁 Gestão do bonus${meta.label?`: ${zUiText(meta.label)}`:''}`,color:meta.color||'#2E7E5E'};
@@ -375,6 +376,7 @@ function showVDetail(id){
         </div>
       </div>
       ${['dir','fin','dono'].includes(role)&&!v.distratada?`<div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;"><button onclick="abrirEditVenda(${v.id})" style="background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px 12px;font-size:11px;color:var(--ts);cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;" onmouseover="this.style.borderColor='var(--gold)'" onmouseout="this.style.borderColor='var(--bd)'">${zUiText('✏️ Editar')}</button><button onclick="abrirTrocarCorretor(${v.id})" style="background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px 12px;font-size:11px;color:var(--ts);cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;" onmouseover="this.style.borderColor='var(--gold)'" onmouseout="this.style.borderColor='var(--bd)'">${zUiText('🔁 Trocar corretor')}</button><button onclick="abrirDistrato(${v.id})" style="background:#FEF0EC;border:1px solid #E0A090;border-radius:6px;padding:5px 12px;font-size:11px;color:#C05030;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;">${zUiText('⚠️ Distrato')}</button></div>`:''}
+      ${['dir','fin','dono'].includes(role)&&v.distratada?`<div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;"><button onclick="reverterDistrato(${v.id})" style="background:#E8F5EE;border:1px solid #80C8A0;border-radius:6px;padding:5px 12px;font-size:11px;color:#2E7E5E;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;">${zUiText('↩️ Reverter distrato')}</button></div>`:''}
     </div>
   </div>
   <div class="mets">${mH}</div>

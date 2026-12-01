@@ -120,6 +120,7 @@ function histAfetaFluxo(h){
   return h.tipo!=='edicao'
     && h.tipo!=='distrato'
     && h.tipo!=='reversao'
+    && h.tipo!=='reversao_distrato'
     && h.tipo!=='bonus_gestao'
     && h.tipo!=='obs'
     && h.tipo!=='pend_comercial'
@@ -1689,6 +1690,38 @@ function confirmarDistrato(){
     renderFiltros(); renderVList(); showVDetail(v.id);
     console.error('Erro ao registrar distrato:', e);
     showToast(zUiText('❌'),zUiText('Falha ao registrar distrato no banco. Tente novamente.'));
+  });
+}
+
+// Reverte um distrato feito por engano, voltando a venda para ativa. Nao abre
+// modal (diferente de abrirDistrato): e uma correcao pontual, entao so marca
+// a venda como ativa de novo e registra uma observacao no historico contando
+// o que aconteceu, para ficar rastreavel.
+function reverterDistrato(id){
+  if(!['dir','fin','dono'].includes(role)){showToast(zUiText('⚠️'),zUiText('Sem permissão para reverter distrato.'));return;}
+  if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({mensagem:'Sem conexão com o Supabase. A reversão do distrato está bloqueada no modo consulta.'})) return;
+  const v=VENDAS.find(x=>x.id===id);
+  if(!v||!v.distratada)return;
+  const original=JSON.parse(JSON.stringify(v));
+  const quem=usuarioLogado?usuarioLogado.nome.split(' ')[0]:'Sistema';
+  v.distratada=false;
+  v.dataDistrato='';
+  v.hist.push(criarRegistroHistorico({
+    e:v.etapa,
+    u:quem,
+    o:'Distrato revertido: venda reativada.',
+    tipo:'reversao_distrato'
+  }));
+  dbAtualizarVenda(v).then(()=>{
+    salvarLS();
+    renderFiltros(); renderVList(); showVDetail(v.id);
+    atualizarBadgeNotificacoes();
+    showToast(zUiText('✅'),zUiText('Distrato revertido. Venda ativa novamente.'));
+  }).catch(e=>{
+    Object.assign(v, original);
+    renderFiltros(); renderVList(); showVDetail(v.id);
+    console.error('Erro ao reverter distrato:', e);
+    showToast(zUiText('❌'),zUiText('Falha ao reverter o distrato no banco. Tente novamente.'));
   });
 }
 
