@@ -111,7 +111,7 @@ function formatCurrencyPtBr(value: unknown) {
   }).format(toNumber(value, 0));
 }
 
-function firstName(name: unknown) {
+export function firstName(name: unknown) {
   return String(name || "").trim().split(/\s+/).filter(Boolean)[0] || "";
 }
 
@@ -462,6 +462,25 @@ export function buildNotificationMessage(params: {
     return buildDistratoMessage(venda, recipient, responsavel);
   }
   return buildStageMessage(venda, etapaAnterior, etapaNova, responsavel, recipient);
+}
+
+export const GOOGLE_REVIEW_LINK = "https://share.google/IjNjkMcmyI0cVOVSY";
+
+export function buildAvaliacaoGoogleMessage(proponenteNome: unknown) {
+  const nome = firstName(proponenteNome);
+  const saudacao = nome ? `Olá, ${nome}!` : "Olá!";
+  return [
+    "Zelony Imóveis",
+    "",
+    saudacao,
+    "",
+    "Muito obrigado pela confiança em fechar esse processo com a Zelony Imóveis! Ficamos muito felizes em fazer parte dessa conquista.",
+    "",
+    "Se puder, deixe sua avaliação sobre a sua experiência com a gente no Google — isso nos ajuda muito a continuar crescendo:",
+    GOOGLE_REVIEW_LINK,
+    "",
+    "Mais uma vez, muito obrigado e conte sempre com a gente!",
+  ].join("\n");
 }
 
 export function dedupeRecipients<T extends { phone: string }>(items: T[]) {

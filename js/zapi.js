@@ -202,7 +202,29 @@ async function dispararNotificacaoDistratoVendaZapi(payload = {}, opcoes = {}) {
   });
 }
 
+async function dispararAvaliacaoGoogleClienteZapi(payload = {}, opcoes = {}) {
+  if (!payload || !payload.vendaId) return { ok: false, ignorado: true };
+  try {
+    const resposta = await zapiInvocarFunction('zapi-venda-avaliacao-google', payload);
+    zapiRemoverPendencia('zapi-venda-avaliacao-google', payload);
+    return resposta;
+  } catch (erro) {
+    console.warn('Falha ao disparar pedido de avaliacao Google ao cliente:', erro);
+    zapiRegistrarPendencia('zapi-venda-avaliacao-google', payload, {
+      mensagemFalha: opcoes.mensagemFalha,
+      erro: erro && (erro.message || erro)
+    });
+    if (opcoes.avisar !== false) {
+      zapiAvisarFalhaPontual(
+        opcoes.mensagemFalha || 'A etapa foi atualizada, mas o pedido de avaliação do Google ao cliente ficou pendente neste navegador. O sistema vai tentar reenviar automaticamente.'
+      );
+    }
+    throw erro;
+  }
+}
+
 window.dispararNotificacaoVendaZapi = dispararNotificacaoVendaZapi;
+window.dispararAvaliacaoGoogleClienteZapi = dispararAvaliacaoGoogleClienteZapi;
 window.dispararNotificacaoEvolucaoVendaZapi = dispararNotificacaoEvolucaoVendaZapi;
 window.dispararNotificacaoCadastroVendaZapi = dispararNotificacaoCadastroVendaZapi;
 window.dispararNotificacaoDistratoVendaZapi = dispararNotificacaoDistratoVendaZapi;
@@ -227,6 +249,7 @@ zRegisterModule('zapi', {
   dispararNotificacaoCadastroVendaZapi,
   dispararNotificacaoDistratoVendaZapi,
   dispararNotificacaoEvolucaoVendaZapi,
+  dispararAvaliacaoGoogleClienteZapi,
   zapiListarPendenciasLocal,
   zapiContarPendenciasLocal,
   zapiTentarReprocessarPendencias

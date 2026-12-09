@@ -5,6 +5,7 @@
 const ETAPAS=['Aguardando demanda','Entrevista','Ass. formulários','Envio CEHOP','Entrevista Caixa','Aguard. Ass. CEF','Assinado CEF','Nota emitida','Comissão recebida'];
 const PRAZOS_ETAPA=[null,5,5,6,3,3,4,15,null];
 const ETAPA_NOTA_EMITIDA=ETAPAS.indexOf('Nota emitida');
+const ETAPA_COMISSAO_RECEBIDA=ETAPAS.indexOf('Comissão recebida');
 const RH_COMISSAO_NOVAS_VENDAS=Object.freeze({
   ativa:false,
   percentual:0.001,
@@ -1397,6 +1398,12 @@ async function confirmAv(){
         etapaNova:v.etapa,
         responsavel:quemAvancou
       },{avisar:true}).catch(err=>console.warn('Falha na notificacao Z-API da venda:',err));
+    }
+    if(v.etapa===ETAPA_COMISSAO_RECEBIDA&&typeof dispararAvaliacaoGoogleClienteZapi==='function'){
+      dispararAvaliacaoGoogleClienteZapi({
+        vendaId:v.id,
+        responsavel:quemAvancou
+      }).catch(err=>console.warn('Falha ao disparar pedido de avaliacao Google ao cliente:',err));
     }
   }catch(e){
     Object.assign(v,original);
