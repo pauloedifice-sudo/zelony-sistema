@@ -1,0 +1,262 @@
+import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
+import { createServiceClient } from "../_shared/supabase.ts";
+import { normalizePhoneToZapi } from "../_shared/zapi.ts";
+
+type VendaRecord = {
+  id: number;
+  ref_local?: string | null;
+  cliente?: string | null;
+  proponente1?: string | null;
+  proponente2?: string | null;
+  telefone1?: string | null;
+  telefone2?: string | null;
+  etapa?: number | null;
+  distratada?: boolean | null;
+  comissao_recebida_em?: string | null;
+};
+
+type ProponenteAlvo = {
+  papel: "proponente1" | "proponente2";
+  nome: string;
+  telefoneBruto: string;
+};
+
+const ETAPA_COMISSAO_RECEBIDA = 8;
+const DIAS_ESPERA = 3;
+
+const INDIQUE_GANHE_IMAGE_URL = "https://zelonyimoveisapp.com.br/assets/indique-e-ganhe.png";
+
+const INDIQUE_GANHE_CAPTION = `🥩 *Que tal ganhar um jantar por nossa conta?*
+
+Conhece algum amigo ou familiar que deseja conquistar a casa própria? Indique essa pessoa e, se ela comprar um imóvel conosco, você ganha um jantar para duas pessoas no *Batel Grill ou Jardins Grill!*
+
+*Como participar?*
+
+É muito simples! Basta enviar o nome e o telefone da pessoa indicada, com a autorização dela, aqui neste WhatsApp. Nossa equipe entrará em contato e cuidará de todo o atendimento.
+
+🎁 *E o melhor: não existe limite de indicações!*
+
+A cada compra realizada através de uma indicação sua, você ganha um novo voucher. Indicou 5 pessoas e todas compraram? São 5 jantares por nossa conta!
+
+❤️ O voucher é para duas pessoas, então já escolha aquela pessoa especial para desfrutar desse momento com você.
+
+*Já pensou em alguém? Envie sua indicação agora mesmo!*
+
+Zelony Imóveis | Realizando sonhos e premiando boas indicações.`;
+
+function getEnvOrThrow(name: string) {
+  const value = Deno.env.get(name);
+  if (!value) throw new Error(`Missing environment variable: ${name}`);
+  return value;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+
+  if (req.method !== "POST" && req.method !== "GET") {
+    return jsonResponse({ error: "Method not allowed" }, { status: 405 });
+  }
+
+  try {
+    const supabase = createServiceClient();
+
+    const limiteSuperior = new Date();
+    limiteSuperior.setDate(limiteSuperior.getDate() - DIAS_ESPERA);
+
+    const { data: vendas, error: vendasError } = await supabase
+      .from("vendas")
+      .select(
+        "id,ref_local,cliente,proponente1,proponente2,telefone1,telefone2,etapa,distratada,comissao_recebida_em",
+      )
+      .eq("etapa", ETAPA_COMISSAO_RECEBIDA)
+      .eq("distratada", false)
+      .not("comissao_recebida_em", "is", null)
+      .lte("comissao_recebida_em", limiteSuperior.toISOString());
+
+    if (vendasError) {
+      throw new Error(`Falha ao buscar vendas: ${vendasError.message}`);
+    }
+
+    const instanceId = getEnvOrThrow("ZAPI_INSTANCE_ID");
+    const token = getEnvOrThrow("ZAPI_INSTANCE_TOKEN");
+    const clientToken = getEnvOrThrow("ZAPI_CLIENT_TOKEN");
+    const delayMessage = Number(Deno.env.get("ZAPI_DELAY_MESSAGE") || "0");
+    const apiBase = `https://api.z-api.io/instances/${instanceId}/token/${token}`;
+
+    const summary = {
+      ok: true,
+      vendasAnalisadas: (vendas || []).length,
+      sent: 0,
+      skipped: 0,
+      failed: 0,
+      notifications: [] as Array<Record<string, unknown>>,
+    };
+
+    for (const vendaRaw of (vendas || []) as VendaRecord[]) {
+      const venda = vendaRaw;
+
+      const alvos: ProponenteAlvo[] = [];
+      if (String(venda.proponente1 || "").trim()) {
+        alvos.push({
+          papel: "proponente1",
+          nome: String(venda.proponente1).trim(),
+          telefoneBruto: String(venda.telefone1 || ""),
+        });
+      }
+      if (String(venda.proponente2 || "").trim()) {
+        alvos.push({
+          papel: "proponente2",
+          nome: String(venda.proponente2).trim(),
+          telefoneBruto: String(venda.telefone2 || ""),
+        });
+      }
+
+      for (const alvo of alvos) {
+        const phone = normalizePhoneToZapi(alvo.telefoneBruto);
+        const dedupeKey = `venda:${venda.id}|evento:indique_ganhe|proponente:${alvo.papel}`;
+
+        const { data: existing } = await supabase
+          .from("venda_notificacoes_zapi")
+          .select("id,status")
+          .eq("dedupe_key", dedupeKey)
+          .maybeSingle();
+
+        if (existing) {
+          summary.skipped += 1;
+          continue;
+        }
+
+        if (!phone) {
+          await supabase.from("venda_notificacoes_zapi").upsert(
+            {
+              venda_id: venda.id,
+              venda_ref_local: venda.ref_local || null,
+              etapa_nova: ETAPA_COMISSAO_RECEBIDA,
+              etapa_nova_nome: "Comissão recebida",
+              responsavel_avanco: "Sistema",
+              destinatario_nome: alvo.nome,
+              destinatario_papel: alvo.papel,
+              destinatario_papeis: [alvo.papel],
+              telefone_bruto: alvo.telefoneBruto || null,
+              telefone_e164: null,
+              mensagem: INDIQUE_GANHE_CAPTION,
+              status: "sem_telefone",
+              tentativas: 0,
+              dedupe_key: dedupeKey,
+              erro: "Proponente sem telefone válido para envio na Z-API.",
+              atualizado_em: new Date().toISOString(),
+            },
+            { onConflict: "dedupe_key" },
+          );
+          summary.skipped += 1;
+          continue;
+        }
+
+        const sendPayload: Record<string, unknown> = {
+          phone,
+          image: INDIQUE_GANHE_IMAGE_URL,
+          caption: INDIQUE_GANHE_CAPTION,
+        };
+        if (Number.isFinite(delayMessage) && delayMessage > 0) sendPayload.delayMessage = delayMessage;
+
+        const response = await fetch(`${apiBase}/send-image`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Client-Token": clientToken,
+          },
+          body: JSON.stringify(sendPayload),
+        });
+
+        let responseBody: Record<string, unknown> | null = null;
+        try {
+          responseBody = await response.json();
+        } catch (_error) {
+          responseBody = null;
+        }
+
+        if (!response.ok) {
+          const errorText = responseBody && (responseBody.error || responseBody.message)
+            ? String(responseBody.error || responseBody.message)
+            : `Falha HTTP ${response.status} ao enviar para a Z-API.`;
+          await supabase.from("venda_notificacoes_zapi").insert({
+            venda_id: venda.id,
+            venda_ref_local: venda.ref_local || null,
+            etapa_nova: ETAPA_COMISSAO_RECEBIDA,
+            etapa_nova_nome: "Comissão recebida",
+            responsavel_avanco: "Sistema",
+            destinatario_nome: alvo.nome,
+            destinatario_papel: alvo.papel,
+            destinatario_papeis: [alvo.papel],
+            telefone_bruto: alvo.telefoneBruto || null,
+            telefone_e164: phone,
+            mensagem: INDIQUE_GANHE_CAPTION,
+            status: "falha",
+            tentativas: 1,
+            dedupe_key: dedupeKey,
+            erro: errorText,
+            zapi_instance_id: instanceId,
+            payload_envio: sendPayload,
+            atualizado_em: new Date().toISOString(),
+          });
+          summary.failed += 1;
+          summary.notifications.push({
+            vendaId: venda.id,
+            destinatario: alvo.nome,
+            phone,
+            status: "falha",
+            error: errorText,
+          });
+          continue;
+        }
+
+        await supabase.from("venda_notificacoes_zapi").insert({
+          venda_id: venda.id,
+          venda_ref_local: venda.ref_local || null,
+          etapa_nova: ETAPA_COMISSAO_RECEBIDA,
+          etapa_nova_nome: "Comissão recebida",
+          responsavel_avanco: "Sistema",
+          destinatario_nome: alvo.nome,
+          destinatario_papel: alvo.papel,
+          destinatario_papeis: [alvo.papel],
+          telefone_bruto: alvo.telefoneBruto || null,
+          telefone_e164: phone,
+          mensagem: INDIQUE_GANHE_CAPTION,
+          status: "enfileirada",
+          tentativas: 1,
+          dedupe_key: dedupeKey,
+          zapi_instance_id: instanceId,
+          zapi_zaap_id: responseBody?.zaapId ? String(responseBody.zaapId) : null,
+          zapi_message_id: responseBody?.messageId
+            ? String(responseBody.messageId)
+            : responseBody?.id
+            ? String(responseBody.id)
+            : null,
+          payload_envio: {
+            request: sendPayload,
+            response: responseBody,
+          },
+          enviado_em: new Date().toISOString(),
+          atualizado_em: new Date().toISOString(),
+        });
+        summary.sent += 1;
+        summary.notifications.push({
+          vendaId: venda.id,
+          destinatario: alvo.nome,
+          phone,
+          status: "enfileirada",
+          messageId: responseBody?.messageId || responseBody?.id || null,
+        });
+      }
+    }
+
+    return jsonResponse(summary);
+  } catch (error) {
+    console.error("zapi-venda-indique-ganhe", error);
+    return jsonResponse({
+      error: error instanceof Error ? error.message : String(error),
+    }, { status: 500 });
+  }
+});

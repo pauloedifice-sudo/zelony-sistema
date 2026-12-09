@@ -1399,11 +1399,14 @@ async function confirmAv(){
         responsavel:quemAvancou
       },{avisar:true}).catch(err=>console.warn('Falha na notificacao Z-API da venda:',err));
     }
-    if(v.etapa===ETAPA_COMISSAO_RECEBIDA&&typeof dispararAvaliacaoGoogleClienteZapi==='function'){
-      dispararAvaliacaoGoogleClienteZapi({
-        vendaId:v.id,
-        responsavel:quemAvancou
-      }).catch(err=>console.warn('Falha ao disparar pedido de avaliacao Google ao cliente:',err));
+    if(v.etapa===ETAPA_COMISSAO_RECEBIDA){
+      v.comissaoRecebidaEm=new Date().toISOString();
+      if(typeof dispararAvaliacaoGoogleClienteZapi==='function'){
+        dispararAvaliacaoGoogleClienteZapi({
+          vendaId:v.id,
+          responsavel:quemAvancou
+        }).catch(err=>console.warn('Falha ao disparar pedido de avaliacao Google ao cliente:',err));
+      }
     }
   }catch(e){
     Object.assign(v,original);
@@ -1573,7 +1576,9 @@ function voltarEtapa(id){
   if(!v||v.etapa<=0)return;
   const etapaAnterior=ETAPAS[v.etapa-1];
   const quem=usuarioLogado?usuarioLogado.nome.split(' ')[0]:'Sistema';
+  const eraComissaoRecebida=v.etapa===ETAPA_COMISSAO_RECEBIDA;
   v.etapa--;
+  if(eraComissaoRecebida) v.comissaoRecebidaEm='';
   v.hist.push(criarRegistroHistorico({e:v.etapa,u:quem,o:`Etapa revertida para: ${etapaAnterior}`,tipo:'reversao'}));
   renderFiltros(); renderVList(); showVDetail(v.id);
   atualizarBadgeNotificacoes();
