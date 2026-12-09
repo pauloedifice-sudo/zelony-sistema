@@ -62,6 +62,18 @@ Deno.serve(async (req) => {
   try {
     const supabase = createServiceClient();
 
+    let testPhoneRaw = "";
+    let testNome = "Teste";
+    try {
+      const body = await req.clone().json();
+      if (body && body.testPhone) {
+        testPhoneRaw = String(body.testPhone);
+        testNome = String(body.testNome || testNome);
+      }
+    } catch (_e) {
+      // sem corpo JSON (ex.: invocação via cron) — segue fluxo normal
+    }
+
     const limiteSuperior = new Date();
     limiteSuperior.setDate(limiteSuperior.getDate() - DIAS_ESPERA);
 
@@ -84,6 +96,66 @@ Deno.serve(async (req) => {
     const clientToken = getEnvOrThrow("ZAPI_CLIENT_TOKEN");
     const delayMessage = Number(Deno.env.get("ZAPI_DELAY_MESSAGE") || "0");
     const apiBase = `https://api.z-api.io/instances/${instanceId}/token/${token}`;
+
+    if (testPhoneRaw) {
+      const phone = normalizePhoneToZapi(testPhoneRaw);
+      if (!phone) {
+        return jsonResponse({ error: "testPhone inválido." }, { status: 400 });
+      }
+      const sendPayload: Record<string, unknown> = {
+        phone,
+        image: INDIQUE_GANHE_IMAGE_URL,
+        caption: INDIQUE_GANHE_CAPTION,
+      };
+      const response = await fetch(`${apiBase}/send-image`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Client-Token": clientToken,
+        },
+        body: JSON.stringify(sendPayload),
+      });
+      let responseBody: Record<string, unknown> | null = null;
+      try {
+        responseBody = await response.json();
+      } catch (_error) {
+        responseBody = null;
+      }
+      const dedupeKey = `teste:manual:${Date.now()}`;
+      await supabase.from("venda_notificacoes_zapi").insert({
+        venda_id: 0,
+        etapa_nova: ETAPA_COMISSAO_RECEBIDA,
+        etapa_nova_nome: "Teste manual",
+        responsavel_avanco: "Sistema",
+        destinatario_nome: testNome,
+        destinatario_papel: "teste",
+        destinatario_papeis: ["teste"],
+        telefone_bruto: testPhoneRaw,
+        telefone_e164: phone,
+        mensagem: INDIQUE_GANHE_CAPTION,
+        status: response.ok ? "enfileirada" : "falha",
+        tentativas: 1,
+        dedupe_key: dedupeKey,
+        zapi_instance_id: instanceId,
+        zapi_zaap_id: responseBody?.zaapId ? String(responseBody.zaapId) : null,
+        zapi_message_id: responseBody?.messageId
+          ? String(responseBody.messageId)
+          : responseBody?.id
+          ? String(responseBody.id)
+          : null,
+        payload_envio: { request: sendPayload, response: responseBody },
+        erro: response.ok ? null : JSON.stringify(responseBody),
+        enviado_em: response.ok ? new Date().toISOString() : null,
+        atualizado_em: new Date().toISOString(),
+      });
+      return jsonResponse({
+        ok: response.ok,
+        teste: true,
+        phone,
+        status: response.ok ? "enfileirada" : "falha",
+        response: responseBody,
+      }, { status: response.ok ? 200 : 502 });
+    }
 
     const summary = {
       ok: true,
