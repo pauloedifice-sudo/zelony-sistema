@@ -1873,7 +1873,11 @@ function abrirEditVenda(id){
   editVendaId=id;
   zSetState('state.ui.editVendaId', editVendaId);
   document.getElementById('ev-subtitulo').textContent=`Editando: ${clienteVendaTexto(v.cliente) || 'Sem cliente'}`;
-  document.getElementById('ev-cliente').value=v.cliente;
+  const evPartesCliente=clienteVendaPartes(v.cliente);
+  document.getElementById('ev-prop1').value=v.proponente1||evPartesCliente[0]||'';
+  document.getElementById('ev-prop2').value=v.proponente2||evPartesCliente[1]||'';
+  document.getElementById('ev-tel1').value=v.telefone1||'';
+  document.getElementById('ev-tel2').value=v.telefone2||'';
   const partes=v.data?v.data.split('/'):[]; const anoAtual=new Date().getFullYear();
   document.getElementById('ev-data').value=partes.length===2?`${anoAtual}-${partes[1]}-${partes[0]}`:'';
   document.getElementById('ev-produto').value=v.produto;
@@ -1906,7 +1910,7 @@ function abrirEditVenda(id){
 function setEditVendaLoading(loading){
   editVendaSalvando=loading;
   zSetState('state.ui.editVendaSalvando', editVendaSalvando);
-  ['ev-cliente','ev-data','ev-produto','ev-construtora','ev-origem','ev-unidade','ev-diretor2','ev-valor','ev-pct','ev-imp','ev-pct-cor','ev-pct-cap','ev-pct-ger','ev-pct-dir','ev-pct-dir2','ev-bonus','ev-bonus-dir','ev-bonus-dir2','ev-bonus-ger','ev-bonus-cor','ev-cca','ev-motivo']
+  ['ev-prop1','ev-prop2','ev-tel1','ev-tel2','ev-data','ev-produto','ev-construtora','ev-origem','ev-unidade','ev-diretor2','ev-valor','ev-pct','ev-imp','ev-pct-cor','ev-pct-cap','ev-pct-ger','ev-pct-dir','ev-pct-dir2','ev-bonus','ev-bonus-dir','ev-bonus-dir2','ev-bonus-ger','ev-bonus-cor','ev-cca','ev-motivo']
     .forEach(id=>{
       const el=document.getElementById(id);
       if(el) el.disabled=loading;
@@ -1944,7 +1948,14 @@ function salvarEditVenda(){
   const dataVal=document.getElementById('ev-data').value;
   const d2=new Date(dataVal+'T12:00:00');
   const meses=['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
-  v.cliente=document.getElementById('ev-cliente').value.toUpperCase().trim();
+  const evProponente1=document.getElementById('ev-prop1').value.trim().toUpperCase();
+  const evProponente2=document.getElementById('ev-prop2').value.trim().toUpperCase();
+  if(!evProponente1){document.getElementById('ev-prop1').focus();showToast(zUiText('⚠️'),zUiText('Informe o nome do 1º proponente.'));return;}
+  v.proponente1=evProponente1;
+  v.proponente2=evProponente2;
+  v.telefone1=document.getElementById('ev-tel1').value.trim();
+  v.telefone2=evProponente2?document.getElementById('ev-tel2').value.trim():'';
+  v.cliente=evProponente2?`${evProponente1} / ${evProponente2}`:evProponente1;
   v.data=`${d2.getDate().toString().padStart(2,'0')}/${(d2.getMonth()+1).toString().padStart(2,'0')}`;
   v.mes=meses[d2.getMonth()];
   v.produto=document.getElementById('ev-produto').value.trim();
@@ -2202,7 +2213,7 @@ function abrirModalVenda(){
     else{extField.style.display='none';document.getElementById('mv-corretor-ext').value='';}
     calcularPrevV();
   };
-  ['mv-cliente','mv-produto','mv-construtora','mv-valor','mv-pct','mv-pct-cor','mv-pct-cap','mv-pct-ger','mv-pct-dir','mv-pct-dir2','mv-cca','mv-bonus','mv-bonus-dir','mv-bonus-dir2','mv-bonus-ger','mv-bonus-cor','mv-corretor-ext'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  ['mv-prop1','mv-prop2','mv-tel1','mv-tel2','mv-produto','mv-construtora','mv-valor','mv-pct','mv-pct-cor','mv-pct-cap','mv-pct-ger','mv-pct-dir','mv-pct-dir2','mv-cca','mv-bonus','mv-bonus-dir','mv-bonus-dir2','mv-bonus-ger','mv-bonus-cor','mv-corretor-ext'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
   // Limpa os anexos (comprovante/contrato) da venda anterior — sem isso,
   // mvDocs e as caixas de upload continuavam mostrando o arquivo já
   // anexado no lançamento anterior ao abrir o modal para uma nova venda.
@@ -2225,7 +2236,7 @@ function abrirModalVenda(){
   document.getElementById('mvenda').classList.add('show');
   setVendaModalLoading(false);
   calcularPrevV();
-  setTimeout(()=>document.getElementById('mv-cliente').focus(),100);
+  setTimeout(()=>document.getElementById('mv-prop1').focus(),100);
 }
 function fecharMV(forcar=false){
   if(vendaSalvando&&!forcar) return;
@@ -2237,7 +2248,11 @@ function handleBackdropV(e){ if(e.target===document.getElementById('mvenda'))fec
 async function salvarVenda(){
   if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({mensagem:'Sem conexão com o Supabase. O cadastro de vendas está bloqueado no modo consulta.'})) return;
   if(vendaSalvando) return;
-  const cliente=document.getElementById('mv-cliente').value.trim().toUpperCase();
+  const proponente1=document.getElementById('mv-prop1').value.trim().toUpperCase();
+  const proponente2=document.getElementById('mv-prop2').value.trim().toUpperCase();
+  const telefone1=document.getElementById('mv-tel1').value.trim();
+  const telefone2=proponente2?document.getElementById('mv-tel2').value.trim():'';
+  const cliente=proponente2?`${proponente1} / ${proponente2}`:proponente1;
   const dataVal=document.getElementById('mv-data').value;
   const produto=document.getElementById('mv-produto').value.trim();
   const construtora=document.getElementById('mv-construtora').value.trim();
@@ -2274,7 +2289,7 @@ async function salvarVenda(){
   const bonus_pct_dir2=diretor2?lerNumeroInput('mv-bonus-dir2',0):0;
   const bonus_pct_ger=lerNumeroInput('mv-bonus-ger',0);
   const bonus_pct_cor=lerNumeroInput('mv-bonus-cor',0);
-  if(!cliente){document.getElementById('mv-cliente').focus();showToast(zUiText('⚠️'),zUiText('Informe o nome do cliente.'));return;}
+  if(!proponente1){document.getElementById('mv-prop1').focus();showToast(zUiText('⚠️'),zUiText('Informe o nome do 1º proponente.'));return;}
   if(!dataVal){document.getElementById('mv-data').focus();showToast(zUiText('⚠️'),zUiText('Informe a data da venda.'));return;}
   if(!produto){document.getElementById('mv-produto').focus();showToast(zUiText('⚠️'),zUiText('Informe o produto.'));return;}
   if(!construtora){document.getElementById('mv-construtora').focus();showToast(zUiText('⚠️'),zUiText('Informe a construtora.'));return;}
@@ -2303,7 +2318,7 @@ async function salvarVenda(){
   // seguem a configuração vigente, sem recalcular direitos já adquiridos.
   const pct_rh=pctRhNovaVenda(corretorUsuario,{corretorExterno});
   const novaVenda={
-    id:nextVendaId++,refLocal,data,mes,cliente,produto,construtora,origem,unidade,
+    id:nextVendaId++,refLocal,data,mes,cliente,proponente1,proponente2,telefone1,telefone2,produto,construtora,origem,unidade,
     corretor,capitao,gerente,diretor,diretor2,cca,
     bonus,bonus_pct_dir,bonus_pct_dir2,bonus_pct_ger,bonus_pct_cor,
     bonus_forma:bonus>0?'comissao':'',

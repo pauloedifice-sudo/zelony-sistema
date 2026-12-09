@@ -942,8 +942,13 @@
           <!-- Dados do cliente -->
           <div class="mv-section">Dados do Cliente</div>
           <div class="f-row">
-            <div class="f-field"><label>Nome do cliente</label><input type="text" id="ev-cliente" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
+            <div class="f-field"><label>1º Proponente</label><input type="text" id="ev-prop1" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
             <div class="f-field"><label>Data da venda</label><input type="date" id="ev-data"></div>
+          </div>
+          <div class="f-field"><label>2º Proponente (opcional)</label><input type="text" id="ev-prop2" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
+          <div class="f-row">
+            <div class="f-field"><label>Telefone do 1º Proponente</label><input type="tel" id="ev-tel1" placeholder="(41) 99999-9999" inputmode="numeric" maxlength="15" oninput="this.value=agFormatarTelefone(this.value)"></div>
+            <div class="f-field"><label>Telefone do 2º Proponente (opcional)</label><input type="tel" id="ev-tel2" placeholder="(41) 99999-9999" inputmode="numeric" maxlength="15" oninput="this.value=agFormatarTelefone(this.value)"></div>
           </div>
           <div class="f-row">
             <div class="f-field"><label>Produto</label><input type="text" id="ev-produto"></div>
@@ -1121,8 +1126,13 @@
           <!-- Dados do cliente -->
           <div class="mv-section">Dados do Cliente</div>
           <div class="f-row">
-            <div class="f-field"><label>Nome do cliente *</label><input type="text" id="mv-cliente" placeholder="NOME COMPLETO DO CLIENTE" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
+            <div class="f-field"><label>1º Proponente *</label><input type="text" id="mv-prop1" placeholder="NOME COMPLETO DO 1º PROPONENTE" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
             <div class="f-field"><label>Data da venda *</label><input type="date" id="mv-data"></div>
+          </div>
+          <div class="f-field"><label>2º Proponente (opcional)</label><input type="text" id="mv-prop2" placeholder="NOME COMPLETO DO 2º PROPONENTE" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
+          <div class="f-row">
+            <div class="f-field"><label>Telefone do 1º Proponente</label><input type="tel" id="mv-tel1" placeholder="(41) 99999-9999" inputmode="numeric" maxlength="15" oninput="this.value=agFormatarTelefone(this.value)"></div>
+            <div class="f-field"><label>Telefone do 2º Proponente (opcional)</label><input type="tel" id="mv-tel2" placeholder="(41) 99999-9999" inputmode="numeric" maxlength="15" oninput="this.value=agFormatarTelefone(this.value)"></div>
           </div>
           <div class="f-row">
             <div class="f-field"><label>Produto / Empreendimento *</label><input type="text" id="mv-produto" placeholder="Ex: Palm Coast, Kentucky..."></div>

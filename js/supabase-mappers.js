@@ -371,7 +371,10 @@ function mapVendaIn(v){
   const imposto=parseFloat(v.imp);
   const bonusHist=extrairUltimaGestaoBonusHistorico(v&&v.hist);
   const venda={
-    id:v.id,data:v.data,mes:normalizarMesVenda(v.mes),cliente:v.cliente,produto:v.produto,
+    id:v.id,data:v.data,mes:normalizarMesVenda(v.mes),cliente:v.cliente,
+    proponente1:String(v.proponente1||''),proponente2:String(v.proponente2||''),
+    telefone1:String(v.telefone1||''),telefone2:String(v.telefone2||''),
+    produto:v.produto,
     construtora:normalizarCampoSistema(v.construtora),origem:normalizarCampoSistema(v.origem),unidade:normalizarCampoSistema(v.unidade),
     corretor:normalizarCampoSistema(v.corretor),capitao:normalizarCampoSistema(v.capitao),gerente:normalizarCampoSistema(v.gerente),diretor:normalizarCampoSistema(v.diretor),
     diretor2:normalizarCampoSistema(v.diretor2||''),cca:normalizarCampoSistema(v.cca||''),
@@ -401,7 +404,10 @@ function mapVendaOut(v){
   const bonusForma=String(v.bonus_forma||v.bonusForma||(bonusHist&&bonusHist.forma)||'').trim();
   const bonusStatus=String(v.bonus_status||v.bonusStatus||(bonusHist&&bonusHist.status)||'').trim();
   return{
-    data:v.data,mes:normalizarMesVenda(v.mes),cliente:v.cliente,produto:v.produto,
+    data:v.data,mes:normalizarMesVenda(v.mes),cliente:v.cliente,
+    proponente1:String(v.proponente1||''),proponente2:String(v.proponente2||''),
+    telefone1:String(v.telefone1||''),telefone2:String(v.telefone2||''),
+    produto:v.produto,
     construtora:normalizarCampoSistema(v.construtora),origem:normalizarCampoSistema(v.origem),unidade:normalizarCampoSistema(v.unidade),
     corretor:normalizarCampoSistema(v.corretor),capitao:normalizarCampoSistema(v.capitao),gerente:normalizarCampoSistema(v.gerente),diretor:normalizarCampoSistema(v.diretor),
     valor:v.valor,pct:v.pct,imp:v.imp,pct_cor:v.pct_cor,pct_cap:v.pct_cap,
