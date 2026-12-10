@@ -62,7 +62,10 @@ test('renderiza colunas solicitadas e total da folha', () => {
   ctx.document = { getElementById: id => id === 'folha-pagamento-content' ? target : null };
   vm.runInContext('folhaCarregada = true;', ctx);
   ctx.renderFolhaPagamento();
-  assert.match(target.innerHTML, /NOME<\/th><th>CPF<\/th><th>FUNÇÃO<\/th><th>SALÁRIO<\/th><th>CHAVE PIX<\/th><th>BANCO/);
+  assert.match(target.innerHTML, /COLABORADOR<\/th><th>CPF<\/th><th class="fp-right">SALÁRIO<\/th><th>CHAVE PIX<\/th><th>BANCO/);
+  assert.match(target.innerHTML, /ASSISTENTE/);
+  assert.match(target.innerHTML, /Média salarial/);
+  assert.match(target.innerHTML, /R\$\s3\.125,00/);
   assert.match(target.innerHTML, /R\$\s6\.250,00/);
   assert.match(target.innerHTML, /ANA SILVA/);
 });
@@ -151,7 +154,7 @@ test('primeira carga mostra o indicador girando no lugar de numeros zerados', ()
   assert.match(target.innerHTML, /folha-spinner/);
   assert.match(target.innerHTML, /Carregando a folha de pagamento/);
   assert.doesNotMatch(target.innerHTML, /Nenhum colaborador cadastrado/);
-  assert.doesNotMatch(target.innerHTML, /VALOR TOTAL DA FOLHA/);
+  assert.doesNotMatch(target.innerHTML, /Total mensal/);
   assert.match(target.innerHTML, /onclick="folhaAbrirNovo\(\)" disabled/);
 });
 
