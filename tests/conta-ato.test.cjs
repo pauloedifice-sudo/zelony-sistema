@@ -287,3 +287,12 @@ test('cliente aplica a entrada fechada pelo reembolso e desfaz ao excluir', asyn
   assert.equal(lista[0].situacao, 'na_conta');
   assert.equal(marcada, 1);
 });
+
+test('telas de modulo protegido rolam e nao estouram a largura', () => {
+  const css = fs.readFileSync(path.join(root, 'css/styles.css'), 'utf8');
+  const bloco = css.match(/\.folha-wrap\{[^}]*\}/);
+  assert.ok(bloco);
+  assert.match(bloco[0], /overflow-y:auto/);
+  assert.match(bloco[0], /min-width:0/);
+  assert.match(bloco[0], /flex:1/);
+});

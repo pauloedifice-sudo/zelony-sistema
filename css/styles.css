@@ -6052,7 +6052,11 @@ tr:hover td{
 
 /* Folha de Pagamento */
 .folha-wrap{
-  min-height:100%;
+  flex:1;
+  min-width:0;
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
 }
 
 .folha-shell{
