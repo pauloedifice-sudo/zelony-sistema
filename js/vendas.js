@@ -4,6 +4,9 @@
 // ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ CONSTANTES ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬
 const ETAPAS=['Aguardando demanda','Entrevista','Ass. formulários','Envio CEHOP','Entrevista Caixa','Aguard. Ass. CEF','Assinado CEF','Nota emitida','Comissão recebida'];
 const PRAZOS_ETAPA=[null,5,5,6,3,3,4,15,null];
+// Imposto sugerido na Nova Venda (12,75% desde out/2026, decidido pelo César em 10/12/2026).
+const IMPOSTO_PADRAO_NOVA_VENDA=0.1275;
+const IMPOSTO_PADRAO_NOVA_VENDA_TEXTO='12,75';
 const ETAPA_NOTA_EMITIDA=ETAPAS.indexOf('Nota emitida');
 const ETAPA_COMISSAO_RECEBIDA=ETAPAS.indexOf('Comissão recebida');
 const RH_COMISSAO_NOVAS_VENDAS=Object.freeze({
@@ -2259,7 +2262,9 @@ function abrirModalVenda(){
   if(pbw) pbw.style.display='none';
   const extWrap=document.getElementById('mv-corretor-ext-wrap');
   if(extWrap) extWrap.style.display='none';
-  document.getElementById('mv-imp').value='11';
+  document.getElementById('mv-imp').value=IMPOSTO_PADRAO_NOVA_VENDA_TEXTO;
+  const resumoRodapeMv=document.getElementById('mvx-foot-sum');
+  if(resumoRodapeMv) resumoRodapeMv.innerHTML='';
   document.getElementById('mv-data').value=new Date().toISOString().split('T')[0];
   document.getElementById('mv-origem').value='Indicação';
   setNovaVendaRefLocal(novaVendaCriarRefLocal());
@@ -2308,7 +2313,7 @@ async function salvarVenda(){
   const cca=typeof zNormalizarCampoTexto==='function'?zNormalizarCampoTexto(document.getElementById('mv-cca').value):document.getElementById('mv-cca').value.trim();
   const valor=lerNumeroInput('mv-valor',0);
   const pct=lerPercentualInput('mv-pct',0);
-  const imp=lerPercentualInput('mv-imp',0.11);
+  const imp=lerPercentualInput('mv-imp',IMPOSTO_PADRAO_NOVA_VENDA);
   const pct_cor=lerPercentualInput('mv-pct-cor',0);
   const pct_cap=lerPercentualInput('mv-pct-cap',0);
   const pct_ger=lerPercentualInput('mv-pct-ger',0);
@@ -2444,7 +2449,7 @@ zRegisterModule('vendas', {
 function calcularPrevV(){
   const val=lerNumeroInput('mv-valor',0);
   const pct=lerPercentualInput('mv-pct',0);
-  const imp=lerPercentualInput('mv-imp',0.11);
+  const imp=lerPercentualInput('mv-imp',IMPOSTO_PADRAO_NOVA_VENDA);
   const pct_cor=lerPercentualInput('mv-pct-cor',0);
   const pct_cap=lerPercentualInput('mv-pct-cap',0);
   const pct_ger=lerPercentualInput('mv-pct-ger',0);
@@ -2460,6 +2465,8 @@ function calcularPrevV(){
   if(!pv)return;
   const temValores=val>0||pct>0||pct_cor>0||pct_cap>0||pct_ger>0||pct_dir>0||pct_dir2>0;
   pv.style.display=temValores?'flex':'none';
+  const resumoRodape=document.getElementById('mvx-foot-sum');
+  if(resumoRodape) resumoRodape.innerHTML=val>0&&pct>0?`${zUiText('Comissão líquida')} <b>${fmt(comLiq)}</b>`:'';
   if(!temValores){
     calcularPrevBonus();
     return;
@@ -2492,7 +2499,7 @@ function handleDocUpload(input,tipo){
     const icon=tipo==='comp'?'🧾':'📄';
     const label=tipo==='comp'?'Comprovante de pagamento':'Contrato assinado';
     box.classList.remove('erro');box.classList.add('ok');box.onclick=null;
-    inner.innerHTML=`<div style="font-size:18px;margin-bottom:3px;">${zUiText(icon)} ${zUiText('✓')}</div><div style="font-size:11px;font-weight:600;color:#2E7E5E;">${zUiText(label)}</div><div style="font-size:10px;color:#2E9E6E;margin-top:2px;">${zUiHtml(file.name)} ${zUiText('·')} ${fmtTamanho(file.size)}</div><button onclick="removerDoc('${tipo}',event)" style="margin-top:6px;font-size:9px;background:none;border:1px solid #2E9E6E;border-radius:4px;padding:2px 8px;color:#2E7E5E;cursor:pointer;">${zUiText('Trocar arquivo')}</button>`;
+    inner.innerHTML=`<div class="mvx-doc-ic">${zUiText(icon)} ${zUiText('✓')}</div><div class="mvx-doc-t mvx-ok">${zUiText(label)}</div><div class="mvx-doc-s" title="${zUiHtml(file.name)}">${zUiHtml(file.name)} ${zUiText('·')} ${fmtTamanho(file.size)}</div><button type="button" class="mvx-doc-btn" onclick="removerDoc('${tipo}',event)">${zUiText('Trocar arquivo')}</button>`;
   };
   reader.readAsDataURL(file);
 }
@@ -2511,7 +2518,7 @@ function resetDocBox(tipo){
   box.onclick=()=>document.getElementById('mv-'+tipo+'-input').click();
   const inputEl=document.getElementById('mv-'+tipo+'-input');
   if(inputEl) inputEl.value='';
-  inner.innerHTML=`<div style="font-size:22px;margin-bottom:4px;">${zUiText(icon)}</div><div style="font-size:12px;font-weight:600;color:var(--ts);">${zUiText(label)} <span style="color:#C05030;">*</span></div><div style="font-size:10px;color:var(--tm);margin-top:3px;">${zUiText('Clique para selecionar · PDF, JPG, PNG')}</div>`;
+  inner.innerHTML=`<div class="mvx-doc-ic">${zUiText(icon)}</div><div class="mvx-doc-t">${zUiText(label)} <span class="mvx-req">*</span></div><div class="mvx-doc-s">${zUiText('Clique para selecionar · PDF, JPG, PNG')}</div>`;
 }
 function removerDoc(tipo,e){
   if(e&&typeof e.stopPropagation==='function') e.stopPropagation();
@@ -2532,7 +2539,7 @@ function irParaVenda(id){
 // Preview de bônus no modal nova venda (oninput em mv-bonus / mv-bonus-*)
 function calcularPrevBonus() {
   const bonus=lerNumeroInput('mv-bonus',0);
-  const imp=lerPercentualInput('mv-imp',0.11);
+  const imp=lerPercentualInput('mv-imp',IMPOSTO_PADRAO_NOVA_VENDA);
   const pDir=lerNumeroInput('mv-bonus-dir',0);
   const pDir2=lerNumeroInput('mv-bonus-dir2',0);
   const pGer=lerNumeroInput('mv-bonus-ger',0);
