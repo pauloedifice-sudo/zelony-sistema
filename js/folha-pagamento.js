@@ -9,6 +9,9 @@ let folhaExcluindoId=null;
 let folhaCarregando=false;
 let folhaCarregada=false;
 let folhaErro='';
+let folhaCarregadaEm=0;
+let folhaPreCargaAgendada=false;
+const FOLHA_ATUALIZAR_APOS_MS=60000;
 
 zSetState('state.ui.folhaBusca',folhaBusca);
 zSetState('state.ui.folhaModalAberto',folhaModalAberto);
@@ -21,26 +24,72 @@ function folhaPodeAcessar(){
 function folhaResetarCargaProtegida(){
   folhaCarregando=false;
   folhaCarregada=false;
+  folhaCarregadaEm=0;
   folhaErro='';
 }
 
-async function folhaGarantirDadosProtegidos(forcar=false){
+function folhaModuloVisivel(){
+  const mod=typeof document!=='undefined'&&document.getElementById?document.getElementById('mod-folha-pagamento'):null;
+  return !!(mod&&!mod.classList.contains('hidden'));
+}
+
+// Busca a folha no servico protegido. Na primeira carga mostra o indicador
+// de carregamento no centro da tela; quando ja existem dados (silencioso),
+// mantem a tabela na tela e so atualiza no fim.
+async function folhaGarantirDadosProtegidos(forcar=false,opcoes={}){
   if(!folhaPodeAcessar()||folhaCarregando||(!forcar&&folhaCarregada)) return;
+  const silencioso=!!(opcoes&&opcoes.silencioso);
   folhaCarregando=true;
-  folhaErro='';
-  renderFolhaPagamento();
+  if(!silencioso) folhaErro='';
+  if(folhaModuloVisivel()) renderFolhaPagamento();
   try{
     if(typeof recarregarFolhaPagamentoProtegida!=='function') throw new Error('Serviço protegido da folha indisponível.');
     await recarregarFolhaPagamentoProtegida();
     folhaCarregada=true;
+    folhaCarregadaEm=Date.now();
+    folhaErro='';
   }catch(erro){
-    folhaCarregada=false;
-    folhaErro=String(erro&&erro.message||erro||'Não foi possível carregar a folha de pagamento.');
     console.error('Falha ao carregar folha de pagamento:',erro);
+    // Numa atualizacao silenciosa os dados que ja estao na tela continuam valendo.
+    if(!silencioso||!folhaCarregada){
+      folhaCarregada=false;
+      folhaErro=String(erro&&erro.message||erro||'Não foi possível carregar a folha de pagamento.');
+    }
   }finally{
     folhaCarregando=false;
-    if(!document.getElementById('mod-folha-pagamento')?.classList.contains('hidden')) renderFolhaPagamento();
+    if(folhaModuloVisivel()) renderFolhaPagamento();
   }
+}
+
+// Chamado ao clicar no menu: se a carga anterior falhou tenta de novo e, se os
+// dados ja tem mais de 1 minuto, atualiza em segundo plano sem esconder a tabela.
+function folhaAoAbrirModulo(){
+  if(!folhaPodeAcessar()){
+    renderFolhaPagamento();
+    return;
+  }
+  if(folhaErro&&!folhaCarregando){
+    folhaErro='';
+    folhaGarantirDadosProtegidos(true);
+    return;
+  }
+  renderFolhaPagamento();
+  if(folhaCarregada&&!folhaCarregando&&Date.now()-folhaCarregadaEm>FOLHA_ATUALIZAR_APOS_MS){
+    folhaGarantirDadosProtegidos(true,{silencioso:true});
+  }
+}
+
+// Depois do login (Dono/Financeiro) a folha ja e buscada em segundo plano,
+// assim ao clicar no menu os dados normalmente ja estao prontos.
+function folhaPreCarregar(){
+  if(folhaPreCargaAgendada||folhaCarregada||folhaCarregando||!folhaPodeAcessar()) return;
+  folhaPreCargaAgendada=true;
+  setTimeout(()=>{
+    folhaPreCargaAgendada=false;
+    if(folhaCarregada||folhaCarregando||!folhaPodeAcessar()) return;
+    if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({avisar:false})) return;
+    folhaGarantirDadosProtegidos(false,{silencioso:true});
+  },1500);
 }
 
 function folhaRecarregar(){
@@ -121,6 +170,10 @@ function folhaListaFiltrada(){
 
 function folhaAbrirNovo(){
   if(!folhaPodeAcessar()) return;
+  if(!folhaCarregada){
+    if(typeof showToast==='function') showToast('⏳',folhaCarregando?'Aguarde a folha terminar de carregar.':'Carregue a folha antes de adicionar um colaborador.');
+    return;
+  }
   folhaModalId=null;
   folhaModalAberto=true;
   zSetState('state.ui.folhaModalId',folhaModalId);
@@ -257,7 +310,6 @@ async function folhaSalvar(event){
     folhaModalId=null;
     zSetState('state.ui.folhaModalAberto',folhaModalAberto);
     zSetState('state.ui.folhaModalId',folhaModalId);
-    salvarLS();
     renderFolhaPagamento();
     if(typeof showToast==='function') showToast('✅',original?'Colaborador atualizado na folha.':'Colaborador adicionado à folha.');
   }catch(erro){
@@ -285,7 +337,6 @@ async function folhaExcluir(id){
     const idx=FOLHA_PAGAMENTO_COLABORADORES.indexOf(item);
     if(idx>=0) FOLHA_PAGAMENTO_COLABORADORES.splice(idx,1);
     zSetState('state.data.folhaPagamentoColaboradores',FOLHA_PAGAMENTO_COLABORADORES);
-    salvarLS();
     if(typeof showToast==='function') showToast('✅','Colaborador excluído da folha.');
   }catch(erro){
     console.error('Falha ao excluir colaborador da folha:',erro);
@@ -342,9 +393,59 @@ function folhaModalHtml(){
   </div>`;
 }
 
+// Campos do formulario e da busca sao recriados a cada render. Quando a tela
+// e redesenhada por fora (carga terminando, sincronizacao de outros modulos),
+// guardamos o que estava digitado e o foco para nao apagar nada do usuario.
+const FOLHA_CAMPOS_FORM=['folha-nome','folha-cpf','folha-funcao','folha-salario','folha-banco','folha-pix'];
+
+function folhaCapturarEdicao(){
+  if(typeof document==='undefined'||!document.getElementById) return null;
+  const valores={};
+  if(folhaModalAberto){
+    FOLHA_CAMPOS_FORM.forEach(id=>{
+      const campo=document.getElementById(id);
+      if(campo) valores[id]=campo.value;
+    });
+  }
+  const ativo=document.activeElement;
+  const focoId=ativo&&ativo.id&&(ativo.id==='folha-busca'||FOLHA_CAMPOS_FORM.includes(ativo.id))?ativo.id:'';
+  let selecao=null;
+  try{ if(focoId) selecao=[ativo.selectionStart,ativo.selectionEnd]; }catch(_e){ selecao=null; }
+  return{valores,focoId,selecao};
+}
+
+function folhaRestaurarEdicao(estado){
+  if(!estado||typeof document==='undefined'||!document.getElementById) return;
+  Object.keys(estado.valores||{}).forEach(id=>{
+    const campo=document.getElementById(id);
+    if(campo) campo.value=estado.valores[id];
+  });
+  if(estado.focoId){
+    const campo=document.getElementById(estado.focoId);
+    if(campo&&typeof campo.focus==='function'){
+      campo.focus();
+      try{ if(estado.selecao&&estado.selecao[0]!=null) campo.setSelectionRange(estado.selecao[0],estado.selecao[1]); }catch(_e){}
+    }
+  }
+}
+
+function folhaCarregandoHtml(){
+  return `<div class="folha-loading" role="status" aria-live="polite">
+    <div class="folha-spinner" aria-hidden="true"><span></span></div>
+    <strong>Carregando a folha de pagamento</strong>
+    <p>Buscando os colaboradores com segurança. Isso leva só alguns segundos.</p>
+  </div>`;
+}
+
 function renderFolhaPagamento(){
   const alvo=document.getElementById('folha-pagamento-content');
   if(!alvo) return;
+  const edicao=folhaCapturarEdicao();
+  folhaRenderizarConteudo(alvo);
+  folhaRestaurarEdicao(edicao);
+}
+
+function folhaRenderizarConteudo(alvo){
   if(!folhaPodeAcessar()){
     alvo.innerHTML=`<div class="folha-locked"><div>🔒</div><strong>Acesso restrito</strong><span>Apenas Dono e Financeiro podem consultar a folha de pagamento.</span></div>`;
     return;
@@ -355,54 +456,74 @@ function renderFolhaPagamento(){
   const lista=folhaListaFiltrada();
   const total=FOLHA_PAGAMENTO_COLABORADORES.reduce((s,item)=>s+(Number(item.salario)||0),0);
   const maior=FOLHA_PAGAMENTO_COLABORADORES.reduce((atual,item)=>(Number(item.salario)||0)>(Number(atual&&atual.salario)||0)?item:atual,null);
-  const statusCarga=folhaCarregando
-    ? `<div class="folha-status loading"><span>⏳</span><div><strong>Carregando dados protegidos</strong><p>Validando sua sessão e buscando a folha de pagamento.</p></div></div>`
-    : folhaErro
-      ? `<div class="folha-status error"><span>!</span><div><strong>Não foi possível carregar a folha</strong><p>${folhaEscape(folhaErro)}</p></div><button type="button" class="folha-btn secondary" onclick="folhaRecarregar()">Tentar novamente</button></div>`
-      : '';
+  const statusCarga=folhaErro
+    ? `<div class="folha-status error"><span>!</span><div><strong>Não foi possível carregar a folha</strong><p>${folhaEscape(folhaErro)}</p></div><button type="button" class="folha-btn secondary" onclick="folhaRecarregar()">Tentar novamente</button></div>`
+    : '';
+  const atualizando=folhaCarregando&&folhaCarregada
+    ? ` <span class="folha-updating"><i class="folha-spinner-mini" aria-hidden="true"></i>atualizando…</span>`
+    : '';
+  const qtd=FOLHA_PAGAMENTO_COLABORADORES.length;
+  const media=qtd?total/qtd:0;
+  const totalFiltrado=lista.reduce((s,item)=>s+(Number(item.salario)||0),0);
+  const iniciais=nome=>String(nome||'').split(/\s+/).filter(Boolean).slice(0,2).map(parte=>parte[0]).join('').toUpperCase()||'?';
   const linhas=lista.map(item=>{
     const excluindo=String(folhaExcluindoId)===String(item.id);
+    const id=folhaEscape(item.id);
+    const pct=total>0?Math.round((Number(item.salario)||0)/total*100):0;
     return `<tr>
-      <td><div class="folha-person"><span>${folhaEscape(String(item.nome||'').split(/\s+/).filter(Boolean).slice(0,2).map(parte=>parte[0]).join('').toUpperCase())}</span><strong>${folhaEscape(item.nome)}</strong></div></td>
-      <td class="folha-nowrap">${folhaEscape(folhaFormatarCpf(item.cpf))}</td>
-      <td>${folhaEscape(item.funcao)}</td>
-      <td class="folha-salary">${folhaEscape(folhaFormatarMoeda(item.salario))}</td>
-      <td><div class="folha-pix-cell"><span title="${folhaEscape(item.chavePix)}">${folhaEscape(item.chavePix)}</span><button type="button" onclick="folhaCopiarPix('${folhaEscape(item.id)}')" title="Copiar chave PIX">📋</button></div></td>
-      <td>${folhaEscape(item.banco)}</td>
-      <td><div class="folha-actions"><button type="button" class="folha-action edit" onclick="folhaEditar('${folhaEscape(item.id)}')">Editar</button><button type="button" class="folha-action delete" onclick="folhaExcluir('${folhaEscape(item.id)}')" ${excluindo?'disabled':''}>${excluindo?'Excluindo...':'Excluir'}</button></div></td>
+      <td><div class="fp-person"><span class="fp-avatar">${folhaEscape(iniciais(item.nome))}</span><div><strong>${folhaEscape(item.nome)}</strong><em>${folhaEscape(item.funcao||'SEM FUNÇÃO')}</em></div></div></td>
+      <td class="fp-muted folha-nowrap">${folhaEscape(folhaFormatarCpf(item.cpf))}</td>
+      <td class="fp-right"><div class="fp-salary"><strong>${folhaEscape(folhaFormatarMoeda(item.salario))}</strong><small>${pct}% da folha</small></div></td>
+      <td><div class="fp-pix"><span title="${folhaEscape(item.chavePix)}">${folhaEscape(item.chavePix)}</span><button type="button" onclick="folhaCopiarPix('${id}')" title="Copiar chave PIX" aria-label="Copiar chave PIX"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button></div></td>
+      <td><span class="fp-bank">${folhaEscape(item.banco)}</span></td>
+      <td class="fp-right"><div class="fp-actions"><button type="button" class="fp-icon" onclick="folhaEditar('${id}')" title="Editar" aria-label="Editar ${folhaEscape(item.nome)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/></svg></button><button type="button" class="fp-icon danger" onclick="folhaExcluir('${id}')" title="Excluir" aria-label="Excluir ${folhaEscape(item.nome)}" ${excluindo?'disabled':''}>${excluindo?'<i class="folha-spinner-mini" aria-hidden="true"></i>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg>'}</button></div></td>
     </tr>`;
   }).join('');
-  alvo.innerHTML=`<div class="folha-shell">
-    <section class="folha-hero">
+  const vazio=`<tr><td colspan="6"><div class="folha-empty"><span>${folhaBusca?'⌕':'＋'}</span><strong>${folhaBusca?'Nenhum resultado encontrado':'Nenhum colaborador cadastrado'}</strong><p>${folhaBusca?'Tente buscar por outro termo.':'Use o botão “Adicionar colaborador” para começar.'}</p></div></td></tr>`;
+  const kpi=(icone,rotulo,valor,detalhe,extra='')=>`<article class="fp-kpi ${extra}"><span class="fp-kpi-icon" aria-hidden="true">${icone}</span><div><small>${rotulo}</small><strong>${valor}</strong><em>${detalhe}</em></div></article>`;
+  const ICONE_PESSOAS='<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5"/><circle cx="17" cy="9" r="2.4"/><path d="M16 14.2c2.4.2 4 1.8 4.5 4.8"/></svg>';
+  const ICONE_DINHEIRO='<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v5M17.5 9.5v5"/></svg>';
+  const ICONE_MEDIA='<svg viewBox="0 0 24 24"><path d="M4 19h16"/><path d="M7 16V11M12 16V7M17 16v-3"/></svg>';
+  const ICONE_TOPO='<svg viewBox="0 0 24 24"><path d="M12 4l2.4 5 5.4.6-4 3.7 1.1 5.3L12 16l-4.9 2.6 1.1-5.3-4-3.7 5.4-.6z"/></svg>';
+  alvo.innerHTML=`<div class="folha-shell fp-page">
+    <section class="fp-head">
       <div>
         <span class="folha-eyebrow">GESTÃO DE PESSOAS</span>
-        <h2>Folha de Pagamento</h2>
-        <p>Dados essenciais dos colaboradores e valores atuais de salário em um só lugar.</p>
+        <h2>Colaboradores e salários</h2>
+        <p>Dados de pagamento da equipe em um só lugar.</p>
       </div>
-      <button type="button" class="folha-btn primary" onclick="folhaAbrirNovo()"><b>＋</b> Adicionar colaborador</button>
+      <button type="button" class="folha-btn primary fp-add" onclick="folhaAbrirNovo()" ${folhaCarregada?'':'disabled'}><b>＋</b> Adicionar colaborador</button>
     </section>
     ${statusCarga}
-    <section class="folha-kpis">
-      <article><span>COLABORADORES</span><strong>${FOLHA_PAGAMENTO_COLABORADORES.length}</strong><small>cadastros na folha</small></article>
-      <article class="accent"><span>VALOR TOTAL DA FOLHA</span><strong>${folhaEscape(folhaFormatarMoeda(total))}</strong><small>soma dos salários atuais</small></article>
-      <article><span>MAIOR SALÁRIO</span><strong>${maior?folhaEscape(folhaFormatarMoeda(maior.salario)):'R$ 0,00'}</strong><small>${maior?folhaEscape(maior.nome):'nenhum cadastro'}</small></article>
+    ${!folhaCarregada?(folhaErro?'':folhaCarregandoHtml()):`<section class="fp-kpis">
+      ${kpi(ICONE_PESSOAS,'Colaboradores',String(qtd),qtd===1?'pessoa na folha':'pessoas na folha')}
+      ${kpi(ICONE_DINHEIRO,'Total mensal',folhaEscape(folhaFormatarMoeda(total)),'soma dos salários','accent')}
+      ${kpi(ICONE_MEDIA,'Média salarial',folhaEscape(folhaFormatarMoeda(media)),'por colaborador')}
+      ${kpi(ICONE_TOPO,'Maior salário',maior?folhaEscape(folhaFormatarMoeda(maior.salario)):'R$ 0,00',maior?folhaEscape(maior.nome):'nenhum cadastro')}
     </section>
-    <section class="folha-panel">
-      <div class="folha-toolbar">
+    <section class="fp-panel">
+      <div class="fp-toolbar">
         <div>
-          <h3>Colaboradores cadastrados</h3>
-          <p>${lista.length} de ${FOLHA_PAGAMENTO_COLABORADORES.length} colaborador${FOLHA_PAGAMENTO_COLABORADORES.length===1?'':'es'}</p>
+          <h3>Equipe</h3>
+          <p>${lista.length===qtd?`${qtd} colaborador${qtd===1?'':'es'}`:`${lista.length} de ${qtd} colaboradores`}${atualizando}</p>
         </div>
-        <label class="folha-search"><span>⌕</span><input id="folha-busca" type="search" value="${folhaEscape(folhaBusca)}" oninput="folhaAtualizarBusca(this.value)" placeholder="Buscar nome, CPF, função, PIX ou banco"></label>
+        <label class="fp-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg><input id="folha-busca" type="search" value="${folhaEscape(folhaBusca)}" oninput="folhaAtualizarBusca(this.value)" placeholder="Buscar por nome, CPF, função, PIX ou banco" aria-label="Buscar colaborador"></label>
       </div>
-      <div class="folha-table-wrap">
-        <table class="folha-table">
-          <thead><tr><th>NOME</th><th>CPF</th><th>FUNÇÃO</th><th>SALÁRIO</th><th>CHAVE PIX</th><th>BANCO</th><th>AÇÕES</th></tr></thead>
-          <tbody>${linhas||`<tr><td colspan="7"><div class="folha-empty"><span>${folhaBusca?'⌕':'＋'}</span><strong>${folhaBusca?'Nenhum resultado encontrado':'Nenhum colaborador cadastrado'}</strong><p>${folhaBusca?'Tente buscar por outro termo.':'Use o botão “Adicionar colaborador” para começar.'}</p></div></td></tr>`}</tbody>
+      <div class="fp-table-wrap">
+        <table class="fp-table">
+          <thead><tr><th>COLABORADOR</th><th>CPF</th><th class="fp-right">SALÁRIO</th><th>CHAVE PIX</th><th>BANCO</th><th class="fp-right">AÇÕES</th></tr></thead>
+          <tbody>${linhas||vazio}</tbody>
+          ${linhas?`<tfoot><tr><td colspan="2">${folhaBusca?'Total dos resultados':'Total da folha'}</td><td class="fp-right"><strong>${folhaEscape(folhaFormatarMoeda(totalFiltrado))}</strong></td><td colspan="3"></td></tr></tfoot>`:''}
         </table>
       </div>
-    </section>
+    </section>`}
   </div>${folhaModalHtml()}`;
+}
+
+if(typeof window!=='undefined'&&typeof window.addEventListener==='function'){
+  window.addEventListener('keydown',evento=>{
+    if(evento&&evento.key==='Escape'&&folhaModalAberto&&folhaModuloVisivel()) folhaFecharModal();
+  });
 }
 
 zRegisterModule('folhaPagamento',{
@@ -416,5 +537,7 @@ zRegisterModule('folhaPagamento',{
   folhaCpfValido,
   folhaParseValor,
   folhaGarantirDadosProtegidos,
-  folhaResetarCargaProtegida
+  folhaResetarCargaProtegida,
+  folhaAoAbrirModulo,
+  folhaPreCarregar
 });
