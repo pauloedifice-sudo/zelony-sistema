@@ -83,10 +83,15 @@ test('mostra anexo pendente e comprovante salvo somente depois da baixa', () => 
   assert.match(target.innerHTML, /Excluir lançamento/);
 });
 
-test('restringe o modulo a Dono e Financeiro', () => {
+test('restringe o modulo a Dono, Financeiro e Diretor', () => {
+  for (const perfil of ['dono', 'fin', 'dir']) {
+    const liberado = makeContext([]);
+    liberado.role = perfil;
+    assert.equal(liberado.atoPodeAcessar(), true, perfil);
+  }
   const ctx = makeContext([]);
   const target = { innerHTML: '' };
-  ctx.role = 'dir';
+  ctx.role = 'cor';
   ctx.document = { getElementById: id => id === 'reembolsos-ato-content' ? target : null };
   ctx.renderReembolsosAto();
   assert.equal(ctx.atoPodeAcessar(), false);
@@ -126,8 +131,8 @@ test('servidor limita acesso e lanca a baixa na Conta de ATO de forma idempotent
   const edgeSource = fs.readFileSync(path.join(root, 'supabase/functions/usuario-self-service/index.ts'), 'utf8');
   const canManageSource = sourceFunction(edgeSource, 'canManageAtoRefunds');
   const markSource = sourceFunction(edgeSource, 'markAtoRefunded');
-  assert.match(canManageSource, /\["dono",\s*"financeiro"\]/);
-  assert.doesNotMatch(canManageSource, /diretor/);
+  assert.match(canManageSource, /\["dono",\s*"financeiro",\s*"diretor"\]/);
+  assert.doesNotMatch(canManageSource, /gerente|corretor|captador|rh/);
   // baixas antigas continuam no Financeiro
   assert.match(markSource, /if \(reembolso\.financeiro_lancamento_id\)/);
   // novas baixas viram devolucao na Conta de ATO, uma por reembolso

@@ -20,7 +20,7 @@ zSetState('state.ui.atoBusca',atoBusca);
 zSetState('state.ui.atoFiltro',atoFiltro);
 
 function atoPodeAcessar(){
-  return ['dono','fin'].includes(String(typeof role!=='undefined'?role:'').toLowerCase());
+  return ['dono','fin','dir'].includes(String(typeof role!=='undefined'?role:'').toLowerCase());
 }
 
 function atoResetarCargaProtegida(){
@@ -481,7 +481,7 @@ function renderReembolsosAto(){
   const alvo=document.getElementById('reembolsos-ato-content');
   if(!alvo) return;
   if(!atoPodeAcessar()){
-    alvo.innerHTML='<div class="folha-locked"><div>🔒</div><strong>Acesso restrito</strong><span>Apenas Dono e Financeiro podem consultar os reembolsos de ATO.</span></div>';
+    alvo.innerHTML='<div class="folha-locked"><div>🔒</div><strong>Acesso restrito</strong><span>Apenas Dono, Financeiro e Diretor podem consultar os reembolsos de ATO.</span></div>';
     return;
   }
   if(!atoCarregada&&!atoCarregando&&!atoErro) setTimeout(()=>atoGarantirDadosProtegidos(),0);
