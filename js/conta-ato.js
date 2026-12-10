@@ -38,6 +38,10 @@ let catoAbrindoComprovanteId=null;
 let catoCarregando=false;
 let catoCarregada=false;
 let catoErro='';
+let catoVinculoId=null; // devolucao de reembolso sendo vinculada a um ATO
+let catoUltimaCarga=0;
+let catoAssinatura='';
+const CATO_INTERVALO_ATUALIZACAO=45000;
 
 zSetState('state.ui.contaAtoFiltroMes',catoFiltroMes);
 
@@ -53,25 +57,123 @@ function catoResetarCargaProtegida(){
   catoCarregando=false;
   catoCarregada=false;
   catoErro='';
+  catoUltimaCarga=0;
+  catoAssinatura='';
+  catoVinculoId=null;
 }
 
-async function catoGarantirDadosProtegidos(forcar=false){
+function catoModuloVisivel(){
+  const modulo=typeof document!=='undefined'?document.getElementById('mod-conta-ato'):null;
+  return !!modulo&&!modulo.classList.contains('hidden');
+}
+
+function catoAssinaturaLista(){
+  return JSON.stringify(catoLista().map(item=>[item.id,item.tipo,item.valor,item.dataMovimento,item.cliente,item.empreendimento,item.construtora,item.situacao,item.dataBaixa,item.entradaId,item.observacao,(item.comprovantes||[]).map(c=>c.id).join('.')]));
+}
+
+// Pode redesenhar a tela sem atrapalhar quem esta usando? Nao redesenha com
+// janela aberta, salvando ou com um filtro (select) em uso.
+function catoPodeRedesenharSozinho(){
+  if(!catoModuloVisivel()) return false;
+  if(catoModal||catoBaixa||catoComprovantesId!=null||catoVinculoId!=null||catoSalvando||catoExcluindoId!=null) return false;
+  const ativo=typeof document!=='undefined'?document.activeElement:null;
+  if(ativo&&ativo.tagName==='SELECT'&&ativo.closest&&ativo.closest('#conta-ato-content')) return false;
+  return true;
+}
+
+function catoRedesenharMantendoBusca(){
+  const ativo=typeof document!=='undefined'?document.activeElement:null;
+  const buscando=!!ativo&&ativo.id==='cato-busca';
+  const cursor=buscando?ativo.selectionStart:null;
+  renderContaAto();
+  if(buscando){
+    const campo=document.getElementById('cato-busca');
+    if(campo){
+      campo.focus();
+      try{campo.setSelectionRange(cursor,cursor);}catch(_e){}
+    }
+  }
+}
+
+async function catoGarantirDadosProtegidos(forcar=false,silencioso=false){
   if(!catoPodeAcessar()||catoCarregando||(!forcar&&catoCarregada)) return;
   catoCarregando=true;
-  catoErro='';
-  renderContaAto();
+  if(!silencioso){
+    catoErro='';
+    renderContaAto();
+  }
   try{
     if(typeof recarregarContaAtoProtegida!=='function') throw new Error('Serviço protegido da Conta de ATO indisponível.');
     await recarregarContaAtoProtegida();
     catoCarregada=true;
+    catoErro='';
+    catoUltimaCarga=Date.now();
   }catch(erro){
-    catoCarregada=false;
-    catoErro=catoMensagemErro(erro,'Não foi possível carregar a Conta de ATO.');
-    console.error('Falha ao carregar Conta de ATO:',erro);
+    if(silencioso){
+      console.warn('Atualização automática da Conta de ATO falhou:',erro);
+    }else{
+      catoCarregada=false;
+      catoErro=catoMensagemErro(erro,'Não foi possível carregar a Conta de ATO.');
+      console.error('Falha ao carregar Conta de ATO:',erro);
+    }
   }finally{
     catoCarregando=false;
-    if(!document.getElementById('mod-conta-ato')?.classList.contains('hidden')) renderContaAto();
+    const assinatura=catoAssinaturaLista();
+    const mudou=assinatura!==catoAssinatura;
+    catoAssinatura=assinatura;
+    if(!silencioso){
+      if(catoModuloVisivel()) renderContaAto();
+    }else if(catoPodeRedesenharSozinho()){
+      // Sem mudanca nos dados, so atualiza o horario da ultima atualizacao.
+      if(mudou) catoRedesenharMantendoBusca();
+      else catoAtualizarCarimbo();
+    }
   }
+}
+
+// Busca de novo o extrato sem tela de carregamento (o que outras pessoas
+// lancaram aparece sozinho).
+function catoAtualizarSilencioso(){
+  if(!catoPodeAcessar()||!catoCarregada||catoCarregando||!catoModuloVisivel()) return;
+  if(typeof document!=='undefined'&&document.hidden) return;
+  if(catoModal||catoBaixa||catoComprovantesId!=null||catoVinculoId!=null||catoSalvando) return;
+  catoGarantirDadosProtegidos(true,true);
+}
+
+// Chamado por outros modulos (ex.: Reembolsos de ATO) quando algo mudou aqui.
+function catoMarcarDesatualizada(){
+  catoUltimaCarga=0;
+  if(catoModuloVisivel()) catoAtualizarSilencioso();
+}
+
+function catoCarimboTexto(){
+  if(!catoUltimaCarga) return '';
+  const hora=new Date(catoUltimaCarga).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  return `Atualizado às ${hora}`;
+}
+
+function catoAtualizarCarimbo(){
+  const alvo=typeof document!=='undefined'?document.getElementById('cato-carimbo'):null;
+  if(alvo) alvo.textContent=catoCarimboTexto();
+}
+
+function catoAtualizarAgora(){
+  if(catoCarregando) return;
+  if(!catoCarregada){
+    catoRecarregar();
+    return;
+  }
+  catoGarantirDadosProtegidos(true,true).then(()=>{
+    if(typeof showToast==='function') showToast('✅','Conta de ATO atualizada.');
+  });
+}
+
+if(typeof window!=='undefined'&&typeof setInterval==='function'&&typeof document!=='undefined'&&typeof document.addEventListener==='function'&&!window.__catoAutoAtualizacao){
+  window.__catoAutoAtualizacao=true;
+  setInterval(catoAtualizarSilencioso,CATO_INTERVALO_ATUALIZACAO);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden&&Date.now()-catoUltimaCarga>10000) catoAtualizarSilencioso();
+  });
 }
 
 function catoRecarregar(){
@@ -149,7 +251,7 @@ function catoFormatarTamanho(bytes){
 function catoMensagemErro(erro,fallback='Não foi possível concluir esta operação.'){
   const texto=String(erro&&(erro.message||erro.details||erro.hint)||erro||'').trim();
   if(/a[cç][aã]o inv[aá]lida|ato_account/i.test(texto)) return 'O serviço da Conta de ATO ainda não foi publicado no servidor.';
-  if(/conta_ato|schema cache|PGRST205|42P01/i.test(texto)) return 'A estrutura da Conta de ATO ainda não foi criada no banco.';
+  if(/PGRST20[25]|42P01|42883|(relation|function|table)[^\n]*conta_ato[^\n]*(does not exist|not find)|could not find the (function|table)[^\n]*conta_ato/i.test(texto)) return 'A estrutura da Conta de ATO ainda não foi atualizada no banco.';
   if(/sess[aã]o|session|token/i.test(texto)) return 'Sua sessão protegida expirou. Entre novamente no sistema e tente outra vez.';
   if(/perfil n[aã]o possui|403/i.test(texto)) return 'Seu perfil não possui acesso à Conta de ATO.';
   return texto||fallback;
@@ -349,11 +451,57 @@ function catoAbrirComprovantes(id){
   renderContaAto();
 }
 
+// Devolucoes vindas de Reembolsos de ATO que nao acharam o ATO do cliente
+// sozinhas (nome diferente, mais de um ATO). Ligar fecha a entrada.
+function catoEntradasParaVinculo(saida){
+  const alvo=catoTextoBusca(saida&&saida.cliente).replace(/\s+/g,' ');
+  return catoLista()
+    .filter(item=>item.tipo==='entrada'&&(item.situacao||'na_conta')==='na_conta')
+    .map(item=>({item,mesmoNome:catoTextoBusca(item.cliente).replace(/\s+/g,' ')===alvo,mesmoValor:catoArredondar(item.valor)===catoArredondar(saida&&saida.valor)}))
+    .sort((a,b)=>(Number(b.mesmoNome)-Number(a.mesmoNome))||(Number(b.mesmoValor)-Number(a.mesmoValor))||String(a.item.cliente).localeCompare(String(b.item.cliente)));
+}
+
+function catoAbrirVinculo(id){
+  const item=catoPorId(id);
+  if(!item||!item.reembolsoAtoId||item.entradaId||!catoPodeAcessar()) return;
+  catoVinculoId=item.id;
+  renderContaAto();
+}
+
+async function catoConfirmarVinculo(event){
+  if(event&&typeof event.preventDefault==='function') event.preventDefault();
+  if(catoSalvando||catoVinculoId==null) return;
+  const entradaId=String(document.getElementById('cato-vinculo-entrada')?.value||'');
+  if(!entradaId){
+    if(typeof showToast==='function') showToast('⚠️','Escolha o ATO do cliente.');
+    return;
+  }
+  catoSalvando=true;
+  catoBloquearBotao('cato-vinculo-btn','Vinculando...');
+  try{
+    await dbVincularDevolucaoContaAto(catoVinculoId,entradaId);
+    catoSalvando=false;
+    catoVinculoId=null;
+    renderContaAto();
+    if(typeof showToast==='function') showToast('✅','Devolução vinculada. O ATO do cliente ficou como devolvido.');
+  }catch(erro){
+    console.error('Falha ao vincular devolução na Conta de ATO:',erro);
+    catoSalvando=false;
+    if(typeof showToast==='function') showToast('❌',catoMensagemErro(erro,'Não foi possível vincular a devolução.'));
+    const botao=document.getElementById('cato-vinculo-btn');
+    if(botao){
+      botao.disabled=false;
+      botao.textContent='Vincular';
+    }
+  }
+}
+
 function catoFecharModais(){
   if(catoSalvando) return;
   catoModal=null;
   catoBaixa=null;
   catoComprovantesId=null;
+  catoVinculoId=null;
   renderContaAto();
 }
 
@@ -627,7 +775,10 @@ function catoAcoes(item){
   const excluindo=String(catoExcluindoId)===String(item.id);
   const botoes=[];
   if(item.reembolsoAtoId){
-    return '<div class="folha-actions"><span class="cato-nota">Gerencie em Reembolsos de ATO</span></div>';
+    const vincular=!item.entradaId&&catoLista().some(mov=>mov.tipo==='entrada'&&(mov.situacao||'na_conta')==='na_conta')
+      ? `<button type="button" class="folha-action cato-vincular" onclick="catoAbrirVinculo('${id}')" title="Liga esta devolução ao ATO do cliente, que deixa de ficar na conta">Vincular ao ATO</button>`
+      : '';
+    return `<div class="folha-actions cato-actions">${vincular}<span class="cato-nota">Gerencie em Reembolsos de ATO</span></div>`;
   }
   if(item.tipo==='entrada'&&(item.situacao||'na_conta')==='na_conta'){
     botoes.push(`<button type="button" class="folha-action cato-repassar" onclick="catoAbrirBaixa('${id}','repasse')">Repassar</button>`);
@@ -705,9 +856,16 @@ function catoModalBaixaHtml(){
   if(!item) return '';
   const explicacoes={
     repasse:'O ATO foi transferido para a construtora.',
-    devolucao:'O ATO foi devolvido ao cliente.',
+    devolucao:'O ATO foi devolvido ao cliente por aqui. Se a devolução for feita pelo módulo Reembolsos de ATO, não use esta opção: a baixa do reembolso já fecha este ATO.',
     desistencia:'O cliente desistiu da compra e perdeu o ATO. O valor é retirado desta conta e o cliente fica sinalizado.'
   };
+  const nomeCliente=catoTextoBusca(item.cliente).replace(/\s+/g,' ');
+  const reembolsoPendente=typeof REEMBOLSOS_ATO!=='undefined'&&Array.isArray(REEMBOLSOS_ATO)
+    ? REEMBOLSOS_ATO.find(r=>r&&String(r.status||'')!=='reembolsado'&&catoTextoBusca(r.cliente).replace(/\s+/g,' ')===nomeCliente)
+    : null;
+  const avisoReembolso=reembolsoPendente
+    ? `<div class="folha-field folha-field-wide cato-aviso">Este cliente tem um reembolso de ${catoEscape(catoFormatarMoeda(reembolsoPendente.valor))} em aberto no módulo Reembolsos de ATO. Se a devolução for por lá, não registre aqui: a baixa do reembolso já tira o valor desta conta e fecha este ATO.</div>`
+    : '';
   return `<div class="folha-modal-backdrop" onclick="catoFecharBackdrop(event)">
     <form class="folha-modal cato-modal" onsubmit="catoConfirmarBaixa(event)">
       <div class="folha-modal-head">
@@ -715,6 +873,7 @@ function catoModalBaixaHtml(){
         <button type="button" class="folha-icon-btn" onclick="catoFecharModais()" aria-label="Fechar">✕</button>
       </div>
       <div class="folha-form-grid">
+        ${avisoReembolso}
         <div class="folha-field folha-field-wide cato-baixa-resumo">
           <div><small>Empreendimento</small><strong>${catoEscape(item.empreendimento||'—')}</strong></div>
           <div><small>Construtora</small><strong>${catoEscape(item.construtora||'—')}</strong></div>
@@ -734,6 +893,32 @@ function catoModalBaixaHtml(){
       <div class="folha-modal-foot">
         <button type="button" class="folha-btn secondary" onclick="catoFecharModais()">Cancelar</button>
         <button type="submit" class="folha-btn primary" id="cato-baixa-btn">Confirmar saída</button>
+      </div>
+    </form>
+  </div>`;
+}
+
+function catoModalVinculoHtml(){
+  if(catoVinculoId==null) return '';
+  const saida=catoPorId(catoVinculoId);
+  if(!saida) return '';
+  const opcoes=catoEntradasParaVinculo(saida);
+  const lista=opcoes.map(({item,mesmoNome,mesmoValor})=>`<option value="${catoEscape(item.id)}">${catoEscape(item.cliente)} · ${catoEscape(item.empreendimento||'—')} · ${catoEscape(catoFormatarMoeda(item.valor))} · ${catoEscape(catoFormatarData(item.dataMovimento))}${mesmoNome?' (mesmo nome)':''}${mesmoNome&&mesmoValor?' (mesmo valor)':''}</option>`).join('');
+  return `<div class="folha-modal-backdrop" onclick="catoFecharBackdrop(event)">
+    <form class="folha-modal cato-modal" onsubmit="catoConfirmarVinculo(event)">
+      <div class="folha-modal-head">
+        <div><span>Devolução de Reembolsos de ATO</span><h3>${catoEscape(saida.cliente||'Cliente')} · ${catoEscape(catoFormatarMoeda(saida.valor))}</h3></div>
+        <button type="button" class="folha-icon-btn" onclick="catoFecharModais()" aria-label="Fechar">✕</button>
+      </div>
+      <div class="folha-form-grid">
+        <div class="folha-field folha-field-wide cato-dica">Escolha o ATO que foi devolvido neste reembolso. Ele passa para "Devolvido ao cliente" e deixa de aparecer como aguardando repasse. Cada ATO só pode ter uma saída.</div>
+        <label class="folha-field folha-field-wide"><span>ATO do cliente *</span>
+          <select id="cato-vinculo-entrada" required>${lista?`<option value="">Escolha...</option>${lista}`:'<option value="">Nenhum ATO na conta</option>'}</select>
+        </label>
+      </div>
+      <div class="folha-modal-foot">
+        <button type="button" class="folha-btn secondary" onclick="catoFecharModais()">Cancelar</button>
+        <button type="submit" class="folha-btn primary" id="cato-vinculo-btn" ${lista?'':'disabled'}>Vincular</button>
       </div>
     </form>
   </div>`;
@@ -782,6 +967,7 @@ function renderContaAto(){
     return;
   }
   if(!catoCarregada&&!catoCarregando&&!catoErro) setTimeout(()=>catoGarantirDadosProtegidos(),0);
+  else if(catoCarregada&&!catoCarregando&&Date.now()-catoUltimaCarga>30000) setTimeout(catoAtualizarSilencioso,0);
 
   const todos=catoLista();
   const filtros={mes:catoFiltroMes,tipo:catoFiltroTipo,situacao:catoFiltroSituacao,busca:catoBusca};
@@ -841,7 +1027,7 @@ function renderContaAto(){
     </section>
     <section class="folha-panel">
       <div class="folha-toolbar cato-toolbar">
-        <div><h3>Extrato</h3><p>${lista.length} de ${todos.length} lançamento${todos.length===1?'':'s'}${filtrando?` · <button type="button" class="cato-limpar" onclick="catoLimparFiltros()">limpar filtros</button>`:''}</p></div>
+        <div><h3>Extrato</h3><p>${lista.length} de ${todos.length} lançamento${todos.length===1?'':'s'}${filtrando?` · <button type="button" class="cato-limpar" onclick="catoLimparFiltros()">limpar filtros</button>`:''} · <span id="cato-carimbo">${catoEscape(catoCarimboTexto())}</span> <button type="button" class="cato-limpar" onclick="catoAtualizarAgora()" title="Buscar de novo os lançamentos">atualizar</button></p></div>
         <div class="ato-filters cato-filters">
           <select onchange="catoAtualizarFiltro('mes',this.value)" aria-label="Filtrar por mês">${opcoesMes}</select>
           <select onchange="catoAtualizarFiltro('tipo',this.value)" aria-label="Filtrar por tipo">${opcoesTipo}</select>
@@ -865,7 +1051,7 @@ function renderContaAto(){
         <div class="cato-rodape-total"><small>${filtrando?'Resultado do filtro':'Saldo em conta'}</small><strong>${catoEscape(catoFormatarMoeda(resumo.resultado))}</strong></div>
       </div>
     </section>
-  </div>${catoModalMovimentoHtml()}${catoModalBaixaHtml()}${catoModalComprovantesHtml()}`;
+  </div>${catoModalMovimentoHtml()}${catoModalBaixaHtml()}${catoModalComprovantesHtml()}${catoModalVinculoHtml()}`;
 }
 
 zRegisterModule('contaAto',{
@@ -877,5 +1063,7 @@ zRegisterModule('contaAto',{
   catoValidarMovimento,
   catoGarantirDadosProtegidos,
   catoResetarCargaProtegida,
+  catoMarcarDesatualizada,
+  catoAtualizarSilencioso,
   catoExportarExcel
 });

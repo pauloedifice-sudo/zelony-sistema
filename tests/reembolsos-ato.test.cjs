@@ -131,11 +131,13 @@ test('servidor limita acesso e lanca a baixa na Conta de ATO de forma idempotent
   // baixas antigas continuam no Financeiro
   assert.match(markSource, /if \(reembolso\.financeiro_lancamento_id\)/);
   // novas baixas viram devolucao na Conta de ATO, uma por reembolso
-  assert.match(markSource, /from\("conta_ato_movimentos"\)/);
-  assert.match(markSource, /\.eq\("reembolso_ato_id", id\)/);
-  assert.match(markSource, /tipo:\s*"devolucao"/);
-  assert.match(markSource, /data_movimento:\s*dataReembolso/);
+  // (a funcao do banco devolve a mesma saida se o reembolso ja foi lancado
+  // e fecha a entrada do cliente: um ATO so tem uma saida)
+  assert.match(markSource, /rpc\("conta_ato_registrar_devolucao_reembolso"/);
+  assert.match(markSource, /p_reembolso_id:\s*id/);
+  assert.match(markSource, /p_data:\s*dataReembolso/);
   assert.match(markSource, /conta_ato_movimento_id:\s*movimento\.id/);
+  assert.match(markSource, /entradaContaAto/);
   assert.doesNotMatch(markSource, /insert\(financePayload\)/);
 });
 

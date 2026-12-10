@@ -223,3 +223,67 @@ test('modulo ligado no index, no menu e na navegacao', () => {
   assert.match(sourceFunction(authSource, 'setMod'), /m === 'conta-ato' && !CONTA_ATO_PERFIS_PERMITIDOS\.includes\(role\)/);
   assert.match(sourceFunction(authSource, 'setMod'), /renderContaAto\(\)/);
 });
+
+test('reembolso baixado fecha a entrada do cliente: um ATO so tem uma saida', () => {
+  const vinculo = fs.readFileSync(path.join(root, 'supabase/migrations/20261210200000_conta_ato_reembolso_vinculo.sql'), 'utf8');
+  assert.match(vinculo, /function public\.conta_ato_registrar_devolucao_reembolso/);
+  assert.match(vinculo, /e\.situacao = 'na_conta'/);
+  assert.match(vinculo, /set situacao = 'devolvido'/);
+  assert.match(vinculo, /function public\.conta_ato_vincular_devolucao/);
+  assert.match(vinculo, /Esta devolucao ja esta vinculada a um ATO/);
+  // excluir o reembolso devolve a entrada para "na conta"
+  assert.match(vinculo, /function public\.excluir_reembolso_ato_completo[\s\S]*set situacao = 'na_conta'/);
+  assert.match(vinculo, /grant execute on function public\.conta_ato_vincular_devolucao\(bigint, bigint\)\s+to service_role/);
+  const linkSource = sourceFunction(edgeSource, 'linkAtoAccountRefund');
+  assert.match(linkSource, /authorizeAtoAccount/);
+  assert.match(linkSource, /rpc\("conta_ato_vincular_devolucao"/);
+  assert.match(edgeSource, /action === "link_ato_account_refund"/);
+});
+
+test('devolucao de reembolso sem vinculo oferece Vincular ao ATO', () => {
+  const lista = [
+    { id: 1, tipo: 'entrada', dataMovimento: '2026-12-11', valor: 500, cliente: 'JOSÉ  PRADO', empreendimento: 'SOL', situacao: 'na_conta', comprovantes: [{ id: 1 }] },
+    { id: 2, tipo: 'entrada', dataMovimento: '2026-12-11', valor: 900, cliente: 'OUTRO', empreendimento: 'SOL', situacao: 'na_conta', comprovantes: [{ id: 2 }] },
+    { id: 3, tipo: 'devolucao', dataMovimento: '2026-12-12', valor: 500, cliente: 'JOSE PRADO', reembolsoAtoId: 7, comprovantes: [] }
+  ];
+  const target = { innerHTML: '' };
+  const ctx = makeContext(lista, 'fin');
+  ctx.document = { getElementById: id => id === 'conta-ato-content' ? target : null };
+  ctx.renderContaAto();
+  assert.match(target.innerHTML, /catoAbrirVinculo\('3'\)/);
+  const opcoes = ctx.catoEntradasParaVinculo(lista[2]);
+  assert.equal(opcoes[0].item.id, 1);
+  assert.equal(opcoes[0].mesmoNome, true);
+  ctx.catoAbrirVinculo(3);
+  assert.match(target.innerHTML, /cato-vinculo-entrada/);
+  // ja vinculada: sem botao
+  lista[2].entradaId = 1;
+  lista[0].situacao = 'devolvido';
+  ctx.catoFecharModais();
+  assert.doesNotMatch(target.innerHTML, /catoAbrirVinculo/);
+});
+
+test('cliente aplica a entrada fechada pelo reembolso e desfaz ao excluir', async () => {
+  const lista = [{ id: 1, tipo: 'entrada', valor: 500, cliente: 'JOSE', situacao: 'na_conta' }];
+  let marcada = 0;
+  const ctx = vm.createContext({
+    CONTA_ATO_MOVIMENTOS: lista, FINANCEIRO_LANCAMENTOS: [], REEMBOLSOS_ATO: [],
+    appExigirModoOnline() {}, zSetState() {}, catoMarcarDesatualizada() { marcada++; },
+    mapReembolsoAtoIn: item => item, mapLancamentoFinanceiroIn: item => item,
+    async folhaPagamentoInvocarProtegido(action) {
+      if (action === 'mark_ato_refunded') return { reembolso: { id: 7, status: 'reembolsado' }, movimentoContaAto: { id: 2, tipo: 'devolucao', valor: 500, entrada_id: 1, reembolso_ato_id: 7 }, entradaContaAto: { id: 1, tipo: 'entrada', valor: 500, situacao: 'devolvido', data_baixa: '2026-12-12' } };
+      if (action === 'delete_ato_refund') return { ok: true };
+      return { ok: true };
+    }
+  });
+  for (const name of ['mapContaAtoComprovanteIn', 'mapContaAtoIn', 'contaAtoAplicarMovimento', 'dbMarcarReembolsoAtoPago', 'dbExcluirReembolsoAto']) {
+    vm.runInContext(sourceFunction(supabaseSource, name), ctx);
+  }
+  await ctx.dbMarcarReembolsoAtoPago(7, '2026-12-12');
+  assert.equal(lista.find(item => item.id === 1).situacao, 'devolvido');
+  assert.equal(lista.length, 2);
+  await ctx.dbExcluirReembolsoAto(7);
+  assert.equal(lista.length, 1);
+  assert.equal(lista[0].situacao, 'na_conta');
+  assert.equal(marcada, 1);
+});

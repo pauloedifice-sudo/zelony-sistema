@@ -202,10 +202,20 @@ async function dbExcluirReembolsoAto(id){
   zSetState('state.data.financeiroLancamentos',FINANCEIRO_LANCAMENTOS);
   if(typeof CONTA_ATO_MOVIMENTOS!=='undefined'){
     for(let indice=CONTA_ATO_MOVIMENTOS.length-1;indice>=0;indice--){
-      if(String(CONTA_ATO_MOVIMENTOS[indice]&&CONTA_ATO_MOVIMENTOS[indice].reembolsoAtoId)===String(alvoId)) CONTA_ATO_MOVIMENTOS.splice(indice,1);
+      const mov=CONTA_ATO_MOVIMENTOS[indice];
+      if(String(mov&&mov.reembolsoAtoId)===String(alvoId)){
+        // A entrada do cliente que esta devolucao fechava volta para "na conta".
+        const entrada=mov.entradaId?CONTA_ATO_MOVIMENTOS.find(item=>String(item.id)===String(mov.entradaId)):null;
+        if(entrada){
+          entrada.situacao='na_conta';
+          entrada.dataBaixa='';
+        }
+        CONTA_ATO_MOVIMENTOS.splice(indice,1);
+      }
     }
     zSetState('state.data.contaAtoMovimentos',CONTA_ATO_MOVIMENTOS);
   }
+  if(typeof catoMarcarDesatualizada==='function') catoMarcarDesatualizada();
   return data||{ok:true};
 }
 
@@ -220,6 +230,7 @@ async function dbMarcarReembolsoAtoPago(id,dataReembolso){
   if(!data||!data.reembolso) throw new Error('Baixa do reembolso não retornada pelo serviço protegido.');
   if(data.movimentoContaAto&&typeof contaAtoAplicarMovimento==='function'){
     contaAtoAplicarMovimento(data.movimentoContaAto);
+    if(data.entradaContaAto) contaAtoAplicarMovimento(data.entradaContaAto);
   }
   if(data.lancamento){
     const lancamento=mapLancamentoFinanceiroIn(data.lancamento);
@@ -279,6 +290,8 @@ async function dbEnviarComprovanteReembolsoAto(id,file){
     size
   });
   if(!confirmado||!confirmado.reembolso) throw new Error('O comprovante foi enviado, mas o cadastro não foi confirmado. Tente novamente.');
+  // O comprovante tambem aparece na devolucao da Conta de ATO.
+  if(typeof catoMarcarDesatualizada==='function') catoMarcarDesatualizada();
   return mapReembolsoAtoIn(confirmado.reembolso);
 }
 
@@ -379,6 +392,16 @@ async function dbExcluirComprovanteContaAto(comprovanteId){
   const data=await folhaPagamentoInvocarProtegido('delete_ato_account_receipt',{comprovante_id:parseInt(comprovanteId,10)||0});
   if(!data||!data.movimento) throw new Error('Remoção não confirmada pelo serviço protegido.');
   return contaAtoAplicarMovimento(data.movimento);
+}
+
+async function dbVincularDevolucaoContaAto(saidaId,entradaId){
+  appExigirModoOnline({avisar:false, erro:'Modo consulta local ativo para a Conta de ATO.'});
+  const data=await folhaPagamentoInvocarProtegido('link_ato_account_refund',{
+    id:parseInt(saidaId,10)||0,
+    entrada_id:parseInt(entradaId,10)||0
+  });
+  if(!data||!data.saida||!data.entrada) throw new Error('Vínculo não confirmado pelo serviço protegido.');
+  return {saida:contaAtoAplicarMovimento(data.saida),entrada:contaAtoAplicarMovimento(data.entrada)};
 }
 
 async function dbObterUrlComprovanteContaAto(comprovanteId){
@@ -1029,6 +1052,7 @@ zRegisterModule('supabase', {
   dbExcluirContaAtoMovimento,
   dbAdicionarComprovantesContaAto,
   dbExcluirComprovanteContaAto,
+  dbVincularDevolucaoContaAto,
   dbObterUrlComprovanteContaAto,
   dbSalvarTrein,
   dbExcluirTrein,
