@@ -128,7 +128,14 @@ type UserInviteCompletionPayload = {
 
 const ATO_RECEIPT_BUCKET = "reembolsos-ato";
 const ATO_RECEIPT_MAX_SIZE = 10 * 1024 * 1024;
-const ATO_REFUND_SELECT = "id,cliente,telefone,valor,data_prevista,banco,chave_pix,status,data_reembolso,financeiro_lancamento_id,comprovante_nome,comprovante_mime,comprovante_size,comprovante_storage_bucket,comprovante_storage_path,criado_por,criado_por_id,criado_por_email,atualizado_em";
+const CONTA_ATO_BUCKET = "conta-ato";
+const CONTA_ATO_RECEIPT_MAX_SIZE = 10 * 1024 * 1024;
+const CONTA_ATO_RECEIPT_MAX_FILES = 10;
+const CONTA_ATO_MOV_SELECT = "id,tipo,data_movimento,valor,cliente,empreendimento,construtora,situacao,data_baixa,entrada_id,reembolso_ato_id,observacao,criado_por,criado_por_id,criado_por_email,criado_em,atualizado_em";
+const CONTA_ATO_COMPROVANTE_SELECT = "id,movimento_id,nome,mime,tamanho,storage_bucket,storage_path,enviado_por,criado_em";
+const CONTA_ATO_TIPOS_MANUAIS = ["entrada", "repasse", "devolucao", "desistencia", "tarifa"];
+const CONTA_ATO_TIPOS_BAIXA = ["repasse", "devolucao", "desistencia"];
+const ATO_REFUND_SELECT = "id,cliente,telefone,valor,data_prevista,banco,chave_pix,status,data_reembolso,financeiro_lancamento_id,conta_ato_movimento_id,comprovante_nome,comprovante_mime,comprovante_size,comprovante_storage_bucket,comprovante_storage_path,criado_por,criado_por_id,criado_por_email,atualizado_em";
 const APP_PUBLIC_URL = Deno.env.get("APP_PUBLIC_URL") || "https://www.zelonyimoveisapp.com.br/";
 const USER_INVITE_DURATION_DAYS = 7;
 const USER_INVITE_SELECT = "id,usuario_id,nome,email,perfil,equipe,unidade,rh_contratacao,expira_em,usado_em,revogado_em";
@@ -323,6 +330,10 @@ function canManagePayroll(profile: unknown) {
 
 function canManageAtoRefunds(profile: unknown) {
   return ["dono", "financeiro"].includes(normalizeProfile(profile));
+}
+
+function canManageAtoAccount(profile: unknown) {
+  return ["dono", "financeiro", "diretor"].includes(normalizeProfile(profile));
 }
 
 function canManageUserInvites(profile: unknown) {
@@ -1332,45 +1343,51 @@ async function markAtoRefunded(req: Request, body: Record<string, unknown>) {
   const dataReembolso = String(reembolso.status) === "reembolsado"
     ? normalizeIsoDate(reembolso.data_reembolso) || requestedDate
     : requestedDate;
-  const refLocal = `fin-reembolso-ato-${id}`;
-  let { data: lancamento, error: financeLookupError } = await auth.supabase
-    .from("financeiro_lancamentos")
-    .select("*")
-    .eq("ref_local", refLocal)
-    .maybeSingle();
-  if (financeLookupError) throw financeLookupError;
+  // Reembolsos baixados antes da Conta de ATO continuam com o lancamento no
+  // Financeiro. A partir de agora, a devolucao sai da Conta de ATO.
+  if (reembolso.financeiro_lancamento_id) {
+    const { data: lancamentoLegado, error: legadoError } = await auth.supabase
+      .from("financeiro_lancamentos")
+      .select("*")
+      .eq("id", reembolso.financeiro_lancamento_id)
+      .maybeSingle();
+    if (legadoError) throw legadoError;
+    return jsonResponse({ ok: true, reembolso, lancamento: lancamentoLegado || null, movimentoContaAto: null });
+  }
 
-  if (!lancamento) {
-    const financePayload = {
-      tipo: "saida",
-      categoria: "REEMBOLSO",
-      descricao: `REEMBOLSO ATO - ${String(reembolso.cliente || "CLIENTE").toUpperCase()}`,
-      status: "realizado",
+  let { data: movimento, error: movLookupError } = await auth.supabase
+    .from("conta_ato_movimentos")
+    .select(CONTA_ATO_MOV_SELECT)
+    .eq("reembolso_ato_id", id)
+    .maybeSingle();
+  if (movLookupError) throw movLookupError;
+
+  if (!movimento) {
+    const movPayload = {
+      tipo: "devolucao",
+      data_movimento: dataReembolso,
       valor: Number(reembolso.valor || 0),
-      unidade: "",
-      data_prevista: reembolso.data_prevista,
-      data_realizada: dataReembolso,
+      cliente: String(reembolso.cliente || "CLIENTE").toUpperCase(),
+      empreendimento: null,
+      construtora: null,
+      reembolso_ato_id: id,
       observacao: "GERADO PELO MÓDULO DE REEMBOLSOS DE ATO",
       criado_por: auth.usuario.nome,
       criado_por_id: auth.usuario.id,
       criado_por_email: auth.usuario.email,
-      atualizado_em: new Date().toISOString(),
-      ref_local: refLocal,
-      sync_pendente: false,
-      sync_erro: "",
     };
-    const { data: novoLancamento, error: financeInsertError } = await auth.supabase
-      .from("financeiro_lancamentos")
-      .insert(financePayload)
-      .select("*")
+    const { data: novoMovimento, error: movInsertError } = await auth.supabase
+      .from("conta_ato_movimentos")
+      .insert(movPayload)
+      .select(CONTA_ATO_MOV_SELECT)
       .single();
-    if (financeInsertError) {
-      if (String(financeInsertError.code || "") !== "23505") throw financeInsertError;
-      const retry = await auth.supabase.from("financeiro_lancamentos").select("*").eq("ref_local", refLocal).single();
+    if (movInsertError) {
+      if (String(movInsertError.code || "") !== "23505") throw movInsertError;
+      const retry = await auth.supabase.from("conta_ato_movimentos").select(CONTA_ATO_MOV_SELECT).eq("reembolso_ato_id", id).single();
       if (retry.error) throw retry.error;
-      lancamento = retry.data;
+      movimento = retry.data;
     } else {
-      lancamento = novoLancamento;
+      movimento = novoMovimento;
     }
   }
 
@@ -1379,7 +1396,7 @@ async function markAtoRefunded(req: Request, body: Record<string, unknown>) {
     .update({
       status: "reembolsado",
       data_reembolso: dataReembolso,
-      financeiro_lancamento_id: lancamento.id,
+      conta_ato_movimento_id: movimento.id,
       atualizado_em: new Date().toISOString(),
     })
     .eq("id", id)
@@ -1387,7 +1404,7 @@ async function markAtoRefunded(req: Request, body: Record<string, unknown>) {
     .single();
   if (updateError) throw updateError;
 
-  return jsonResponse({ ok: true, reembolso: atualizado, lancamento });
+  return jsonResponse({ ok: true, reembolso: atualizado, lancamento: null, movimentoContaAto: movimento });
 }
 
 async function createAtoReceiptUpload(req: Request, body: Record<string, unknown>) {
@@ -1490,6 +1507,28 @@ async function confirmAtoReceiptUpload(req: Request, body: Record<string, unknow
     const { error: removeError } = await auth.supabase.storage.from(ATO_RECEIPT_BUCKET).remove([oldPath]);
     if (removeError) console.warn("Falha ao remover comprovante substituído do ATO", { id, oldPath, error: removeError.message });
   }
+
+  // A devolucao gerada na Conta de ATO mostra o mesmo comprovante.
+  const movimentoId = Number(atualizado.conta_ato_movimento_id || 0);
+  if (movimentoId > 0) {
+    const { error: limparError } = await auth.supabase
+      .from("conta_ato_comprovantes")
+      .delete()
+      .eq("movimento_id", movimentoId)
+      .eq("storage_bucket", ATO_RECEIPT_BUCKET);
+    if (limparError) console.warn("Falha ao limpar comprovante antigo na Conta de ATO", { id, error: limparError.message });
+    const { error: espelhoError } = await auth.supabase.from("conta_ato_comprovantes").insert({
+      movimento_id: movimentoId,
+      nome: name,
+      mime,
+      tamanho: Math.round(size),
+      storage_bucket: ATO_RECEIPT_BUCKET,
+      storage_path: path,
+      enviado_por: auth.usuario.nome,
+      enviado_por_id: auth.usuario.id,
+    });
+    if (espelhoError) console.warn("Falha ao vincular comprovante do reembolso na Conta de ATO", { id, error: espelhoError.message });
+  }
   return jsonResponse({ ok: true, reembolso: atualizado });
 }
 
@@ -1518,6 +1557,366 @@ async function getAtoReceiptUrl(req: Request, body: Record<string, unknown>) {
   if (error) throw error;
   if (!data?.signedUrl) throw new Error("Não foi possível gerar o acesso temporário ao comprovante.");
   return jsonResponse({ ok: true, url: data.signedUrl, nome: reembolso.comprovante_nome || "Comprovante", expiresIn: 300 });
+}
+
+// --- Conta de ATO -----------------------------------------------------------
+// Extrato da conta separada dos ATOs dos clientes (nao conversa com o
+// Financeiro). Ver supabase/migrations/20261210120000_conta_ato.sql.
+
+type ContaAtoReceiptInput = {
+  bucket?: string;
+  path?: string;
+  nome?: string;
+  mime?: string;
+  size?: number | string;
+};
+
+type ContaAtoReceiptValidado = {
+  bucket: string;
+  path: string;
+  nome: string;
+  mime: string;
+  size: number;
+};
+
+async function authorizeAtoAccount(req: Request, _body: Record<string, unknown>) {
+  const supabase = createServiceClient();
+  const auth = await requireAuthenticatedUsuario(req, supabase);
+  if ("response" in auth) return auth;
+  if (!canManageAtoAccount(auth.usuario.perfil)) {
+    return { response: jsonResponse({ error: "Seu perfil não possui acesso à Conta de ATO." }, { status: 403 }) };
+  }
+  return auth;
+}
+
+function contaAtoMoney(value: unknown) {
+  const numero = Number(value || 0);
+  if (!Number.isFinite(numero)) return 0;
+  return Math.round(numero * 100) / 100;
+}
+
+async function contaAtoValidarComprovantes(
+  supabase: ReturnType<typeof createServiceClient>,
+  lista: unknown,
+): Promise<ContaAtoReceiptValidado[] | { erro: string }> {
+  const itens = Array.isArray(lista) ? lista as ContaAtoReceiptInput[] : [];
+  if (itens.length > CONTA_ATO_RECEIPT_MAX_FILES) {
+    return { erro: `Envie no máximo ${CONTA_ATO_RECEIPT_MAX_FILES} comprovantes por vez.` };
+  }
+  const validados: ContaAtoReceiptValidado[] = [];
+  for (const item of itens) {
+    const bucket = String(item.bucket || "").trim();
+    const path = String(item.path || "").trim();
+    const mime = normalizeReceiptMime(item.mime);
+    const size = Number(item.size || 0);
+    const nome = normalizeReceiptName(item.nome);
+    if (bucket !== CONTA_ATO_BUCKET || !/^mov\/\d{4}-\d{2}\/[0-9a-f-]{36}\.(pdf|jpg|png|webp)$/.test(path) || !mime || !Number.isFinite(size) || size <= 0 || size > CONTA_ATO_RECEIPT_MAX_SIZE) {
+      return { erro: "Dados de comprovante inválidos. Envie o arquivo novamente." };
+    }
+    const pasta = path.slice(0, path.lastIndexOf("/"));
+    const arquivo = path.slice(path.lastIndexOf("/") + 1);
+    const { data: objetos, error } = await supabase.storage.from(CONTA_ATO_BUCKET).list(pasta, { search: arquivo, limit: 5 });
+    if (error) throw error;
+    if (!(objetos || []).some((obj) => obj.name === arquivo)) {
+      return { erro: `O arquivo "${nome}" não foi localizado no armazenamento. Envie novamente.` };
+    }
+    validados.push({ bucket, path, nome, mime, size: Math.round(size) });
+  }
+  return validados;
+}
+
+async function contaAtoGravarComprovantes(
+  supabase: ReturnType<typeof createServiceClient>,
+  movimentoId: number,
+  comprovantes: ContaAtoReceiptValidado[],
+  usuario: { id: number; nome: string },
+) {
+  if (!comprovantes.length) return;
+  const { error } = await supabase.from("conta_ato_comprovantes").insert(comprovantes.map((item) => ({
+    movimento_id: movimentoId,
+    nome: item.nome,
+    mime: item.mime,
+    tamanho: item.size,
+    storage_bucket: item.bucket,
+    storage_path: item.path,
+    enviado_por: usuario.nome,
+    enviado_por_id: usuario.id,
+  })));
+  if (error) throw error;
+}
+
+async function contaAtoBuscarMovimento(supabase: ReturnType<typeof createServiceClient>, id: number) {
+  const { data, error } = await supabase
+    .from("conta_ato_movimentos")
+    .select(`${CONTA_ATO_MOV_SELECT},comprovantes:conta_ato_comprovantes(${CONTA_ATO_COMPROVANTE_SELECT})`)
+    .eq("id", id)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+async function listAtoAccount(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeAtoAccount(req, body);
+  if ("response" in auth) return auth.response;
+  const { data, error } = await auth.supabase
+    .from("conta_ato_movimentos")
+    .select(`${CONTA_ATO_MOV_SELECT},comprovantes:conta_ato_comprovantes(${CONTA_ATO_COMPROVANTE_SELECT})`)
+    .order("data_movimento", { ascending: false })
+    .order("id", { ascending: false });
+  if (error) throw error;
+  return jsonResponse({ ok: true, movimentos: data || [] });
+}
+
+async function createAtoAccountReceiptUpload(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeAtoAccount(req, body);
+  if ("response" in auth) return auth.response;
+  const nome = normalizeReceiptName(body.nome);
+  const mime = normalizeReceiptMime(body.mime);
+  const size = Number(body.size || 0);
+  if (!mime || !Number.isFinite(size) || size <= 0 || size > CONTA_ATO_RECEIPT_MAX_SIZE) {
+    return jsonResponse({ error: "Envie comprovantes em PDF, JPG, PNG ou WEBP com no máximo 10MB cada." }, { status: 400 });
+  }
+  const mes = new Date().toISOString().slice(0, 7);
+  const path = `mov/${mes}/${crypto.randomUUID()}.${receiptExtension(mime)}`;
+  const { data, error } = await auth.supabase.storage.from(CONTA_ATO_BUCKET).createSignedUploadUrl(path);
+  if (error) throw error;
+  if (!data?.token) throw new Error("O armazenamento não retornou a autorização para o upload.");
+  return jsonResponse({ ok: true, upload: { bucket: CONTA_ATO_BUCKET, path, token: data.token, nome, mime, size } });
+}
+
+async function saveAtoAccountEntry(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeAtoAccount(req, body);
+  if ("response" in auth) return auth.response;
+
+  const mov = (body.movimento || {}) as Record<string, unknown>;
+  const id = Number(body.id || 0);
+  const dataMovimento = normalizeIsoDate(mov.data_movimento || mov.dataMovimento);
+  const valor = contaAtoMoney(mov.valor);
+  const cliente = normalizeText(mov.cliente, 160).toUpperCase();
+  const empreendimento = normalizeText(mov.empreendimento, 160).toUpperCase();
+  const construtora = normalizeText(mov.construtora, 160).toUpperCase();
+  const observacao = normalizeText(mov.observacao, 500);
+
+  if (!dataMovimento || !(valor > 0)) {
+    return jsonResponse({ error: "Informe a data e um valor maior que zero." }, { status: 400 });
+  }
+
+  const comprovantes = await contaAtoValidarComprovantes(auth.supabase, body.comprovantes);
+  if (!Array.isArray(comprovantes)) return jsonResponse({ error: comprovantes.erro }, { status: 400 });
+
+  if (id > 0) {
+    const { data: atual, error: atualError } = await auth.supabase
+      .from("conta_ato_movimentos")
+      .select(CONTA_ATO_MOV_SELECT)
+      .eq("id", id)
+      .maybeSingle();
+    if (atualError) throw atualError;
+    if (!atual) return jsonResponse({ error: "Lançamento não encontrado." }, { status: 404 });
+    if (atual.reembolso_ato_id) {
+      return jsonResponse({ error: "Esta devolução foi gerada pelo módulo Reembolsos de ATO. Altere por lá." }, { status: 409 });
+    }
+    const vinculado = (atual.tipo === "entrada" && atual.situacao !== "na_conta") || !!atual.entrada_id;
+    if (vinculado && contaAtoMoney(atual.valor) !== valor) {
+      return jsonResponse({ error: "Este ATO já foi baixado. Para mudar o valor, exclua a saída da baixa primeiro." }, { status: 409 });
+    }
+    const precisaCliente = !["saldo_inicial", "tarifa"].includes(String(atual.tipo));
+    if (precisaCliente && (!cliente || !empreendimento)) {
+      return jsonResponse({ error: "Cliente e empreendimento são obrigatórios." }, { status: 400 });
+    }
+    const payload: Record<string, unknown> = {
+      data_movimento: dataMovimento,
+      valor,
+      observacao: observacao || null,
+      atualizado_em: new Date().toISOString(),
+    };
+    if (precisaCliente) {
+      payload.cliente = cliente;
+      payload.empreendimento = empreendimento;
+      payload.construtora = construtora || null;
+    }
+    const { error: updateError } = await auth.supabase.from("conta_ato_movimentos").update(payload).eq("id", id);
+    if (updateError) throw updateError;
+    await contaAtoGravarComprovantes(auth.supabase, id, comprovantes, auth.usuario);
+    return jsonResponse({ ok: true, movimento: await contaAtoBuscarMovimento(auth.supabase, id) });
+  }
+
+  const tipo = String(mov.tipo || "").trim().toLowerCase();
+  if (!CONTA_ATO_TIPOS_MANUAIS.includes(tipo)) {
+    return jsonResponse({ error: "Tipo de lançamento inválido." }, { status: 400 });
+  }
+  if (tipo !== "tarifa" && (!cliente || !empreendimento)) {
+    return jsonResponse({ error: "Cliente e empreendimento são obrigatórios." }, { status: 400 });
+  }
+  if (!comprovantes.length) {
+    return jsonResponse({ error: "Anexe pelo menos um comprovante (PDF ou imagem)." }, { status: 400 });
+  }
+
+  const { data: criado, error: insertError } = await auth.supabase
+    .from("conta_ato_movimentos")
+    .insert({
+      tipo,
+      data_movimento: dataMovimento,
+      valor,
+      cliente: tipo === "tarifa" ? null : cliente,
+      empreendimento: tipo === "tarifa" ? null : empreendimento,
+      construtora: tipo === "tarifa" ? null : (construtora || null),
+      situacao: tipo === "entrada" ? "na_conta" : null,
+      observacao: observacao || null,
+      criado_por: auth.usuario.nome,
+      criado_por_id: auth.usuario.id,
+      criado_por_email: auth.usuario.email,
+    })
+    .select("id")
+    .single();
+  if (insertError) throw insertError;
+  await contaAtoGravarComprovantes(auth.supabase, Number(criado.id), comprovantes, auth.usuario);
+  return jsonResponse({ ok: true, movimento: await contaAtoBuscarMovimento(auth.supabase, Number(criado.id)) });
+}
+
+async function closeAtoAccountEntry(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeAtoAccount(req, body);
+  if ("response" in auth) return auth.response;
+  const id = Number(body.id || 0);
+  const tipo = String(body.tipo || "").trim().toLowerCase();
+  const data = normalizeIsoDate(body.data);
+  const observacao = normalizeText(body.observacao, 500);
+  if (!Number.isInteger(id) || id <= 0 || !CONTA_ATO_TIPOS_BAIXA.includes(tipo) || !data) {
+    return jsonResponse({ error: "Informe o ATO, o tipo de baixa e a data." }, { status: 400 });
+  }
+  const comprovantes = await contaAtoValidarComprovantes(auth.supabase, body.comprovantes);
+  if (!Array.isArray(comprovantes)) return jsonResponse({ error: comprovantes.erro }, { status: 400 });
+  if (!comprovantes.length) {
+    return jsonResponse({ error: "Anexe pelo menos um comprovante da saída." }, { status: 400 });
+  }
+  const { data: saidaId, error } = await auth.supabase.rpc("conta_ato_baixar_entrada", {
+    p_entrada_id: id,
+    p_tipo: tipo,
+    p_data: data,
+    p_observacao: observacao,
+    p_criado_por: auth.usuario.nome,
+    p_criado_por_id: auth.usuario.id,
+    p_criado_por_email: auth.usuario.email,
+  });
+  if (error) {
+    const mensagem = normalizeErrorMessage(error);
+    if (/ja foi baixado|nao encontrada|invalido|Informe/i.test(mensagem)) {
+      return jsonResponse({ error: mensagem }, { status: 409 });
+    }
+    throw error;
+  }
+  await contaAtoGravarComprovantes(auth.supabase, Number(saidaId), comprovantes, auth.usuario);
+  return jsonResponse({
+    ok: true,
+    entrada: await contaAtoBuscarMovimento(auth.supabase, id),
+    saida: await contaAtoBuscarMovimento(auth.supabase, Number(saidaId)),
+  });
+}
+
+async function deleteAtoAccountEntry(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeAtoAccount(req, body);
+  if ("response" in auth) return auth.response;
+  const id = Number(body.id || 0);
+  if (!Number.isInteger(id) || id <= 0) {
+    return jsonResponse({ error: "Lançamento inválido para exclusão." }, { status: 400 });
+  }
+  const { data: atual, error: atualError } = await auth.supabase
+    .from("conta_ato_movimentos")
+    .select("id,entrada_id")
+    .eq("id", id)
+    .maybeSingle();
+  if (atualError) throw atualError;
+  if (!atual) return jsonResponse({ error: "Lançamento não encontrado." }, { status: 404 });
+
+  const { data, error } = await auth.supabase.rpc("conta_ato_excluir_movimento", { p_id: id });
+  if (error) {
+    const mensagem = normalizeErrorMessage(error);
+    if (/nao pode ser excluido|Reembolsos de ATO|ja foi baixado|nao encontrado/i.test(mensagem)) {
+      return jsonResponse({ error: mensagem }, { status: 409 });
+    }
+    throw error;
+  }
+  const arquivos = (Array.isArray(data) ? data : [])
+    .filter((item) => item && item.storage_bucket === CONTA_ATO_BUCKET && String(item.storage_path || "").startsWith("mov/"))
+    .map((item) => String(item.storage_path));
+  if (arquivos.length) {
+    const { error: removeError } = await auth.supabase.storage.from(CONTA_ATO_BUCKET).remove(arquivos);
+    if (removeError) console.warn("Falha ao remover comprovantes da Conta de ATO", { id, error: removeError.message });
+  }
+  const entradaId = Number(atual.entrada_id || 0);
+  return jsonResponse({
+    ok: true,
+    id,
+    entrada: entradaId > 0 ? await contaAtoBuscarMovimento(auth.supabase, entradaId) : null,
+  });
+}
+
+async function addAtoAccountReceipts(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeAtoAccount(req, body);
+  if ("response" in auth) return auth.response;
+  const id = Number(body.id || 0);
+  if (!Number.isInteger(id) || id <= 0) {
+    return jsonResponse({ error: "Lançamento inválido." }, { status: 400 });
+  }
+  const atual = await contaAtoBuscarMovimento(auth.supabase, id);
+  if (!atual) return jsonResponse({ error: "Lançamento não encontrado." }, { status: 404 });
+  const comprovantes = await contaAtoValidarComprovantes(auth.supabase, body.comprovantes);
+  if (!Array.isArray(comprovantes)) return jsonResponse({ error: comprovantes.erro }, { status: 400 });
+  if (!comprovantes.length) return jsonResponse({ error: "Selecione pelo menos um comprovante." }, { status: 400 });
+  await contaAtoGravarComprovantes(auth.supabase, id, comprovantes, auth.usuario);
+  return jsonResponse({ ok: true, movimento: await contaAtoBuscarMovimento(auth.supabase, id) });
+}
+
+async function deleteAtoAccountReceipt(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeAtoAccount(req, body);
+  if ("response" in auth) return auth.response;
+  const comprovanteId = Number(body.comprovante_id || 0);
+  if (!Number.isInteger(comprovanteId) || comprovanteId <= 0) {
+    return jsonResponse({ error: "Comprovante inválido." }, { status: 400 });
+  }
+  const { data: comprovante, error } = await auth.supabase
+    .from("conta_ato_comprovantes")
+    .select(CONTA_ATO_COMPROVANTE_SELECT)
+    .eq("id", comprovanteId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!comprovante) return jsonResponse({ error: "Comprovante não encontrado." }, { status: 404 });
+  if (comprovante.storage_bucket !== CONTA_ATO_BUCKET) {
+    return jsonResponse({ error: "Este comprovante pertence ao módulo Reembolsos de ATO. Altere por lá." }, { status: 409 });
+  }
+  const movimento = await contaAtoBuscarMovimento(auth.supabase, Number(comprovante.movimento_id));
+  const total = Array.isArray(movimento?.comprovantes) ? movimento.comprovantes.length : 0;
+  if (movimento && movimento.tipo !== "saldo_inicial" && total <= 1) {
+    return jsonResponse({ error: "O comprovante é obrigatório. Anexe outro antes de remover este." }, { status: 409 });
+  }
+  const { error: deleteError } = await auth.supabase.from("conta_ato_comprovantes").delete().eq("id", comprovanteId);
+  if (deleteError) throw deleteError;
+  const { error: removeError } = await auth.supabase.storage.from(CONTA_ATO_BUCKET).remove([String(comprovante.storage_path)]);
+  if (removeError) console.warn("Falha ao remover arquivo da Conta de ATO", { comprovanteId, error: removeError.message });
+  return jsonResponse({ ok: true, movimento: await contaAtoBuscarMovimento(auth.supabase, Number(comprovante.movimento_id)) });
+}
+
+async function getAtoAccountReceiptUrl(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeAtoAccount(req, body);
+  if ("response" in auth) return auth.response;
+  const comprovanteId = Number(body.comprovante_id || 0);
+  if (!Number.isInteger(comprovanteId) || comprovanteId <= 0) {
+    return jsonResponse({ error: "Comprovante inválido." }, { status: 400 });
+  }
+  const { data: comprovante, error } = await auth.supabase
+    .from("conta_ato_comprovantes")
+    .select(CONTA_ATO_COMPROVANTE_SELECT)
+    .eq("id", comprovanteId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!comprovante) return jsonResponse({ error: "Comprovante não encontrado." }, { status: 404 });
+  const bucket = String(comprovante.storage_bucket || "");
+  if (![CONTA_ATO_BUCKET, ATO_RECEIPT_BUCKET].includes(bucket)) {
+    return jsonResponse({ error: "Comprovante em local desconhecido." }, { status: 400 });
+  }
+  const { data, error: urlError } = await auth.supabase.storage.from(bucket).createSignedUrl(String(comprovante.storage_path), 300);
+  if (urlError) throw urlError;
+  if (!data?.signedUrl) throw new Error("Não foi possível gerar o acesso temporário ao comprovante.");
+  return jsonResponse({ ok: true, url: data.signedUrl, nome: comprovante.nome || "Comprovante", expiresIn: 300 });
 }
 
 Deno.serve(async (req) => {
@@ -1619,6 +2018,38 @@ Deno.serve(async (req) => {
 
     if (action === "get_ato_receipt_url") {
       return await getAtoReceiptUrl(req, body);
+    }
+
+    if (action === "list_ato_account") {
+      return await listAtoAccount(req, body);
+    }
+
+    if (action === "save_ato_account_entry") {
+      return await saveAtoAccountEntry(req, body);
+    }
+
+    if (action === "close_ato_account_entry") {
+      return await closeAtoAccountEntry(req, body);
+    }
+
+    if (action === "delete_ato_account_entry") {
+      return await deleteAtoAccountEntry(req, body);
+    }
+
+    if (action === "create_ato_account_receipt_upload") {
+      return await createAtoAccountReceiptUpload(req, body);
+    }
+
+    if (action === "add_ato_account_receipts") {
+      return await addAtoAccountReceipts(req, body);
+    }
+
+    if (action === "delete_ato_account_receipt") {
+      return await deleteAtoAccountReceipt(req, body);
+    }
+
+    if (action === "get_ato_account_receipt_url") {
+      return await getAtoAccountReceiptUrl(req, body);
     }
 
     return jsonResponse({ error: "Ação inválida para o autoatendimento." }, { status: 400 });

@@ -1,5 +1,6 @@
 // REEMBOLSOS DE ATO
-// Controle simples de valores a devolver aos clientes, com baixa no Financeiro.
+// Controle simples de valores a devolver aos clientes, com baixa na Conta de ATO
+// (reembolsos baixados antes de 10/12/2026 continuam com a saida no Financeiro).
 
 let atoBusca='';
 let atoFiltro='todos';
@@ -399,7 +400,7 @@ async function atoExcluir(id){
   if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({mensagem:'Sem conexão com o Supabase. Os reembolsos estão em modo consulta.'})) return;
   const concluido=atoStatus(item)==='reembolsado';
   const impacto=concluido
-    ? `\n\nA saída automática de ${atoFormatarMoeda(item.valor)} no Financeiro${atoTemComprovante(item)?' e o comprovante anexado':''} também será excluída.`
+    ? `\n\nA saída automática de ${atoFormatarMoeda(item.valor)} (na Conta de ATO ou, se for antiga, no Financeiro)${atoTemComprovante(item)?' e o comprovante anexado':''} também será excluída.`
     : '';
   if(!window.confirm(`Excluir o lançamento de reembolso de ${item.cliente}?${impacto}\n\nEsta ação não pode ser desfeita.`)) return;
   atoExcluindoId=id;
@@ -428,7 +429,7 @@ async function atoMarcarReembolsado(id){
   if(!item||atoStatus(item)==='reembolsado') return;
   if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({mensagem:'Sem conexão com o Supabase. Os reembolsos estão em modo consulta.'})) return;
   const hoje=atoHoje();
-  const mensagem=`Confirmar o reembolso de ${atoFormatarMoeda(item.valor)} para ${item.cliente} hoje (${atoFormatarData(hoje)})?\n\nA saída será lançada automaticamente no Financeiro na data de hoje.`;
+  const mensagem=`Confirmar o reembolso de ${atoFormatarMoeda(item.valor)} para ${item.cliente} hoje (${atoFormatarData(hoje)})?\n\nA saída será lançada automaticamente na Conta de ATO na data de hoje.`;
   if(!window.confirm(mensagem)) return;
   atoPagamentoId=id;
   renderReembolsosAto();
@@ -524,7 +525,7 @@ function renderReembolsosAto(){
   }).join('');
   alvo.innerHTML=`<div class="folha-shell ato-shell">
     <section class="folha-hero ato-hero">
-      <div><span class="folha-eyebrow">CONTROLE FINANCEIRO</span><h2>Reembolsos de ATO</h2><p>Valores a devolver aos clientes, com vencimento e baixa automática no Financeiro.</p></div>
+      <div><span class="folha-eyebrow">CONTROLE FINANCEIRO</span><h2>Reembolsos de ATO</h2><p>Valores a devolver aos clientes, com vencimento e baixa automática na Conta de ATO.</p></div>
       <button type="button" class="folha-btn primary" onclick="atoAbrirNovo()"><b>＋</b> Adicionar reembolso</button>
     </section>
     ${statusCarga}

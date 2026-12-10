@@ -200,6 +200,12 @@ async function dbExcluirReembolsoAto(id){
     }
   }
   zSetState('state.data.financeiroLancamentos',FINANCEIRO_LANCAMENTOS);
+  if(typeof CONTA_ATO_MOVIMENTOS!=='undefined'){
+    for(let indice=CONTA_ATO_MOVIMENTOS.length-1;indice>=0;indice--){
+      if(String(CONTA_ATO_MOVIMENTOS[indice]&&CONTA_ATO_MOVIMENTOS[indice].reembolsoAtoId)===String(alvoId)) CONTA_ATO_MOVIMENTOS.splice(indice,1);
+    }
+    zSetState('state.data.contaAtoMovimentos',CONTA_ATO_MOVIMENTOS);
+  }
   return data||{ok:true};
 }
 
@@ -212,6 +218,9 @@ async function dbMarcarReembolsoAtoPago(id,dataReembolso){
     data_reembolso:String(dataReembolso||'').slice(0,10)
   });
   if(!data||!data.reembolso) throw new Error('Baixa do reembolso não retornada pelo serviço protegido.');
+  if(data.movimentoContaAto&&typeof contaAtoAplicarMovimento==='function'){
+    contaAtoAplicarMovimento(data.movimentoContaAto);
+  }
   if(data.lancamento){
     const lancamento=mapLancamentoFinanceiroIn(data.lancamento);
     lancamento.confirmadoSupabase=true;
@@ -278,6 +287,103 @@ async function dbObterUrlComprovanteReembolsoAto(id){
   if(!alvoId) throw new Error('Reembolso inválido para abrir o comprovante.');
   const data=await folhaPagamentoInvocarProtegido('get_ato_receipt_url',{id:alvoId});
   if(!data||!data.url) throw new Error('Não foi possível obter o comprovante deste reembolso.');
+  return data;
+}
+
+// ── CRUD CONTA DE ATO ───────────────────────────────────────────────────────
+// Tudo passa pela Edge Function usuario-self-service (tabelas e bucket fechados).
+async function dbContaAtoEnviarArquivos(arquivos){
+  appExigirModoOnline({avisar:false, erro:'Modo consulta local ativo para a Conta de ATO.'});
+  const lista=Array.from(arquivos||[]);
+  const enviados=[];
+  for(const file of lista){
+    const mime=tipoComprovanteReembolsoAto(file);
+    const nome=String(file&&file.name||'comprovante').trim()||'comprovante';
+    const size=Number(file&&file.size)||0;
+    if(!mime||size<=0||size>10*1024*1024){
+      throw new Error(`O arquivo "${nome}" precisa ser PDF, JPG, PNG ou WEBP com no máximo 10MB.`);
+    }
+    const autorizado=await folhaPagamentoInvocarProtegido('create_ato_account_receipt_upload',{nome,mime,size});
+    const upload=autorizado&&autorizado.upload;
+    if(!upload||!upload.bucket||!upload.path||!upload.token){
+      throw new Error('O serviço protegido não retornou a autorização para enviar o comprovante.');
+    }
+    const {error:uploadError}=await sb.storage.from(upload.bucket).uploadToSignedUrl(upload.path,upload.token,file,{
+      contentType:mime,
+      cacheControl:'3600'
+    });
+    if(uploadError) throw uploadError;
+    enviados.push({bucket:upload.bucket,path:upload.path,nome,mime,size});
+  }
+  return enviados;
+}
+
+function contaAtoAplicarMovimento(bruto){
+  if(!bruto) return null;
+  const movimento=mapContaAtoIn(bruto);
+  const indice=CONTA_ATO_MOVIMENTOS.findIndex(item=>String(item.id)===String(movimento.id));
+  if(indice>=0) CONTA_ATO_MOVIMENTOS[indice]=movimento;
+  else CONTA_ATO_MOVIMENTOS.push(movimento);
+  zSetState('state.data.contaAtoMovimentos',CONTA_ATO_MOVIMENTOS);
+  return movimento;
+}
+
+async function dbSalvarContaAtoMovimento(movimento,id,arquivos){
+  appExigirModoOnline({avisar:false, erro:'Modo consulta local ativo para a Conta de ATO.'});
+  const comprovantes=await dbContaAtoEnviarArquivos(arquivos);
+  const data=await folhaPagamentoInvocarProtegido('save_ato_account_entry',{
+    id:id||null,
+    movimento:mapContaAtoOut(movimento),
+    comprovantes
+  });
+  if(!data||!data.movimento) throw new Error('Lançamento não retornado pelo serviço protegido.');
+  return contaAtoAplicarMovimento(data.movimento);
+}
+
+async function dbBaixarContaAtoEntrada(id,tipo,dataBaixa,observacao,arquivos){
+  appExigirModoOnline({avisar:false, erro:'Modo consulta local ativo para a Conta de ATO.'});
+  const comprovantes=await dbContaAtoEnviarArquivos(arquivos);
+  const data=await folhaPagamentoInvocarProtegido('close_ato_account_entry',{
+    id:parseInt(id,10)||0,
+    tipo:String(tipo||''),
+    data:String(dataBaixa||'').slice(0,10),
+    observacao:String(observacao||''),
+    comprovantes
+  });
+  if(!data||!data.entrada||!data.saida) throw new Error('Baixa não confirmada pelo serviço protegido.');
+  return {entrada:contaAtoAplicarMovimento(data.entrada),saida:contaAtoAplicarMovimento(data.saida)};
+}
+
+async function dbExcluirContaAtoMovimento(id){
+  appExigirModoOnline({avisar:false, erro:'Modo consulta local ativo para a Conta de ATO.'});
+  const alvoId=parseInt(id,10)||0;
+  if(!alvoId) return true;
+  const data=await folhaPagamentoInvocarProtegido('delete_ato_account_entry',{id:alvoId});
+  const indice=CONTA_ATO_MOVIMENTOS.findIndex(item=>String(item.id)===String(alvoId));
+  if(indice>=0) CONTA_ATO_MOVIMENTOS.splice(indice,1);
+  if(data&&data.entrada) contaAtoAplicarMovimento(data.entrada);
+  zSetState('state.data.contaAtoMovimentos',CONTA_ATO_MOVIMENTOS);
+  return true;
+}
+
+async function dbAdicionarComprovantesContaAto(id,arquivos){
+  appExigirModoOnline({avisar:false, erro:'Modo consulta local ativo para a Conta de ATO.'});
+  const comprovantes=await dbContaAtoEnviarArquivos(arquivos);
+  const data=await folhaPagamentoInvocarProtegido('add_ato_account_receipts',{id:parseInt(id,10)||0,comprovantes});
+  if(!data||!data.movimento) throw new Error('Comprovantes não confirmados pelo serviço protegido.');
+  return contaAtoAplicarMovimento(data.movimento);
+}
+
+async function dbExcluirComprovanteContaAto(comprovanteId){
+  appExigirModoOnline({avisar:false, erro:'Modo consulta local ativo para a Conta de ATO.'});
+  const data=await folhaPagamentoInvocarProtegido('delete_ato_account_receipt',{comprovante_id:parseInt(comprovanteId,10)||0});
+  if(!data||!data.movimento) throw new Error('Remoção não confirmada pelo serviço protegido.');
+  return contaAtoAplicarMovimento(data.movimento);
+}
+
+async function dbObterUrlComprovanteContaAto(comprovanteId){
+  const data=await folhaPagamentoInvocarProtegido('get_ato_account_receipt_url',{comprovante_id:parseInt(comprovanteId,10)||0});
+  if(!data||!data.url) throw new Error('Não foi possível obter o comprovante.');
   return data;
 }
 
@@ -918,6 +1024,12 @@ zRegisterModule('supabase', {
   dbMarcarReembolsoAtoPago,
   dbEnviarComprovanteReembolsoAto,
   dbObterUrlComprovanteReembolsoAto,
+  dbSalvarContaAtoMovimento,
+  dbBaixarContaAtoEntrada,
+  dbExcluirContaAtoMovimento,
+  dbAdicionarComprovantesContaAto,
+  dbExcluirComprovanteContaAto,
+  dbObterUrlComprovanteContaAto,
   dbSalvarTrein,
   dbExcluirTrein,
   dbSalvarAgendamento,
@@ -934,6 +1046,7 @@ zRegisterModule('supabase', {
   dbConcluirConviteUsuarioSeguro,
   recarregarFolhaPagamentoProtegida,
   recarregarReembolsosAtoProtegidos,
+  recarregarContaAtoProtegida,
   recarregarAgendamentosCompartilhados,
   sincronizarAgendamentosPendentes,
   sincronizarFinanceiroPendentes,

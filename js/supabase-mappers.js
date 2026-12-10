@@ -264,6 +264,54 @@ function mapReembolsoAtoOut(item){
   };
 }
 
+function mapContaAtoComprovanteIn(item){
+  return {
+    id:parseInt(item&&item.id,10)||null,
+    movimentoId:parseInt(item&&item.movimento_id,10)||null,
+    nome:String(item&&item.nome||'Comprovante'),
+    mime:String(item&&item.mime||''),
+    tamanho:Number(item&&item.tamanho)||0,
+    bucket:String(item&&item.storage_bucket||''),
+    path:String(item&&item.storage_path||''),
+    enviadoPor:String(item&&item.enviado_por||''),
+    criadoEm:String(item&&item.criado_em||'')
+  };
+}
+
+function mapContaAtoIn(item){
+  const comprovantes=Array.isArray(item&&item.comprovantes)?item.comprovantes.map(mapContaAtoComprovanteIn):[];
+  comprovantes.sort((a,b)=>String(a.criadoEm).localeCompare(String(b.criadoEm))||((a.id||0)-(b.id||0)));
+  return {
+    id:parseInt(item&&item.id,10)||null,
+    tipo:String(item&&item.tipo||'').trim().toLowerCase(),
+    dataMovimento:String(item&&(item.data_movimento||item.dataMovimento)||'').slice(0,10),
+    valor:Math.round((Number(item&&item.valor)||0)*100)/100,
+    cliente:String(item&&item.cliente||''),
+    empreendimento:String(item&&item.empreendimento||''),
+    construtora:String(item&&item.construtora||''),
+    situacao:item&&item.situacao?String(item.situacao):'',
+    dataBaixa:String(item&&(item.data_baixa||item.dataBaixa)||'').slice(0,10),
+    entradaId:parseInt(item&&(item.entrada_id||item.entradaId),10)||null,
+    reembolsoAtoId:parseInt(item&&(item.reembolso_ato_id||item.reembolsoAtoId),10)||null,
+    observacao:String(item&&item.observacao||''),
+    criadoPor:String(item&&(item.criado_por||item.criadoPor)||''),
+    criadoEm:String(item&&(item.criado_em||item.criadoEm)||''),
+    comprovantes
+  };
+}
+
+function mapContaAtoOut(item){
+  return {
+    tipo:String(item&&item.tipo||''),
+    data_movimento:String(item&&item.dataMovimento||'').slice(0,10),
+    valor:Math.round((Number(item&&item.valor)||0)*100)/100,
+    cliente:String(item&&item.cliente||''),
+    empreendimento:String(item&&item.empreendimento||''),
+    construtora:String(item&&item.construtora||''),
+    observacao:String(item&&item.observacao||'')
+  };
+}
+
 function normalizarDataUsuarioCampo(valor){
   const bruto=String(valor||'').trim();
   if(!bruto) return '';

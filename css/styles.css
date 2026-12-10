@@ -6845,3 +6845,313 @@ tr:hover td{
     width:100%;
   }
 }
+
+/* Conta de ATO (js/conta-ato.js) — reaproveita a base visual folha-* */
+.cato-hero{
+  background:linear-gradient(125deg,#14171c 0%,#1b2230 58%,#24304a 100%);
+}
+
+.cato-hero-actions{
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px;
+  flex-shrink:0;
+}
+
+.cato-kpis{
+  grid-template-columns:repeat(4,minmax(0,1fr));
+}
+
+.cato-positivo{color:#2e7e5e !important;}
+.cato-negativo{color:#b65445 !important;}
+
+.cato-toolbar{
+  align-items:flex-end;
+  flex-wrap:wrap;
+  gap:10px;
+}
+
+.cato-filters{
+  width:auto;
+  flex:1;
+  flex-wrap:wrap;
+}
+
+.cato-filters select{
+  min-width:140px;
+}
+
+.cato-filters .folha-search{
+  width:auto;
+  flex:1;
+  min-width:220px;
+}
+
+.cato-export{
+  min-height:38px;
+}
+
+.cato-limpar{
+  border:0;
+  background:none;
+  color:var(--gold);
+  cursor:pointer;
+  font:600 10px 'Inter',sans-serif;
+  padding:0;
+  text-decoration:underline;
+}
+
+.cato-table{
+  min-width:1320px;
+}
+
+.cato-tipo,
+.cato-situacao,
+.cato-flag{
+  display:inline-flex;
+  align-items:center;
+  min-height:23px;
+  padding:0 9px;
+  border-radius:999px;
+  font-size:8px;
+  font-weight:800;
+  letter-spacing:.04em;
+  text-transform:uppercase;
+  white-space:nowrap;
+}
+
+.cato-tipo.saldo{background:rgba(184,144,42,.14);color:#98741d;}
+.cato-tipo.entrada{background:rgba(46,126,94,.12);color:#2e7e5e;}
+.cato-tipo.repasse{background:rgba(60,96,170,.12);color:#3c60aa;}
+.cato-tipo.devolucao{background:rgba(120,90,160,.12);color:#6f4f9c;}
+.cato-tipo.desistencia{background:rgba(182,84,69,.12);color:#b65445;}
+.cato-tipo.tarifa{background:rgba(120,120,120,.14);color:#666;}
+
+.cato-situacao.na-conta{background:rgba(184,144,42,.14);color:#98741d;}
+.cato-situacao.repassado{background:rgba(60,96,170,.12);color:#3c60aa;}
+.cato-situacao.devolvido{background:rgba(120,90,160,.12);color:#6f4f9c;}
+.cato-situacao.desistencia{background:rgba(182,84,69,.14);color:#b65445;}
+
+.cato-situacao-cell small{
+  display:block;
+  margin-top:3px;
+  color:var(--tm);
+  font-size:9px;
+}
+
+.cato-flag{
+  margin-left:6px;
+  min-height:18px;
+  padding:0 7px;
+  background:#b65445;
+  color:#fff;
+}
+
+.cato-row-desistencia td{
+  background:rgba(182,84,69,.04);
+}
+
+.cato-cliente{
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+}
+
+.cato-cliente-link{
+  border:0;
+  background:none;
+  padding:0;
+  color:var(--tx);
+  cursor:pointer;
+  font:700 11px 'Inter',sans-serif;
+  text-align:left;
+}
+
+.cato-cliente-link:hover{
+  color:var(--gold);
+  text-decoration:underline;
+}
+
+.cato-obs{
+  display:block;
+  max-width:260px;
+  overflow:hidden;
+  margin-top:3px;
+  color:var(--tm);
+  font-size:9px;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.cato-nota{
+  color:var(--tm);
+  font-size:9px;
+}
+
+.cato-valor{
+  font-weight:800;
+  font-size:11px;
+}
+
+.cato-valor.positivo{color:#2e7e5e;}
+.cato-valor.negativo{color:#b65445;}
+
+.cato-actions{
+  flex-wrap:wrap;
+}
+
+.folha-action.cato-repassar{color:#3c60aa;border-color:rgba(60,96,170,.35);}
+.folha-action.cato-devolver{color:#6f4f9c;border-color:rgba(120,90,160,.35);}
+.folha-action.cato-desistir{color:#b65445;border-color:rgba(182,84,69,.35);}
+.folha-action.cato-comp-pendente{color:#b65445;border-color:rgba(182,84,69,.45);background:rgba(182,84,69,.06);}
+
+.cato-rodape{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  flex-wrap:wrap;
+  gap:12px;
+  padding:14px 18px;
+  border-top:1px solid var(--bd);
+}
+
+.cato-rodape>span{
+  color:var(--tm);
+  font-weight:700;
+}
+
+.cato-rodape small{
+  display:block;
+  color:var(--tm);
+  font-size:8px;
+  font-weight:800;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+}
+
+.cato-rodape strong{
+  font-size:13px;
+}
+
+.cato-rodape-total{
+  padding:6px 12px;
+  border-radius:9px;
+  background:var(--gold-bg);
+}
+
+.cato-rodape-total strong{
+  color:var(--gold);
+  font-family:'Playfair Display',serif;
+  font-size:16px;
+}
+
+.cato-dica{
+  display:block;
+  margin-top:4px;
+  color:var(--tm);
+  font-size:9px;
+  line-height:1.45;
+  letter-spacing:0;
+  text-transform:none;
+  font-weight:400;
+}
+
+.cato-modal select{
+  height:38px;
+  border:1px solid var(--bd);
+  border-radius:9px;
+  background:var(--bg2);
+  color:var(--tx);
+  padding:0 10px;
+  font:600 11px 'Inter',sans-serif;
+}
+
+.cato-arquivos-field input[type=file]{
+  padding:9px;
+  border:1px dashed var(--bs);
+  border-radius:9px;
+  background:var(--bg2);
+  font-size:10px;
+}
+
+.cato-arquivos-lista,
+.cato-comp-lista{
+  margin:6px 0 0;
+  padding:0;
+  list-style:none;
+}
+
+.cato-arquivos-lista li{
+  font-size:10px;
+  color:var(--ts);
+  padding:2px 0;
+}
+
+.cato-arquivos-lista small{color:var(--tm);}
+
+.cato-comp-lista li{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  padding:9px 0;
+  border-bottom:1px solid var(--bd);
+}
+
+.cato-comp-lista li>div{min-width:0;}
+
+.cato-comp-lista strong{
+  display:block;
+  overflow:hidden;
+  max-width:300px;
+  font-size:11px;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+
+.cato-comp-lista small{
+  color:var(--tm);
+  font-size:9px;
+}
+
+.cato-comp-lista li>span{
+  display:flex;
+  gap:6px;
+  flex-shrink:0;
+}
+
+.cato-baixa-resumo{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+  padding:12px;
+  border:1px solid var(--bd);
+  border-radius:10px;
+  background:var(--bg2);
+}
+
+.cato-baixa-resumo small{
+  display:block;
+  color:var(--tm);
+  font-size:8px;
+  font-weight:800;
+  letter-spacing:.08em;
+  text-transform:uppercase;
+}
+
+.cato-baixa-resumo strong{
+  font-size:12px;
+}
+
+@media (max-width:920px){
+  .cato-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}
+  .cato-filters,
+  .cato-filters select,
+  .cato-filters .folha-search{width:100%;}
+}
+
+@media (max-width:620px){
+  .cato-kpis{grid-template-columns:1fr;}
+  .cato-hero-actions{width:100%;}
+  .cato-hero-actions .folha-btn{flex:1;}
+}
