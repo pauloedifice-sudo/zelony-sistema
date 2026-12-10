@@ -53,7 +53,7 @@ test('identifica pendente, atrasado e reembolsado pela data', () => {
   assert.equal(ctx.atoStatus({ status: 'reembolsado', dataPrevista: '2026-09-01' }, '2026-09-10'), 'reembolsado');
 });
 
-test('renderiza os campos e a baixa automatica do financeiro', () => {
+test('renderiza os campos e a baixa automatica na Conta de ATO', () => {
   const ctx = makeContext([
     { id: 7, cliente: 'MARIA SILVA', telefone: '41999998888', valor: 850, dataPrevista: '2026-09-20', banco: 'NUBANK', chavePix: 'maria@pix.local', status: 'pendente' }
   ]);
@@ -63,7 +63,7 @@ test('renderiza os campos e a baixa automatica do financeiro', () => {
   assert.match(target.innerHTML, /CLIENTE<\/th><th>TELEFONE<\/th><th>VALOR<\/th><th>DATA<\/th><th>SITUAÇÃO/);
   assert.match(target.innerHTML, /MARIA SILVA/);
   assert.match(target.innerHTML, /Marcar reembolsado/);
-  assert.match(target.innerHTML, /baixa automática no Financeiro/);
+  assert.match(target.innerHTML, /baixa automática na Conta de ATO/);
 });
 
 test('mostra anexo pendente e comprovante salvo somente depois da baixa', () => {
@@ -122,16 +122,21 @@ test('dados sensiveis usam servico protegido e RLS fechado', () => {
   assert.doesNotMatch(migration, /using\s*\(true\)/i);
 });
 
-test('servidor limita acesso e usa referencia financeira idempotente', () => {
+test('servidor limita acesso e lanca a baixa na Conta de ATO de forma idempotente', () => {
   const edgeSource = fs.readFileSync(path.join(root, 'supabase/functions/usuario-self-service/index.ts'), 'utf8');
   const canManageSource = sourceFunction(edgeSource, 'canManageAtoRefunds');
   const markSource = sourceFunction(edgeSource, 'markAtoRefunded');
   assert.match(canManageSource, /\["dono",\s*"financeiro"\]/);
   assert.doesNotMatch(canManageSource, /diretor/);
-  assert.match(markSource, /fin-reembolso-ato-\$\{id\}/);
-  assert.match(markSource, /categoria:\s*"REEMBOLSO"/);
-  assert.match(markSource, /data_realizada:\s*dataReembolso/);
-  assert.match(markSource, /financeiro_lancamento_id:\s*lancamento\.id/);
+  // baixas antigas continuam no Financeiro
+  assert.match(markSource, /if \(reembolso\.financeiro_lancamento_id\)/);
+  // novas baixas viram devolucao na Conta de ATO, uma por reembolso
+  assert.match(markSource, /from\("conta_ato_movimentos"\)/);
+  assert.match(markSource, /\.eq\("reembolso_ato_id", id\)/);
+  assert.match(markSource, /tipo:\s*"devolucao"/);
+  assert.match(markSource, /data_movimento:\s*dataReembolso/);
+  assert.match(markSource, /conta_ato_movimento_id:\s*movimento\.id/);
+  assert.doesNotMatch(markSource, /insert\(financePayload\)/);
 });
 
 test('comprovantes usam bucket privado e links assinados protegidos', () => {
@@ -155,6 +160,8 @@ test('exclusao completa remove reembolso, financeiro e comprovante no servidor',
   const deleteSource = sourceFunction(edgeSource, 'deleteAtoRefund');
   const uiDeleteSource = sourceFunction(atoSource, 'atoExcluir');
   assert.match(migration, /delete from public\.financeiro_lancamentos/i);
+  const migrationContaAto = fs.readFileSync(path.join(root, 'supabase/migrations/20261210120000_conta_ato.sql'), 'utf8');
+  assert.match(migrationContaAto, /delete from public\.conta_ato_movimentos m\s+where m\.reembolso_ato_id = p_id/i);
   assert.match(migration, /delete from public\.reembolsos_ato/i);
   assert.match(migration, /security definer/i);
   assert.match(migration, /revoke all on function public\.excluir_reembolso_ato_completo\(bigint\)[\s\S]*from public, anon, authenticated/i);
@@ -242,4 +249,31 @@ test('CRUD e baixa do cliente chamam apenas as acoes protegidas', async () => {
   assert.equal(pago.status, 'reembolsado');
   assert.equal(ctx.FINANCEIRO_LANCAMENTOS.length, 1);
   assert.deepEqual(chamadas.map(item => item.action), ['save_ato_refund', 'delete_ato_refund', 'mark_ato_refunded']);
+});
+
+test('baixa nova de reembolso entra na Conta de ATO e nao no Financeiro', async () => {
+  const aplicados = [];
+  const ctx = vm.createContext({
+    Date,
+    REEMBOLSOS_ATO: [], FINANCEIRO_LANCAMENTOS: [],
+    normalizarCampoSistema: valor => String(valor || '').trim().toUpperCase(),
+    appExigirModoOnline() {}, zSetState() {}, ordenarFinanceiroLancamentos: () => 0,
+    mapLancamentoFinanceiroIn: item => ({ id: item.id }),
+    contaAtoAplicarMovimento: mov => { aplicados.push(mov); return mov; },
+    async folhaPagamentoInvocarProtegido(action, payload) {
+      return {
+        reembolso: { id: 10, cliente: 'JOAO', telefone: '41999998888', valor: 500, data_prevista: '2026-12-10', banco: 'NUBANK', chave_pix: 'pix', status: 'reembolsado', data_reembolso: payload.data_reembolso },
+        lancamento: null,
+        movimentoContaAto: { id: 55, tipo: 'devolucao', valor: 500, reembolso_ato_id: 10 }
+      };
+    }
+  });
+  for (const name of ['mapReembolsoAtoIn', 'dbMarcarReembolsoAtoPago']) {
+    vm.runInContext(sourceFunction(supabaseSource, name), ctx);
+  }
+  const pago = await ctx.dbMarcarReembolsoAtoPago(10, '2026-12-10');
+  assert.equal(pago.status, 'reembolsado');
+  assert.equal(ctx.FINANCEIRO_LANCAMENTOS.length, 0);
+  assert.equal(aplicados.length, 1);
+  assert.equal(aplicados[0].id, 55);
 });

@@ -183,6 +183,7 @@ const FINANCEIRO_LANCAMENTOS=[];
 const FINANCEIRO_SALDOS_BANCARIOS=[];
 const FOLHA_PAGAMENTO_COLABORADORES=[];
 const REEMBOLSOS_ATO=[];
+const CONTA_ATO_MOVIMENTOS=[];
 const FINANCEIRO_COMPROVANTE_DB='zel_financeiro_comprovantes';
 const FINANCEIRO_COMPROVANTE_STORE='arquivos';
 const FINANCEIRO_TESTES_LEGADOS_BLOQUEADOS=[
@@ -335,6 +336,7 @@ function renderizarModulosBaseApp(){
   if(!document.getElementById('mod-financeiro')?.classList.contains('hidden')&&typeof renderFinanceiro==='function') renderFinanceiro();
   if(!document.getElementById('mod-reembolsos-ato')?.classList.contains('hidden')&&typeof renderReembolsosAto==='function') renderReembolsosAto();
   if(!document.getElementById('mod-folha-pagamento')?.classList.contains('hidden')&&typeof renderFolhaPagamento==='function') renderFolhaPagamento();
+  if(!document.getElementById('mod-conta-ato')?.classList.contains('hidden')&&typeof renderContaAto==='function') renderContaAto();
   if(!document.getElementById('mod-dashboard')?.classList.contains('hidden')&&typeof renderDashboard==='function') renderDashboard();
   if(!document.getElementById('mod-rh')?.classList.contains('hidden')&&typeof renderRhDashboard==='function') renderRhDashboard();
   if(!document.getElementById('mod-usuarios')?.classList.contains('hidden')&&typeof renderUsuarios==='function') renderUsuarios();
@@ -516,8 +518,13 @@ function usuarioSelfServiceLimparSessao(){
     REEMBOLSOS_ATO.splice(0,REEMBOLSOS_ATO.length);
     zSetState('state.data.reembolsosAto',REEMBOLSOS_ATO);
   }
+  if(typeof CONTA_ATO_MOVIMENTOS!=='undefined'){
+    CONTA_ATO_MOVIMENTOS.splice(0,CONTA_ATO_MOVIMENTOS.length);
+    zSetState('state.data.contaAtoMovimentos',CONTA_ATO_MOVIMENTOS);
+  }
   if(typeof folhaResetarCargaProtegida==='function') folhaResetarCargaProtegida();
   if(typeof atoResetarCargaProtegida==='function') atoResetarCargaProtegida();
+  if(typeof catoResetarCargaProtegida==='function') catoResetarCargaProtegida();
 }
 
 async function usuarioSelfServiceEncerrarSessao(){
@@ -797,6 +804,14 @@ async function recarregarReembolsosAtoProtegidos(){
   );
   zSetState('state.data.reembolsosAto',REEMBOLSOS_ATO);
   return REEMBOLSOS_ATO;
+}
+
+async function recarregarContaAtoProtegida(){
+  const data=await folhaPagamentoInvocarProtegido('list_ato_account');
+  const lista=Array.isArray(data&&data.movimentos)?data.movimentos:[];
+  CONTA_ATO_MOVIMENTOS.splice(0,CONTA_ATO_MOVIMENTOS.length,...lista.map(mapContaAtoIn));
+  zSetState('state.data.contaAtoMovimentos',CONTA_ATO_MOVIMENTOS);
+  return CONTA_ATO_MOVIMENTOS;
 }
 
 // ── CARREGAR DO BANCO ─────────────────────────────────────────────────────────

@@ -16,6 +16,9 @@ zSetState('state.auth.senhasIndividuais', SENHAS_INDIVIDUAIS);
 // nesta lista (ex: ['dono','dir','ger','cap','cor','fin','rh']).
 const AG_PERFIS_PERMITIDOS_AGENDAMENTOS = ['dono'];
 
+// Conta de ATO (conta separada dos ATOs dos clientes): Dono, Financeiro e Diretor.
+const CONTA_ATO_PERFIS_PERMITIDOS = ['dono','fin','dir'];
+
 const RD = {
   dono: { av:'DO',  nome:'Dono',       role:'Dono'           },
   fin:  { av:'FI',  nome:'Financeiro', role:'Master / Admin' },
@@ -81,7 +84,7 @@ function forcarDashboardInicial() {
     setMod('dashboard', btnDashboard || undefined);
     return;
   }
-  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento']
+  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento','conta-ato']
     .forEach(x => document.getElementById('mod-' + x)?.classList.add('hidden'));
   document.getElementById('mod-dashboard')?.classList.remove('hidden');
   document.querySelectorAll('.sb-item').forEach(t => t.classList.remove('active'));
@@ -320,6 +323,8 @@ function atualizarTopbar(usuario, rv) {
   if (sbReembolsosAto) sbReembolsosAto.style.display = ['dono','fin'].includes(rv) ? 'flex' : 'none';
   const sbFolha = document.getElementById('sb-folha-pagamento');
   if (sbFolha) sbFolha.style.display = ['dono','fin'].includes(rv) ? 'flex' : 'none';
+  const sbContaAto = document.getElementById('sb-conta-ato');
+  if (sbContaAto) sbContaAto.style.display = CONTA_ATO_PERFIS_PERMITIDOS.includes(rv) ? 'flex' : 'none';
   const sbRh = document.getElementById('sb-rh');
   if (sbRh) sbRh.style.display = ['dono','dir','fin','rh'].includes(rv) ? 'flex' : 'none';
   const sbAgendamentos = document.getElementById('sb-agendamentos');
@@ -348,6 +353,8 @@ function trocaRole(novoRole = '') {
   if (sbReembolsosAto) sbReembolsosAto.style.display = ['dono','fin'].includes(role) ? 'flex' : 'none';
   const sbFolha = document.getElementById('sb-folha-pagamento');
   if (sbFolha) sbFolha.style.display = ['dono','fin'].includes(role) ? 'flex' : 'none';
+  const sbContaAto = document.getElementById('sb-conta-ato');
+  if (sbContaAto) sbContaAto.style.display = CONTA_ATO_PERFIS_PERMITIDOS.includes(role) ? 'flex' : 'none';
   const sbRh = document.getElementById('sb-rh');
   if (sbRh) sbRh.style.display = ['dono','dir','fin','rh'].includes(role) ? 'flex' : 'none';
   const sbAgendamentos = document.getElementById('sb-agendamentos');
@@ -363,6 +370,10 @@ function trocaRole(novoRole = '') {
     setMod('dashboard', btnDashboard || undefined);
   }
   if (!['dono','fin'].includes(role) && !document.getElementById('mod-reembolsos-ato').classList.contains('hidden')) {
+    const btnDashboard = document.getElementById('sb-dashboard');
+    setMod('dashboard', btnDashboard || undefined);
+  }
+  if (!CONTA_ATO_PERFIS_PERMITIDOS.includes(role) && !document.getElementById('mod-conta-ato').classList.contains('hidden')) {
     const btnDashboard = document.getElementById('sb-dashboard');
     setMod('dashboard', btnDashboard || undefined);
   }
@@ -382,6 +393,7 @@ function trocaRole(novoRole = '') {
   if (!document.getElementById('mod-rh').classList.contains('hidden') && typeof renderRhDashboard === 'function') renderRhDashboard();
   if (!document.getElementById('mod-folha-pagamento').classList.contains('hidden') && typeof renderFolhaPagamento === 'function') renderFolhaPagamento();
   if (!document.getElementById('mod-reembolsos-ato').classList.contains('hidden') && typeof renderReembolsosAto === 'function') renderReembolsosAto();
+  if (!document.getElementById('mod-conta-ato').classList.contains('hidden') && typeof renderContaAto === 'function') renderContaAto();
   if (!document.getElementById('mod-usuarios').classList.contains('hidden')) renderUsuarios();
   atualizarBadgeNotificacoes();
   if (!document.getElementById('npanel').classList.contains('hidden')) renderNots();
@@ -394,7 +406,7 @@ const modTitles = {
   dashboard:'Dashboard',
   rh:'Dash RH',
   agendamentos:'Agendamentos', envios:'Envios WhatsApp', trein:'Treinamentos', documentos:'Documentos', proc:'Processos Operacionais',
-  usuarios:'Usuários', financeiro:'Financeiro', 'reembolsos-ato':'Reembolsos de ATO', 'folha-pagamento':'Folha de Pagamento'
+  usuarios:'Usuários', financeiro:'Financeiro', 'reembolsos-ato':'Reembolsos de ATO', 'conta-ato':'Conta de ATO', 'folha-pagamento':'Folha de Pagamento'
 };
 
 function appMobileNavAtivo() {
@@ -442,12 +454,16 @@ function setMod(m, el) {
     showToast(zUiText('🔒'), zUiText('Somente Dono ou Financeiro podem acessar os Reembolsos de ATO.'));
     return;
   }
+  if (m === 'conta-ato' && !CONTA_ATO_PERFIS_PERMITIDOS.includes(role)) {
+    showToast(zUiText('🔒'), zUiText('Somente Dono, Financeiro ou Diretor podem acessar a Conta de ATO.'));
+    return;
+  }
   if (m === 'agendamentos' && !AG_PERFIS_PERMITIDOS_AGENDAMENTOS.includes(role)) {
     showToast(zUiText('🔒'), zUiText('O modulo de Agendamentos esta temporariamente disponivel apenas para o Dono.'));
     return;
   }
   try { localStorage.setItem('zel_ultimo_modulo', m); } catch (e) {}
-  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento']
+  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento','conta-ato']
     .forEach(x => document.getElementById('mod-' + x).classList.add('hidden'));
   document.getElementById('mod-' + m).classList.remove('hidden');
   document.querySelectorAll('.sb-item').forEach(t => t.classList.remove('active'));
@@ -467,6 +483,7 @@ function setMod(m, el) {
   if (m === 'financeiro') renderFinanceiro();
   if (m === 'reembolsos-ato' && typeof renderReembolsosAto === 'function') renderReembolsosAto();
   if (m === 'folha-pagamento' && typeof renderFolhaPagamento === 'function') renderFolhaPagamento();
+  if (m === 'conta-ato' && typeof renderContaAto === 'function') renderContaAto();
 }
 
 // BIND DE EVENTOS DO LOGIN
