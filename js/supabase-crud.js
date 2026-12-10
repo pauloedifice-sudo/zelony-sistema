@@ -180,6 +180,8 @@ async function dbSalvarReembolsoAto(reembolso, id){
   if(!data||!data.reembolso) throw new Error('Reembolso de ATO não retornado pelo serviço protegido.');
   Object.assign(reembolso,mapReembolsoAtoIn(data.reembolso));
   zSetState('state.data.reembolsosAto',REEMBOLSOS_ATO);
+  // A data prevista aparece tambem no ATO programado da Conta de ATO.
+  if(reembolso.contaAtoEntradaId&&typeof catoMarcarDesatualizada==='function') catoMarcarDesatualizada();
   return reembolso;
 }
 
@@ -392,6 +394,28 @@ async function dbExcluirComprovanteContaAto(comprovanteId){
   const data=await folhaPagamentoInvocarProtegido('delete_ato_account_receipt',{comprovante_id:parseInt(comprovanteId,10)||0});
   if(!data||!data.movimento) throw new Error('Remoção não confirmada pelo serviço protegido.');
   return contaAtoAplicarMovimento(data.movimento);
+}
+
+// Programa o reembolso de um ATO pela Conta de ATO: cria o reembolso (valor
+// cheio, data escolhida) ja ligado ao ATO, que fica "reembolso programado".
+async function dbProgramarReembolsoContaAto(entradaId,dados){
+  appExigirModoOnline({avisar:false, erro:'Modo consulta local ativo para a Conta de ATO.'});
+  const data=await folhaPagamentoInvocarProtegido('schedule_ato_account_refund',{
+    id:parseInt(entradaId,10)||0,
+    data_prevista:String(dados&&dados.dataPrevista||'').slice(0,10),
+    telefone:String(dados&&dados.telefone||'').trim(),
+    banco:String(dados&&dados.banco||'').trim(),
+    chave_pix:String(dados&&dados.chavePix||'').trim()
+  });
+  if(!data||!data.entrada||!data.reembolso) throw new Error('Reembolso não confirmado pelo serviço protegido.');
+  const entrada=contaAtoAplicarMovimento(data.entrada);
+  const reembolso=mapReembolsoAtoIn(data.reembolso);
+  if(typeof REEMBOLSOS_ATO!=='undefined'&&Array.isArray(REEMBOLSOS_ATO)&&!REEMBOLSOS_ATO.some(item=>String(item.id)===String(reembolso.id))){
+    REEMBOLSOS_ATO.push(reembolso);
+    REEMBOLSOS_ATO.sort((a,b)=>String(a.dataPrevista||'').localeCompare(String(b.dataPrevista||'')));
+    zSetState('state.data.reembolsosAto',REEMBOLSOS_ATO);
+  }
+  return {entrada,reembolso};
 }
 
 async function dbVincularDevolucaoContaAto(saidaId,entradaId){
@@ -1052,6 +1076,7 @@ zRegisterModule('supabase', {
   dbExcluirContaAtoMovimento,
   dbAdicionarComprovantesContaAto,
   dbExcluirComprovanteContaAto,
+  dbProgramarReembolsoContaAto,
   dbVincularDevolucaoContaAto,
   dbObterUrlComprovanteContaAto,
   dbSalvarTrein,

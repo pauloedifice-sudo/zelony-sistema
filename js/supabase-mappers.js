@@ -241,6 +241,7 @@ function mapReembolsoAtoIn(item){
     status:String(item&&item.status||'pendente').trim().toLowerCase()==='reembolsado'?'reembolsado':'pendente',
     dataReembolso:String(item&&(item.data_reembolso||item.dataReembolso)||'').slice(0,10),
     financeiroLancamentoId:parseInt(item&&(item.financeiro_lancamento_id||item.financeiroLancamentoId),10)||null,
+    contaAtoEntradaId:parseInt(item&&(item.conta_ato_entrada_id||item.contaAtoEntradaId),10)||null,
     comprovanteNome:String(item&&(item.comprovante_nome||item.comprovanteNome)||'').trim(),
     comprovanteMime:String(item&&(item.comprovante_mime||item.comprovanteMime)||'').trim(),
     comprovanteSize:parseInt(item&&(item.comprovante_size||item.comprovanteSize),10)||0,
@@ -278,6 +279,20 @@ function mapContaAtoComprovanteIn(item){
   };
 }
 
+// Reembolso programado pela Conta de ATO para esta entrada (se houver).
+function mapContaAtoReembolsoProgramadoIn(item){
+  if(item&&item.reembolsoProgramado&&typeof item.reembolsoProgramado==='object') return item.reembolsoProgramado;
+  // PostgREST pode devolver lista ou objeto (relacao 1:1 pelo indice unico).
+  const bruto=item&&item.reembolsos_programados;
+  const r=Array.isArray(bruto)?bruto[0]:(bruto&&typeof bruto==='object'?bruto:null);
+  if(!r) return null;
+  return {
+    id:parseInt(r.id,10)||null,
+    dataPrevista:String(r.data_prevista||r.dataPrevista||'').slice(0,10),
+    status:String(r.status||'pendente')
+  };
+}
+
 function mapContaAtoIn(item){
   const comprovantes=Array.isArray(item&&item.comprovantes)?item.comprovantes.map(mapContaAtoComprovanteIn):[];
   comprovantes.sort((a,b)=>String(a.criadoEm).localeCompare(String(b.criadoEm))||((a.id||0)-(b.id||0)));
@@ -296,6 +311,7 @@ function mapContaAtoIn(item){
     observacao:String(item&&item.observacao||''),
     criadoPor:String(item&&(item.criado_por||item.criadoPor)||''),
     criadoEm:String(item&&(item.criado_em||item.criadoEm)||''),
+    reembolsoProgramado:mapContaAtoReembolsoProgramadoIn(item),
     comprovantes
   };
 }

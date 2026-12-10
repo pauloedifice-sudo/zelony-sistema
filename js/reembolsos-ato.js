@@ -399,9 +399,10 @@ async function atoExcluir(id){
   if(!item) return;
   if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({mensagem:'Sem conexão com o Supabase. Os reembolsos estão em modo consulta.'})) return;
   const concluido=atoStatus(item)==='reembolsado';
-  const impacto=concluido
+  const vinculado=item.contaAtoEntradaId!=null&&item.contaAtoEntradaId!=='';
+  const impacto=(concluido
     ? `\n\nA saída automática de ${atoFormatarMoeda(item.valor)} (na Conta de ATO ou, se for antiga, no Financeiro)${atoTemComprovante(item)?' e o comprovante anexado':''} também será excluída.`
-    : '';
+    : '')+(vinculado?'\n\nEste reembolso foi programado pela Conta de ATO: o ATO volta para "Na conta Zelony".':'');
   if(!window.confirm(`Excluir o lançamento de reembolso de ${item.cliente}?${impacto}\n\nEsta ação não pode ser desfeita.`)) return;
   atoExcluindoId=id;
   renderReembolsosAto();
@@ -452,6 +453,8 @@ async function atoMarcarReembolsado(id){
 function atoModalHtml(){
   if(!atoModalAberto) return '';
   const item=atoModalId==null?null:atoPorId(atoModalId);
+  const travado=!!item&&item.contaAtoEntradaId!=null&&item.contaAtoEntradaId!=='';
+  const trava=travado?' readonly title="Vem da Conta de ATO: o valor é sempre o ATO cheio"':'';
   return `<div class="folha-modal-backdrop" id="ato-modal-backdrop" onclick="atoFecharModalBackdrop(event)">
     <form class="folha-modal" onsubmit="atoSalvar(event)">
       <div class="folha-modal-head">
@@ -459,9 +462,9 @@ function atoModalHtml(){
         <button type="button" class="folha-icon-btn" onclick="atoFecharModal()" aria-label="Fechar">✕</button>
       </div>
       <div class="folha-form-grid">
-        <label class="folha-field folha-field-wide"><span>Cliente</span><input id="ato-cliente" type="text" maxlength="160" value="${atoEscape(item&&item.cliente||'')}" placeholder="NOME DO CLIENTE" autocomplete="off" required></label>
+        <label class="folha-field folha-field-wide"><span>Cliente</span><input id="ato-cliente" type="text" maxlength="160" value="${atoEscape(item&&item.cliente||'')}" placeholder="NOME DO CLIENTE" autocomplete="off" required${trava}></label>
         <label class="folha-field"><span>Telefone</span><input id="ato-telefone" type="tel" inputmode="tel" maxlength="15" value="${atoEscape(atoFormatarTelefone(item&&item.telefone||''))}" oninput="atoMascaraTelefone(this)" placeholder="(00) 00000-0000" autocomplete="off" required></label>
-        <label class="folha-field"><span>Valor a reembolsar</span><div class="folha-money-input"><b>R$</b><input id="ato-valor" type="text" inputmode="decimal" value="${atoEscape(item?atoValorCampo(item.valor):'')}" placeholder="0,00" autocomplete="off" required oninput="zMascararValorMonetario(this)" onblur="zFinalizarValorMonetario(this,false)"></div></label>
+        <label class="folha-field"><span>Valor a reembolsar</span><div class="folha-money-input"><b>R$</b><input id="ato-valor" type="text" inputmode="decimal" value="${atoEscape(item?atoValorCampo(item.valor):'')}" placeholder="0,00" autocomplete="off" required oninput="zMascararValorMonetario(this)" onblur="zFinalizarValorMonetario(this,false)"${trava}></div></label>
         <label class="folha-field"><span>Data prevista</span><input id="ato-data-prevista" type="date" value="${atoEscape(item&&item.dataPrevista||atoHoje())}" required></label>
         <label class="folha-field"><span>Banco</span><input id="ato-banco" type="text" maxlength="100" value="${atoEscape(item&&item.banco||'')}" placeholder="EX.: NUBANK" autocomplete="off" required></label>
         <label class="folha-field folha-field-wide"><span>Chave PIX</span><input id="ato-pix" type="text" maxlength="180" value="${atoEscape(item&&item.chavePix||'')}" placeholder="CPF, E-MAIL, TELEFONE OU CHAVE ALEATÓRIA" autocomplete="off" required></label>
@@ -512,7 +515,7 @@ function renderReembolsosAto(){
         : `<div class="ato-receipt-missing"><span>Sem comprovante</span><button type="button" class="folha-action ato-receipt-add" onclick="atoSelecionarComprovante('${atoEscape(item.id)}')" ${enviandoComprovante?'disabled':''}>${enviandoComprovante?'Enviando...':'Anexar comprovante'}</button></div>`;
     const iniciais=String(item.cliente||'').split(/\s+/).filter(Boolean).slice(0,2).map(parte=>parte[0]).join('').toUpperCase();
     return `<tr>
-      <td><div class="folha-person"><span>${atoEscape(iniciais)}</span><strong>${atoEscape(item.cliente)}</strong></div></td>
+      <td><div class="folha-person"><span>${atoEscape(iniciais)}</span><strong>${atoEscape(item.cliente)}</strong>${item.contaAtoEntradaId!=null&&item.contaAtoEntradaId!==''?'<small class="ato-origem-cato" title="Programado pela Conta de ATO">Conta de ATO</small>':''}</div></td>
       <td class="folha-nowrap">${atoEscape(atoFormatarTelefone(item.telefone))}</td>
       <td class="folha-salary">${atoEscape(atoFormatarMoeda(item.valor))}</td>
       <td class="folha-nowrap ato-date-cell">${data}</td>

@@ -6935,6 +6935,8 @@ tr:hover td{
 .cato-situacao.repassado{background:rgba(60,96,170,.12);color:#3c60aa;}
 .cato-situacao.devolvido{background:rgba(120,90,160,.12);color:#6f4f9c;}
 .cato-situacao.desistencia{background:rgba(182,84,69,.14);color:#b65445;}
+.cato-situacao.programado{background:rgba(32,138,120,.13);color:#1d7f6e;}
+.ato-origem-cato{display:inline-block;margin-left:6px;padding:2px 7px;border-radius:999px;background:rgba(32,138,120,.13);color:#1d7f6e;font-size:10px;font-weight:700;letter-spacing:.02em;white-space:nowrap;}
 
 .cato-situacao-cell small{
   display:block;

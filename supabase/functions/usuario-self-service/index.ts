@@ -134,9 +134,12 @@ const CONTA_ATO_RECEIPT_MAX_FILES = 10;
 const CONTA_ATO_PAGINA = 1000;
 const CONTA_ATO_MOV_SELECT = "id,tipo,data_movimento,valor,cliente,empreendimento,construtora,situacao,data_baixa,entrada_id,reembolso_ato_id,observacao,criado_por,criado_por_id,criado_por_email,criado_em,atualizado_em";
 const CONTA_ATO_COMPROVANTE_SELECT = "id,movimento_id,nome,mime,tamanho,storage_bucket,storage_path,enviado_por,criado_em";
+// Movimento com comprovantes e, para entradas, o reembolso programado pela
+// Conta de ATO (reembolsos_ato.conta_ato_entrada_id).
+const CONTA_ATO_MOV_COMPLETO = `${CONTA_ATO_MOV_SELECT},comprovantes:conta_ato_comprovantes(${CONTA_ATO_COMPROVANTE_SELECT}),reembolsos_programados:reembolsos_ato!reembolsos_ato_conta_ato_entrada_fk(id,data_prevista,status)`;
 const CONTA_ATO_TIPOS_MANUAIS = ["entrada", "repasse", "devolucao", "desistencia", "tarifa"];
 const CONTA_ATO_TIPOS_BAIXA = ["repasse", "devolucao", "desistencia"];
-const ATO_REFUND_SELECT = "id,cliente,telefone,valor,data_prevista,banco,chave_pix,status,data_reembolso,financeiro_lancamento_id,conta_ato_movimento_id,comprovante_nome,comprovante_mime,comprovante_size,comprovante_storage_bucket,comprovante_storage_path,criado_por,criado_por_id,criado_por_email,atualizado_em";
+const ATO_REFUND_SELECT = "id,cliente,telefone,valor,data_prevista,banco,chave_pix,status,data_reembolso,financeiro_lancamento_id,conta_ato_movimento_id,conta_ato_entrada_id,comprovante_nome,comprovante_mime,comprovante_size,comprovante_storage_bucket,comprovante_storage_path,criado_por,criado_por_id,criado_por_email,atualizado_em";
 const APP_PUBLIC_URL = Deno.env.get("APP_PUBLIC_URL") || "https://www.zelonyimoveisapp.com.br/";
 const USER_INVITE_DURATION_DAYS = 7;
 const USER_INVITE_SELECT = "id,usuario_id,nome,email,perfil,equipe,unidade,rh_contratacao,expira_em,usado_em,revogado_em";
@@ -1246,9 +1249,9 @@ async function saveAtoRefund(req: Request, body: Record<string, unknown>) {
 
   const reembolso = (body.reembolso || {}) as AtoRefundPayload;
   const id = Number(body.id || 0);
-  const cliente = normalizeText(reembolso.cliente, 160).toUpperCase();
+  let cliente = normalizeText(reembolso.cliente, 160).toUpperCase();
   const telefone = normalizeText(reembolso.telefone, 30);
-  const valor = Number(reembolso.valor || 0);
+  let valor = Number(reembolso.valor || 0);
   const dataPrevista = normalizeIsoDate(reembolso.data_prevista || reembolso.dataPrevista);
   const banco = normalizeText(reembolso.banco, 100).toUpperCase();
   const chavePix = normalizeText(reembolso.chave_pix || reembolso.chavePix, 180);
@@ -1260,13 +1263,18 @@ async function saveAtoRefund(req: Request, body: Record<string, unknown>) {
   if (id > 0) {
     const { data: atual, error: atualError } = await auth.supabase
       .from("reembolsos_ato")
-      .select("id,status")
+      .select("id,status,cliente,valor,conta_ato_entrada_id")
       .eq("id", id)
       .maybeSingle();
     if (atualError) throw atualError;
     if (!atual) return jsonResponse({ error: "Reembolso não encontrado." }, { status: 404 });
     if (String(atual.status) === "reembolsado") {
       return jsonResponse({ error: "Este reembolso já foi reembolsado e não pode ser alterado." }, { status: 409 });
+    }
+    // Programado pela Conta de ATO: cliente e valor (ATO cheio) ficam travados.
+    if (atual.conta_ato_entrada_id) {
+      cliente = String(atual.cliente || cliente);
+      valor = Number(atual.valor || valor);
     }
   }
 
@@ -1629,7 +1637,7 @@ async function contaAtoGravarComprovantes(
 async function contaAtoBuscarMovimento(supabase: ReturnType<typeof createServiceClient>, id: number) {
   const { data, error } = await supabase
     .from("conta_ato_movimentos")
-    .select(`${CONTA_ATO_MOV_SELECT},comprovantes:conta_ato_comprovantes(${CONTA_ATO_COMPROVANTE_SELECT})`)
+    .select(CONTA_ATO_MOV_COMPLETO)
     .eq("id", id)
     .maybeSingle();
   if (error) throw error;
@@ -1647,7 +1655,7 @@ async function listAtoAccount(req: Request, body: Record<string, unknown>) {
   for (let inicio = 0; ; ) {
     const { data, error } = await auth.supabase
       .from("conta_ato_movimentos")
-      .select(`${CONTA_ATO_MOV_SELECT},comprovantes:conta_ato_comprovantes(${CONTA_ATO_COMPROVANTE_SELECT})`)
+      .select(CONTA_ATO_MOV_COMPLETO)
       .order("id", { ascending: true })
       .range(inicio, inicio + CONTA_ATO_PAGINA - 1);
     if (error) throw error;
@@ -1791,7 +1799,7 @@ async function closeAtoAccountEntry(req: Request, body: Record<string, unknown>)
   });
   if (error) {
     const mensagem = normalizeErrorMessage(error);
-    if (/ja foi baixado|nao encontrada|invalido|Informe/i.test(mensagem)) {
+    if (/ja foi baixado|reembolso programado|nao encontrada|invalido|Informe/i.test(mensagem)) {
       return jsonResponse({ error: mensagem }, { status: 409 });
     }
     throw error;
@@ -1822,7 +1830,7 @@ async function deleteAtoAccountEntry(req: Request, body: Record<string, unknown>
   const { data, error } = await auth.supabase.rpc("conta_ato_excluir_movimento", { p_id: id });
   if (error) {
     const mensagem = normalizeErrorMessage(error);
-    if (/nao pode ser excluido|Reembolsos de ATO|ja foi baixado|nao encontrado/i.test(mensagem)) {
+    if (/nao pode ser excluido|Reembolsos de ATO|reembolso programado|ja foi baixado|nao encontrado/i.test(mensagem)) {
       return jsonResponse({ error: mensagem }, { status: 409 });
     }
     throw error;
@@ -1839,6 +1847,50 @@ async function deleteAtoAccountEntry(req: Request, body: Record<string, unknown>
     ok: true,
     id,
     entrada: entradaId > 0 ? await contaAtoBuscarMovimento(auth.supabase, entradaId) : null,
+  });
+}
+
+async function scheduleAtoAccountRefund(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeAtoAccount(req, body);
+  if ("response" in auth) return auth.response;
+  const entradaId = Number(body.id || 0);
+  const dataPrevista = normalizeIsoDate(body.data_prevista);
+  const telefone = normalizeText(body.telefone, 30);
+  const banco = normalizeText(body.banco, 100).toUpperCase();
+  const chavePix = normalizeText(body.chave_pix, 180);
+  if (!Number.isInteger(entradaId) || entradaId <= 0) {
+    return jsonResponse({ error: "ATO inválido para programar o reembolso." }, { status: 400 });
+  }
+  if (!dataPrevista || telefone.replace(/\D/g, "").length < 8 || !banco || !chavePix) {
+    return jsonResponse({ error: "Informe a data do reembolso, telefone, banco e chave PIX." }, { status: 400 });
+  }
+  const { data: reembolsoId, error } = await auth.supabase.rpc("conta_ato_programar_reembolso", {
+    p_entrada_id: entradaId,
+    p_data_prevista: dataPrevista,
+    p_telefone: telefone,
+    p_banco: banco,
+    p_chave_pix: chavePix,
+    p_criado_por: auth.usuario.nome,
+    p_criado_por_id: auth.usuario.id,
+    p_criado_por_email: auth.usuario.email,
+  });
+  if (error) {
+    const mensagem = normalizeErrorMessage(error);
+    if (/reembolso programado|ja foi baixado|nao encontrad|Informe/i.test(mensagem)) {
+      return jsonResponse({ error: mensagem }, { status: 409 });
+    }
+    throw error;
+  }
+  const { data: reembolso, error: reembolsoError } = await auth.supabase
+    .from("reembolsos_ato")
+    .select(ATO_REFUND_SELECT)
+    .eq("id", Number(reembolsoId))
+    .single();
+  if (reembolsoError) throw reembolsoError;
+  return jsonResponse({
+    ok: true,
+    entrada: await contaAtoBuscarMovimento(auth.supabase, entradaId),
+    reembolso,
   });
 }
 
@@ -2053,6 +2105,10 @@ Deno.serve(async (req) => {
 
     if (action === "create_ato_account_receipt_upload") {
       return await createAtoAccountReceiptUpload(req, body);
+    }
+
+    if (action === "schedule_ato_account_refund") {
+      return await scheduleAtoAccountRefund(req, body);
     }
 
     if (action === "link_ato_account_refund") {

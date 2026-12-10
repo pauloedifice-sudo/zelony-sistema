@@ -191,7 +191,7 @@ test('front grava apenas pelas acoes protegidas, enviando os arquivos antes', as
       return { ok: true };
     }
   });
-  for (const name of ['tipoComprovanteReembolsoAto', 'mapContaAtoComprovanteIn', 'mapContaAtoIn', 'mapContaAtoOut', 'dbContaAtoEnviarArquivos', 'contaAtoAplicarMovimento', 'dbSalvarContaAtoMovimento', 'dbBaixarContaAtoEntrada', 'dbExcluirContaAtoMovimento']) {
+  for (const name of ['tipoComprovanteReembolsoAto', 'mapContaAtoComprovanteIn', 'mapContaAtoReembolsoProgramadoIn', 'mapContaAtoIn', 'mapContaAtoOut', 'dbContaAtoEnviarArquivos', 'contaAtoAplicarMovimento', 'dbSalvarContaAtoMovimento', 'dbBaixarContaAtoEntrada', 'dbExcluirContaAtoMovimento']) {
     vm.runInContext(sourceFunction(supabaseSource, name), ctx);
   }
   const arquivos = [{ name: 'a.pdf', type: 'application/pdf', size: 100 }, { name: 'b.jpg', type: 'image/jpeg', size: 200 }];
@@ -276,7 +276,7 @@ test('cliente aplica a entrada fechada pelo reembolso e desfaz ao excluir', asyn
       return { ok: true };
     }
   });
-  for (const name of ['mapContaAtoComprovanteIn', 'mapContaAtoIn', 'contaAtoAplicarMovimento', 'dbMarcarReembolsoAtoPago', 'dbExcluirReembolsoAto']) {
+  for (const name of ['mapContaAtoComprovanteIn', 'mapContaAtoReembolsoProgramadoIn', 'mapContaAtoIn', 'contaAtoAplicarMovimento', 'dbMarcarReembolsoAtoPago', 'dbExcluirReembolsoAto']) {
     vm.runInContext(sourceFunction(supabaseSource, name), ctx);
   }
   await ctx.dbMarcarReembolsoAtoPago(7, '2026-12-12');
@@ -303,4 +303,93 @@ test('extrato e buscado em paginas (limite de 1000 linhas do Supabase)', () => {
   assert.match(listSource, /\.order\("id", \{ ascending: true \}\)/);
   assert.match(listSource, /if \(!pagina\.length\) break;/);
   assert.match(listSource, /inicio \+= pagina\.length/);
+});
+
+const migrationProgramar = fs.readFileSync(path.join(root, 'supabase/migrations/20261211090000_conta_ato_programar_reembolso.sql'), 'utf8');
+
+test('programar reembolso: banco cria o reembolso ligado ao ATO, com valor cheio', () => {
+  assert.match(migrationProgramar, /'reembolso_programado'/);
+  assert.match(migrationProgramar, /add column if not exists conta_ato_entrada_id bigint/);
+  assert.match(migrationProgramar, /references public\.conta_ato_movimentos\(id\) on delete restrict/);
+  assert.match(migrationProgramar, /create unique index if not exists idx_reembolsos_ato_conta_ato_entrada/);
+  const fn = migrationProgramar.match(/function public\.conta_ato_programar_reembolso[\s\S]*?\$\$;/)[0];
+  assert.match(fn, /for update/);
+  assert.match(fn, /Este ATO ja tem reembolso programado/);
+  assert.match(fn, /v_entrada\.valor/);
+  assert.match(fn, /set situacao = 'reembolso_programado'/);
+  assert.match(migrationProgramar, /grant execute on function public\.conta_ato_programar_reembolso\([^)]*\)\s+to service_role/);
+  assert.doesNotMatch(migrationProgramar, /grant[^;]*to (anon|authenticated|public)\b/);
+  // a baixa usa o vinculo direto antes de procurar pelo nome
+  assert.match(migrationProgramar, /conta_ato_entrada_id is not null/);
+  // excluir o reembolso devolve o ATO para "na conta"
+  assert.match(migrationProgramar, /function public\.excluir_reembolso_ato_completo[\s\S]*set situacao = 'na_conta'[\s\S]*e\.id = v_reembolso\.conta_ato_entrada_id/);
+});
+
+test('programar reembolso: acao protegida para Dono, Financeiro e Diretor', () => {
+  const fn = sourceFunction(edgeSource, 'scheduleAtoAccountRefund');
+  assert.match(fn, /authorizeAtoAccount/);
+  assert.match(fn, /rpc\("conta_ato_programar_reembolso"/);
+  assert.match(fn, /telefone\.replace\(\/\\D\/g, ""\)\.length < 8/);
+  assert.match(edgeSource, /action === "schedule_ato_account_refund"/);
+  assert.match(edgeSource, /reembolsos_programados:reembolsos_ato!reembolsos_ato_conta_ato_entrada_fk\(id,data_prevista,status\)/);
+  // reembolso vindo da Conta de ATO nao troca cliente nem valor
+  assert.match(sourceFunction(edgeSource, 'saveAtoRefund'), /conta_ato_entrada_id/);
+});
+
+test('programar reembolso: botao, janela com calendario e situacao na tela', () => {
+  const lista = [
+    { id: 1, tipo: 'entrada', dataMovimento: '2026-12-11', valor: 3500, cliente: 'JOSE PRADO', empreendimento: 'SOL', situacao: 'na_conta', comprovantes: [{ id: 1 }] },
+    { id: 2, tipo: 'entrada', dataMovimento: '2026-12-11', valor: 900, cliente: 'ANA', empreendimento: 'SOL', situacao: 'reembolso_programado', reembolsoProgramado: { id: 7, dataPrevista: '2027-01-10', status: 'pendente' }, comprovantes: [{ id: 2 }] }
+  ];
+  const target = { innerHTML: '' };
+  const ctx = makeContext(lista, 'dir');
+  ctx.document = { getElementById: id => id === 'conta-ato-content' ? target : null };
+  ctx.renderContaAto();
+  assert.match(target.innerHTML, /catoAbrirProgramar\('1'\)/);
+  assert.doesNotMatch(target.innerHTML, /catoAbrirProgramar\('2'\)/);
+  assert.match(target.innerHTML, /Reembolso programado/);
+  assert.match(target.innerHTML, /para 10\/01\/2027/);
+  assert.match(target.innerHTML, /1 com reembolso programado/);
+  // ATO programado nao pode ser excluido nem receber outra saida
+  assert.doesNotMatch(target.innerHTML, /catoAbrirBaixa\('2'/);
+  ctx.catoAbrirProgramar(1);
+  assert.match(target.innerHTML, /id="cato-prog-data" type="date"/);
+  assert.match(target.innerHTML, /R\$\s*3\.500,00/);
+  ctx.catoFecharModais();
+  assert.doesNotMatch(target.innerHTML, /cato-prog-data/);
+  // devolucao sai do menu de baixa manual: vira "Programar reembolso"
+  ctx.catoAbrirBaixa(1, 'devolucao');
+  // so a opcao do filtro do extrato continua com "devolucao"
+  assert.equal((target.innerHTML.match(/<option value="devolucao"/g) || []).length, 1);
+  assert.match(target.innerHTML, /<option value="desistencia" >|<option value="desistencia"/);
+  assert.equal(ctx.catoValidarProgramacao({ dataPrevista: '', telefone: '11999998888', banco: 'X', chavePix: 'y' }).campo, 'cato-prog-data');
+  assert.equal(ctx.catoValidarProgramacao({ dataPrevista: '2027-01-10', telefone: '119', banco: 'X', chavePix: 'y' }).campo, 'cato-prog-telefone');
+  assert.equal(ctx.catoValidarProgramacao({ dataPrevista: '2027-01-10', telefone: '11999998888', banco: 'X', chavePix: 'y' }), null);
+});
+
+test('programar reembolso: cliente aplica o ATO e cria o reembolso pendente', async () => {
+  const lista = [{ id: 1, tipo: 'entrada', valor: 3500, cliente: 'JOSE', situacao: 'na_conta' }];
+  const reembolsos = [];
+  const chamadas = [];
+  const ctx = vm.createContext({
+    CONTA_ATO_MOVIMENTOS: lista, REEMBOLSOS_ATO: reembolsos,
+    appExigirModoOnline() {}, zSetState() {}, normalizarCampoSistema: v => String(v || '').trim(),
+    async folhaPagamentoInvocarProtegido(action, payload) {
+      chamadas.push({ action, payload });
+      return {
+        entrada: { id: 1, tipo: 'entrada', valor: 3500, cliente: 'JOSE', situacao: 'reembolso_programado', reembolsos_programados: { id: 7, data_prevista: '2027-01-10', status: 'pendente' } },
+        reembolso: { id: 7, cliente: 'JOSE', valor: 3500, data_prevista: '2027-01-10', status: 'pendente', conta_ato_entrada_id: 1 }
+      };
+    }
+  });
+  for (const name of ['mapContaAtoComprovanteIn', 'mapContaAtoReembolsoProgramadoIn', 'mapContaAtoIn', 'contaAtoAplicarMovimento', 'mapReembolsoAtoIn', 'dbProgramarReembolsoContaAto']) {
+    vm.runInContext(sourceFunction(supabaseSource, name), ctx);
+  }
+  await ctx.dbProgramarReembolsoContaAto(1, { dataPrevista: '2027-01-10', telefone: '(11) 99999-8888', banco: 'NUBANK', chavePix: 'x@y' });
+  assert.equal(chamadas[0].action, 'schedule_ato_account_refund');
+  assert.equal(chamadas[0].payload.data_prevista, '2027-01-10');
+  assert.equal(lista[0].situacao, 'reembolso_programado');
+  assert.equal(lista[0].reembolsoProgramado.dataPrevista, '2027-01-10');
+  assert.equal(reembolsos.length, 1);
+  assert.equal(reembolsos[0].contaAtoEntradaId, 1);
 });
