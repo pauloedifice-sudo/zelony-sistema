@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <!-- CSS modular -->
-<link rel="stylesheet" href="css/styles.css?v=20261210.6">
+<link rel="stylesheet" href="css/styles.css?v=20261210.7">
 </head>
 <body>
 <body>
@@ -732,11 +732,11 @@
     <div class="page" id="mod-dashboard"><div class="dash-wrap" id="dashboard-content"></div></div>
     <div class="page hidden" id="mod-rh"><div class="rh-wrap" id="rh-dashboard-content"></div></div>
 
-    <div class="page hidden" id="mod-vendas">
+    <div class="page hidden vx-page" id="mod-vendas">
       <div class="v-toolbar">
         <div class="v-toolbar-top">
           <div class="vl-ht">
-            Vendas <span class="zbg bg-a" id="vc">0</span>
+            <span id="vx-title-txt">Acompanhamento de vendas</span> <span class="zbg bg-a" id="vc">0</span>
           </div>
           <div class="vl-tabs">
             <button class="vtab active" onclick="setVTab('acomp',this)">Acompanhamento</button>
@@ -744,9 +744,10 @@
           </div>
           <div id="btn-nova-venda-wrap"></div>
         </div>
+        <div class="vx-kpis" id="vx-kpis"></div>
         <div class="vf-panel">
           <div class="v-toolbar-main">
-            <div class="vl-srch"><span class="vl-si">🔍</span><input type="text" id="vsearch" placeholder="Buscar cliente, produto..." oninput="renderVList()"></div>
+            <div class="vl-srch"><span class="vl-si"><svg class="vx-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span><input type="text" id="vsearch" placeholder="Buscar cliente, produto, corretor..." oninput="renderVList()"></div>
             <select id="vf-mes" class="vf-main-select" onchange="renderVList()">
               <option value="">📅 Mês</option>
             </select>
@@ -760,19 +761,17 @@
               <option value="ativas"></option>
               <option value="distratos"></option>
             </select>
-            <div class="vf-addwrap">
-              <button id="vf-more-btn" class="vf-more-btn" type="button" onclick="toggleAddFiltroMenu()">+ Adicionar filtro</button>
-              <div id="vf-add-menu" class="vf-add-menu vf-stage-panel hidden"></div>
+            <div class="unid-filter hidden" id="unid-filter">
+              <button class="uf active-all" id="uf-all" onclick="setUnidade('all',this)">Todas unidades</button>
+              <button class="uf" id="uf-centro" onclick="setUnidade('Centro',this)">Centro</button>
+              <button class="uf" id="uf-cristo" onclick="setUnidade('Cristo Rei',this)">Cristo Rei</button>
             </div>
-          </div>
-          <div class="v-toolbar-sub">
             <div class="vf-quick" id="vf-quick">
               <button class="vf-quick-btn vf-quick-pend" id="qf-pendencia" type="button" onclick="setFiltroPendenciaRapido('com')">Pend. comercial</button>
             </div>
-            <div class="unid-filter hidden" id="unid-filter">
-              <button class="uf active-all" id="uf-all" onclick="setUnidade('all',this)">🏢 Todas</button>
-              <button class="uf" id="uf-centro" onclick="setUnidade('Centro',this)">🟠 Centro</button>
-              <button class="uf" id="uf-cristo" onclick="setUnidade('Cristo Rei',this)">🟢 Cristo Rei</button>
+            <div class="vf-addwrap">
+              <button id="vf-more-btn" class="vf-more-btn" type="button" onclick="toggleAddFiltroMenu()">+ Mais filtros</button>
+              <div id="vf-add-menu" class="vf-add-menu vf-stage-panel hidden"></div>
             </div>
           </div>
           <div id="v-adv-filters" class="vf-advanced">
@@ -1602,58 +1601,60 @@
 
 <!-- â”€â”€â”€ MÃ“DULOS JS â€” ORDEM IMPORTA â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 <!-- 1. UtilitÃ¡rios base (sem dependÃªncias) -->
-<script src="js/utils.js?v=20261210.6"></script>
+<script src="js/utils.js?v=20261210.7"></script>
 <!-- 2. Supabase: conexÃ£o, dados globais, mappers, CRUD, retry -->
-<script src="js/supabase-boot.js?v=20261210.6"></script>
-<script src="js/supabase-mappers.js?v=20261210.6"></script>
-<script src="js/supabase-mappers2.js?v=20261210.6"></script>
-<script src="js/supabase-crud.js?v=20261210.6"></script>
+<script src="js/supabase-boot.js?v=20261210.7"></script>
+<script src="js/supabase-mappers.js?v=20261210.7"></script>
+<script src="js/supabase-mappers2.js?v=20261210.7"></script>
+<script src="js/supabase-crud.js?v=20261210.7"></script>
 <!-- 2.1. Z-API: disparo de notificacoes de evolucao via Edge Functions -->
-<script src="js/zapi.js?v=20261210.6"></script>
+<script src="js/zapi.js?v=20261210.7"></script>
 <!-- 3. Auth: login, sessÃ£o, topbar, navegaÃ§Ã£o â€” depende de supabase + utils -->
-<script src="js/auth.js?v=20261210.6"></script>
+<script src="js/auth.js?v=20261210.7"></script>
 <!-- 4.1. Resumo executivo do dono — depende de auth/supabase -->
-<script src="js/owner-report.js?v=20261210.6"></script>
+<script src="js/owner-report.js?v=20261210.7"></script>
 <!-- 4. Vendas: etapas, comissÃµes, filtros, nova venda, distrato â€” depende de auth -->
-<script src="js/vendas.js?v=20261210.6"></script>
+<script src="js/vendas.js?v=20261210.7"></script>
+<!-- 4.2. Vendas: novo visual (cartoes, abas do detalhe, graficos do relatorio) -->
+<script src="js/vendas-visual.js?v=20261210.7"></script>
 <!-- 5. Carteira: saldo por perfil â€” depende de vendas -->
-<script src="js/carteira-resumo.js?v=20261210.6"></script>
-<script src="js/carteira-distratos.js?v=20261210.6"></script>
-<script src="js/carteira-andamento.js?v=20261210.6"></script>
-<script src="js/carteira-tabela.js?v=20261210.6"></script>
+<script src="js/carteira-resumo.js?v=20261210.7"></script>
+<script src="js/carteira-distratos.js?v=20261210.7"></script>
+<script src="js/carteira-andamento.js?v=20261210.7"></script>
+<script src="js/carteira-tabela.js?v=20261210.7"></script>
 <!-- 6. Financeiro: calendÃ¡rio de previsÃµes â€” depende de vendas -->
-<script src="js/financeiro-base.js?v=20261210.6"></script>
-<script src="js/financeiro-kpis.js?v=20261210.6"></script>
-<script src="js/financeiro-lancamentos.js?v=20261210.6"></script>
-<script src="js/financeiro-render.js?v=20261210.6"></script>
+<script src="js/financeiro-base.js?v=20261210.7"></script>
+<script src="js/financeiro-kpis.js?v=20261210.7"></script>
+<script src="js/financeiro-lancamentos.js?v=20261210.7"></script>
+<script src="js/financeiro-render.js?v=20261210.7"></script>
 <!-- 6.1. Reembolsos de ATO: controle de valores a devolver aos clientes -->
-<script src="js/reembolsos-ato.js?v=20261210.6"></script>
+<script src="js/reembolsos-ato.js?v=20261210.7"></script>
 <!-- 6.1. Conta de ATO: extrato da conta separada dos ATOs dos clientes -->
-<script src="js/conta-ato.js?v=20261210.6"></script>
+<script src="js/conta-ato.js?v=20261210.7"></script>
 <!-- 6.1. Folha de Pagamento: cadastro salarial e dados de recebimento -->
-<script src="js/folha-pagamento.js?v=20261210.6"></script>
+<script src="js/folha-pagamento.js?v=20261210.7"></script>
 <!-- 7. Dashboard: resultado de vendas em tempo real -->
-<script src="js/dashboard.js?v=20261210.6"></script>
+<script src="js/dashboard.js?v=20261210.7"></script>
 <!-- 7.1. Dash RH: estrutura de usuarios, equipes e unidades -->
-<script src="js/rh.js?v=20261210.6"></script>
+<script src="js/rh.js?v=20261210.7"></script>
 <!-- 8. Envios WhatsApp: monitor da integracao Z-API -->
-<script src="js/envios.js?v=20261210.6"></script>
+<script src="js/envios.js?v=20261210.7"></script>
 <!-- 9. Treinamentos + Processos Operacionais -->
-<script src="js/treinamentos-nucleo.js?v=20261210.6"></script>
-<script src="js/treinamentos-paineis-legado.js?v=20261210.6"></script>
-<script src="js/treinamentos-paineis.js?v=20261210.6"></script>
-<script src="js/treinamentos-catalogo.js?v=20261210.6"></script>
+<script src="js/treinamentos-nucleo.js?v=20261210.7"></script>
+<script src="js/treinamentos-paineis-legado.js?v=20261210.7"></script>
+<script src="js/treinamentos-paineis.js?v=20261210.7"></script>
+<script src="js/treinamentos-catalogo.js?v=20261210.7"></script>
 <!-- 10. Documentos: biblioteca de PDFs, visualizacao e download -->
-<script src="js/documentos.js?v=20261210.6"></script>
+<script src="js/documentos.js?v=20261210.7"></script>
 <!-- 11. UsuÃ¡rios: CRUD, convite, onboarding, trocar senha -->
-<script src="js/usuarios.js?v=20261210.6"></script>
+<script src="js/usuarios.js?v=20261210.7"></script>
 <!-- 12. Agendamentos: agenda comercial por perfil -->
-<script src="js/agendamentos-base.js?v=20261210.6"></script>
-<script src="js/agendamentos-relatorio-docs.js?v=20261210.6"></script>
-<script src="js/agendamentos-calendario.js?v=20261210.6"></script>
-<script src="js/agendamentos-render.js?v=20261210.6"></script>
+<script src="js/agendamentos-base.js?v=20261210.7"></script>
+<script src="js/agendamentos-relatorio-docs.js?v=20261210.7"></script>
+<script src="js/agendamentos-calendario.js?v=20261210.7"></script>
+<script src="js/agendamentos-render.js?v=20261210.7"></script>
 <!-- 13. App: showVDetail, anexos, relatÃ³rio, exportaÃ§Ãµes â€” depende de tudo -->
-<script src="js/app.js?v=20261210.6"></script>
+<script src="js/app.js?v=20261210.7"></script>
 
 <!-- â”€â”€â”€ INICIALIZAÃ‡ÃƒO â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 <script>
