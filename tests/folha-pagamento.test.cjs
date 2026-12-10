@@ -60,6 +60,7 @@ test('renderiza colunas solicitadas e total da folha', () => {
   ]);
   const target = { innerHTML: '' };
   ctx.document = { getElementById: id => id === 'folha-pagamento-content' ? target : null };
+  vm.runInContext('folhaCarregada = true;', ctx);
   ctx.renderFolhaPagamento();
   assert.match(target.innerHTML, /NOME<\/th><th>CPF<\/th><th>FUNÇÃO<\/th><th>SALÁRIO<\/th><th>CHAVE PIX<\/th><th>BANCO/);
   assert.match(target.innerHTML, /R\$\s6\.250,00/);
@@ -139,4 +140,82 @@ test('CRUD do cliente usa somente o servico protegido', async () => {
   await ctx.dbExcluirFolhaPagamentoColaborador(9);
   assert.equal(colaborador.id, 9);
   assert.deepEqual(chamadas.map(item => item.action), ['save_payroll', 'delete_payroll']);
+});
+
+test('primeira carga mostra o indicador girando no lugar de numeros zerados', () => {
+  const ctx = makeContext([]);
+  const target = { innerHTML: '' };
+  ctx.document = { getElementById: id => id === 'folha-pagamento-content' ? target : null };
+  vm.runInContext('folhaCarregando = true;', ctx);
+  ctx.renderFolhaPagamento();
+  assert.match(target.innerHTML, /folha-spinner/);
+  assert.match(target.innerHTML, /Carregando a folha de pagamento/);
+  assert.doesNotMatch(target.innerHTML, /Nenhum colaborador cadastrado/);
+  assert.doesNotMatch(target.innerHTML, /VALOR TOTAL DA FOLHA/);
+  assert.match(target.innerHTML, /onclick="folhaAbrirNovo\(\)" disabled/);
+});
+
+test('erro na carga nao mostra folha vazia como se fosse real', () => {
+  const ctx = makeContext([]);
+  const target = { innerHTML: '' };
+  ctx.document = { getElementById: id => id === 'folha-pagamento-content' ? target : null };
+  vm.runInContext("folhaErro = 'Falha de rede';", ctx);
+  ctx.renderFolhaPagamento();
+  assert.match(target.innerHTML, /Tentar novamente/);
+  assert.doesNotMatch(target.innerHTML, /Nenhum colaborador cadastrado/);
+});
+
+test('atualizacao em segundo plano mantem a tabela visivel', () => {
+  const ctx = makeContext([{ id: 1, nome: 'ANA SILVA', cpf: '52998224725', funcao: 'ASSISTENTE', salario: 2500, chavePix: 'ana@pix.local', banco: 'NUBANK' }]);
+  const target = { innerHTML: '' };
+  ctx.document = { getElementById: id => id === 'folha-pagamento-content' ? target : null };
+  vm.runInContext('folhaCarregada = true; folhaCarregando = true;', ctx);
+  ctx.renderFolhaPagamento();
+  assert.match(target.innerHTML, /ANA SILVA/);
+  assert.match(target.innerHTML, /atualizando/);
+  assert.doesNotMatch(target.innerHTML, /folha-loading/);
+});
+
+test('redesenhar a tela nao apaga o que foi digitado no formulario', () => {
+  const ctx = makeContext([]);
+  let campos = {};
+  let html = '';
+  // como no navegador: trocar o innerHTML recria os campos vazios
+  const target = { get innerHTML() { return html; }, set innerHTML(v) { html = v; campos = {}; } };
+  ctx.document = {
+    activeElement: null,
+    getElementById: id => {
+      if (id === 'folha-pagamento-content') return target;
+      if (id.startsWith('folha-') && id !== 'folha-busca') return campos[id] || (campos[id] = { id, value: '', focus() {} });
+      return null;
+    }
+  };
+  vm.runInContext('folhaCarregada = true;', ctx);
+  ctx.folhaAbrirNovo();
+  campos['folha-nome'].value = 'MARIA DIGITADA';
+  ctx.renderFolhaPagamento();
+  assert.equal(campos['folha-nome'].value, 'MARIA DIGITADA');
+});
+
+test('nao deixa adicionar colaborador antes da folha carregar', () => {
+  const ctx = makeContext([]);
+  const avisos = [];
+  ctx.showToast = (_icone, msg) => avisos.push(msg);
+  ctx.document = { getElementById: () => null };
+  ctx.folhaAbrirNovo();
+  assert.equal(vm.runInContext('folhaModalAberto', ctx), false);
+  assert.equal(avisos.length, 1);
+});
+
+test('abrir o menu tenta de novo quando a carga anterior falhou', async () => {
+  let chamadas = 0;
+  const ctx = makeContext([]);
+  ctx.recarregarFolhaPagamentoProtegida = async () => { chamadas++; return []; };
+  ctx.document = { getElementById: () => null };
+  vm.runInContext("folhaErro = 'Falha';", ctx);
+  ctx.folhaAoAbrirModulo();
+  await new Promise(r => setTimeout(r, 0));
+  assert.equal(chamadas, 1);
+  assert.equal(vm.runInContext('folhaCarregada', ctx), true);
+  assert.equal(vm.runInContext('folhaErro', ctx), '');
 });

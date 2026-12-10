@@ -6145,6 +6145,96 @@ tr:hover td{
   gap:12px;
 }
 
+/* Indicador de carregamento da Folha de Pagamento */
+.folha-loading{
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:10px;
+  min-height:340px;
+  padding:40px 20px;
+  border:1px solid var(--bd);
+  border-radius:14px;
+  background:var(--bg);
+  text-align:center;
+  animation:folhaLoadingIn .25s ease both;
+}
+
+.folha-loading strong{
+  margin-top:8px;
+  color:var(--tx);
+  font-size:13px;
+}
+
+.folha-loading p{
+  margin:0;
+  max-width:320px;
+  color:var(--tm);
+  font-size:10px;
+}
+
+.folha-spinner{
+  position:relative;
+  width:56px;
+  height:56px;
+}
+
+.folha-spinner::before,
+.folha-spinner::after,
+.folha-spinner span{
+  content:'';
+  position:absolute;
+  inset:0;
+  border-radius:50%;
+}
+
+.folha-spinner::before{
+  border:4px solid var(--gold-bg,rgba(201,166,70,.15));
+}
+
+.folha-spinner::after{
+  border:4px solid transparent;
+  border-top-color:#c9a646;
+  border-right-color:#c9a646;
+  animation:folhaGirar .9s linear infinite;
+}
+
+.folha-spinner span{
+  inset:14px;
+  background:radial-gradient(circle,#d7b863 0,#a98228 70%);
+  animation:folhaPulsar 1.4s ease-in-out infinite;
+}
+
+.folha-spinner-mini{
+  display:inline-block;
+  width:11px;
+  height:11px;
+  border:2px solid var(--gold-bg,rgba(201,166,70,.2));
+  border-top-color:#c9a646;
+  border-radius:50%;
+  vertical-align:-2px;
+  animation:folhaGirar .8s linear infinite;
+}
+
+.folha-updating{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  margin-left:6px;
+  color:var(--gold,#a98228);
+  font-weight:600;
+}
+
+@keyframes folhaGirar{to{transform:rotate(360deg);}}
+@keyframes folhaPulsar{0%,100%{transform:scale(.55);opacity:.55;}50%{transform:scale(.8);opacity:1;}}
+@keyframes folhaLoadingIn{from{opacity:0;}to{opacity:1;}}
+
+@media (prefers-reduced-motion:reduce){
+  .folha-spinner::after,.folha-spinner-mini{animation-duration:2.4s;}
+  .folha-spinner span{animation:none;}
+}
+
 .folha-status{
   display:flex;
   align-items:center;
