@@ -248,6 +248,13 @@ function catoFormatarTamanho(bytes){
   return `${n} B`;
 }
 
+// Erros que indicam que a tela esta atrasada em relacao ao banco (outra
+// pessoa mexeu no mesmo ATO).
+function catoErroDadosDesatualizados(erro){
+  const texto=String(erro&&(erro.message||erro.details)||erro||'');
+  return /j[aá] foi baixado|j[aá] est[aá] vinculada|n[aã]o encontrad/i.test(texto);
+}
+
 function catoMensagemErro(erro,fallback='Não foi possível concluir esta operação.'){
   const texto=String(erro&&(erro.message||erro.details||erro.hint)||erro||'').trim();
   if(/a[cç][aã]o inv[aá]lida|ato_account/i.test(texto)) return 'O serviço da Conta de ATO ainda não foi publicado no servidor.';
@@ -621,6 +628,13 @@ async function catoConfirmarBaixa(event){
     console.error('Falha ao baixar ATO:',erro);
     catoSalvando=false;
     if(typeof showToast==='function') showToast('❌',catoMensagemErro(erro,'Não foi possível registrar a saída.'));
+    // Outra pessoa ja deu saida neste ATO: fecha a janela e traz o extrato atual.
+    if(catoErroDadosDesatualizados(erro)){
+      catoBaixa=null;
+      renderContaAto();
+      catoGarantirDadosProtegidos(true,true);
+      return;
+    }
     const botao=document.getElementById('cato-baixa-btn');
     if(botao){
       botao.disabled=false;
@@ -645,6 +659,7 @@ async function catoExcluir(id){
   }catch(erro){
     console.error('Falha ao excluir lançamento da Conta de ATO:',erro);
     if(typeof showToast==='function') showToast('❌',catoMensagemErro(erro,'Não foi possível excluir o lançamento.'));
+    if(catoErroDadosDesatualizados(erro)) setTimeout(()=>catoGarantirDadosProtegidos(true,true),0);
   }finally{
     catoExcluindoId=null;
     renderContaAto();
