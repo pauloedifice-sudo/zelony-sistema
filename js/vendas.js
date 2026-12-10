@@ -1347,10 +1347,75 @@ function abrirM(id){
       helpPrevisao.textContent='';
     }
   }
+  prepararAvaliacaoModal(v,proxEtapa);
   const btnConfirmar=document.querySelector('#mbackdrop .btn-s');
   if(btnConfirmar){btnConfirmar.disabled=false;btnConfirmar.textContent='Confirmar';}
   document.getElementById('mbackdrop').classList.add('show');
   setTimeout(()=>{(exigePrevisaoManual&&inputPrevisao?inputPrevisao:document.getElementById('mobs'))?.focus();},100);
+}
+// Telefone no formato aceito pela Z-API (mesma regra de normalizePhoneToZapi na Edge Function).
+function telefoneValidoParaZapi(valor){
+  const d=String(valor||'').replace(/\D/g,'');
+  if(!d) return false;
+  if(d.startsWith('55')&&(d.length===12||d.length===13)) return true;
+  return d.length===10||d.length===11;
+}
+function vendaTemTelefoneAvaliacao(v){
+  if(!v) return false;
+  const p1=String(v.proponente1||'').trim();
+  const p2=String(v.proponente2||'').trim();
+  return (!!p1&&telefoneValidoParaZapi(v.telefone1))||(!!p2&&telefoneValidoParaZapi(v.telefone2));
+}
+// Ao avançar para "Comissão recebida" o modal mostra os telefones que vão receber
+// o pedido de avaliação no Google, para conferir/completar antes de confirmar.
+function prepararAvaliacaoModal(v,proxEtapa){
+  const wrap=document.getElementById('m-aval-wrap');
+  if(!wrap) return;
+  const mostrar=!!v&&proxEtapa===ETAPA_COMISSAO_RECEBIDA&&!v.distratada;
+  wrap.style.display=mostrar?'flex':'none';
+  if(!mostrar) return;
+  const p1=String(v.proponente1||'').trim()||String(clienteVendaTexto(v.cliente)||'').split('/')[0].trim();
+  const p2=String(v.proponente2||'').trim();
+  const lbl1=document.getElementById('m-aval-p1-label');
+  const lbl2=document.getElementById('m-aval-p2-label');
+  if(lbl1) lbl1.textContent=zUiText(p1?`Telefone de ${p1}`:'Telefone do 1º Proponente');
+  if(lbl2) lbl2.textContent=zUiText(p2?`Telefone de ${p2}`:'Telefone do 2º Proponente');
+  const tel1=document.getElementById('m-aval-tel1');
+  const tel2=document.getElementById('m-aval-tel2');
+  const fmtTel=t=>typeof agFormatarTelefone==='function'?agFormatarTelefone(t||''):(t||'');
+  if(tel1) tel1.value=fmtTel(v.telefone1);
+  if(tel2) tel2.value=fmtTel(v.telefone2);
+  const wrap2=document.getElementById('m-aval-p2-wrap');
+  if(wrap2) wrap2.style.display=p2?'':'none';
+  atualizarAvisoAvaliacaoModal();
+}
+function atualizarAvisoAvaliacaoModal(){
+  const aviso=document.getElementById('m-aval-aviso');
+  if(!aviso) return;
+  const tel1=document.getElementById('m-aval-tel1')?.value||'';
+  const wrap2=document.getElementById('m-aval-p2-wrap');
+  const tel2=wrap2&&wrap2.style.display!=='none'?(document.getElementById('m-aval-tel2')?.value||''):'';
+  aviso.style.display=telefoneValidoParaZapi(tel1)||telefoneValidoParaZapi(tel2)?'none':'block';
+}
+function avisarResultadoAvaliacaoGoogle(resposta){
+  if(!resposta||resposta.ignorado) return;
+  if(resposta.skipped===true){
+    showToast(zUiText('⚠️'),zUiText(`Avaliação Google não enviada: ${resposta.reason||'venda fora da etapa Comissão recebida.'}`));
+    return;
+  }
+  const enviados=Number(resposta.sent)||0;
+  const falhas=Number(resposta.failed)||0;
+  const lista=Array.isArray(resposta.notifications)?resposta.notifications:[];
+  const duplicados=lista.filter(n=>n&&n.duplicate).length;
+  if(enviados>0){
+    showToast(zUiText('✅'),zUiText(`Pedido de avaliação Google enviado ao cliente (${enviados} ${enviados===1?'número':'números'}).`));
+  }else if(falhas>0){
+    showToast(zUiText('❌'),zUiText('A Z-API recusou o envio do pedido de avaliação Google. Verifique o telefone do cliente e a instância do WhatsApp.'));
+  }else if(duplicados>0){
+    showToast(zUiText('ℹ️'),zUiText('O pedido de avaliação Google já tinha sido enviado para este cliente antes; não foi reenviado.'));
+  }else{
+    showToast(zUiText('⚠️'),zUiText('Avaliação Google não enviada: a venda não tem telefone válido do cliente. Cadastre o telefone em Editar venda.'));
+  }
 }
 function fecharM(){
   document.getElementById('mbackdrop').classList.remove('show');
@@ -1368,6 +1433,8 @@ function fecharM(){
   if(inputPrevisao) inputPrevisao.value='';
   if(helpPrevisao) helpPrevisao.textContent='';
   if(copyPrevisao) copyPrevisao.textContent=zUiText('Ao entrar em Nota emitida, informe a previsão mais assertiva de recebimento para o financeiro.');
+  const wrapAval=document.getElementById('m-aval-wrap');
+  if(wrapAval) wrapAval.style.display='none';
   const btnConfirmar=document.querySelector('#mbackdrop .btn-s');
   if(btnConfirmar){btnConfirmar.disabled=false;btnConfirmar.textContent='Confirmar';}
 }
@@ -1392,7 +1459,23 @@ async function confirmAv(){
   const quemAvancou=usuarioLogado?usuarioLogado.nome.split(' ')[0]:'Sistema';
   const original=JSON.parse(JSON.stringify(v));
   const previsaoManualAtual=obterPrevisaoRecebimentoManual(v);
+  const entrandoComissaoRecebida=proxEtapa===ETAPA_COMISSAO_RECEBIDA;
+  if(entrandoComissaoRecebida){
+    const wrapAval=document.getElementById('m-aval-wrap');
+    if(wrapAval&&wrapAval.style.display!=='none'){
+      const tel1=(document.getElementById('m-aval-tel1')?.value||'').trim();
+      const wrap2=document.getElementById('m-aval-p2-wrap');
+      const tel2=wrap2&&wrap2.style.display!=='none'?(document.getElementById('m-aval-tel2')?.value||'').trim():'';
+      if(!String(v.proponente1||'').trim()&&tel1){
+        const p1=String(clienteVendaTexto(v.cliente)||'').split('/')[0].trim();
+        if(p1) v.proponente1=p1.toUpperCase();
+      }
+      v.telefone1=tel1;
+      if(String(v.proponente2||'').trim()) v.telefone2=tel2;
+    }
+  }
   v.etapa++;
+  if(entrandoComissaoRecebida) v.comissaoRecebidaEm=new Date().toISOString();
   v.hist.push(criarRegistroHistorico({e:v.etapa,u:quemAvancou,o:obs}));
   if(exigePrevisaoManual&&dataPrevisaoIso){
     const dataPrevisaoBr=dataIsoParaBr(dataPrevisaoIso);
@@ -1421,12 +1504,12 @@ async function confirmAv(){
       },{avisar:true}).catch(err=>console.warn('Falha na notificacao Z-API da venda:',err));
     }
     if(v.etapa===ETAPA_COMISSAO_RECEBIDA){
-      v.comissaoRecebidaEm=new Date().toISOString();
       if(typeof dispararAvaliacaoGoogleClienteZapi==='function'){
         dispararAvaliacaoGoogleClienteZapi({
           vendaId:v.id,
           responsavel:quemAvancou
-        }).catch(err=>console.warn('Falha ao disparar pedido de avaliacao Google ao cliente:',err));
+        }).then(avisarResultadoAvaliacaoGoogle)
+          .catch(err=>console.warn('Falha ao disparar pedido de avaliacao Google ao cliente:',err));
       }
     }
   }catch(e){
