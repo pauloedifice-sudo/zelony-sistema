@@ -18,6 +18,8 @@ const AG_PERFIS_PERMITIDOS_AGENDAMENTOS = ['dono'];
 
 // Conta de ATO (conta separada dos ATOs dos clientes): Dono, Financeiro e Diretor.
 const CONTA_ATO_PERFIS_PERMITIDOS = ['dono','fin','dir'];
+// Reembolsos de ATO: mesmos perfis da Conta de ATO (o Diretor programa reembolsos por la).
+const REEMBOLSOS_ATO_PERFIS_PERMITIDOS = ['dono','fin','dir'];
 
 const RD = {
   dono: { av:'DO',  nome:'Dono',       role:'Dono'           },
@@ -320,7 +322,7 @@ function atualizarTopbar(usuario, rv) {
   const sbFin = document.getElementById('sb-financeiro');
   if (sbFin) sbFin.style.display = ['dono','fin','dir'].includes(rv) ? 'flex' : 'none';
   const sbReembolsosAto = document.getElementById('sb-reembolsos-ato');
-  if (sbReembolsosAto) sbReembolsosAto.style.display = ['dono','fin'].includes(rv) ? 'flex' : 'none';
+  if (sbReembolsosAto) sbReembolsosAto.style.display = REEMBOLSOS_ATO_PERFIS_PERMITIDOS.includes(rv) ? 'flex' : 'none';
   const sbFolha = document.getElementById('sb-folha-pagamento');
   if (sbFolha) sbFolha.style.display = ['dono','fin'].includes(rv) ? 'flex' : 'none';
   const sbContaAto = document.getElementById('sb-conta-ato');
@@ -350,7 +352,7 @@ function trocaRole(novoRole = '') {
   const sbFin = document.getElementById('sb-financeiro');
   if (sbFin) sbFin.style.display = ['dono','fin','dir'].includes(role) ? 'flex' : 'none';
   const sbReembolsosAto = document.getElementById('sb-reembolsos-ato');
-  if (sbReembolsosAto) sbReembolsosAto.style.display = ['dono','fin'].includes(role) ? 'flex' : 'none';
+  if (sbReembolsosAto) sbReembolsosAto.style.display = REEMBOLSOS_ATO_PERFIS_PERMITIDOS.includes(role) ? 'flex' : 'none';
   const sbFolha = document.getElementById('sb-folha-pagamento');
   if (sbFolha) sbFolha.style.display = ['dono','fin'].includes(role) ? 'flex' : 'none';
   const sbContaAto = document.getElementById('sb-conta-ato');
@@ -369,7 +371,7 @@ function trocaRole(novoRole = '') {
     const btnDashboard = document.getElementById('sb-dashboard');
     setMod('dashboard', btnDashboard || undefined);
   }
-  if (!['dono','fin'].includes(role) && !document.getElementById('mod-reembolsos-ato').classList.contains('hidden')) {
+  if (!REEMBOLSOS_ATO_PERFIS_PERMITIDOS.includes(role) && !document.getElementById('mod-reembolsos-ato').classList.contains('hidden')) {
     const btnDashboard = document.getElementById('sb-dashboard');
     setMod('dashboard', btnDashboard || undefined);
   }
@@ -450,8 +452,8 @@ function setMod(m, el) {
     showToast(zUiText('🔒'), zUiText('Somente Dono ou Financeiro podem acessar a Folha de Pagamento.'));
     return;
   }
-  if (m === 'reembolsos-ato' && !['dono','fin'].includes(role)) {
-    showToast(zUiText('🔒'), zUiText('Somente Dono ou Financeiro podem acessar os Reembolsos de ATO.'));
+  if (m === 'reembolsos-ato' && !REEMBOLSOS_ATO_PERFIS_PERMITIDOS.includes(role)) {
+    showToast(zUiText('🔒'), zUiText('Somente Dono, Financeiro ou Diretor podem acessar os Reembolsos de ATO.'));
     return;
   }
   if (m === 'conta-ato' && !CONTA_ATO_PERFIS_PERMITIDOS.includes(role)) {

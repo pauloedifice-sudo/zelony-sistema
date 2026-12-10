@@ -333,7 +333,7 @@ function canManagePayroll(profile: unknown) {
 }
 
 function canManageAtoRefunds(profile: unknown) {
-  return ["dono", "financeiro"].includes(normalizeProfile(profile));
+  return ["dono", "financeiro", "diretor"].includes(normalizeProfile(profile));
 }
 
 function canManageAtoAccount(profile: unknown) {
@@ -1717,7 +1717,10 @@ async function saveAtoAccountEntry(req: Request, body: Record<string, unknown>) 
     }
     const vinculado = (atual.tipo === "entrada" && atual.situacao !== "na_conta") || !!atual.entrada_id;
     if (vinculado && contaAtoMoney(atual.valor) !== valor) {
-      return jsonResponse({ error: "Este ATO já foi baixado. Para mudar o valor, exclua a saída da baixa primeiro." }, { status: 409 });
+      const programado = atual.tipo === "entrada" && atual.situacao === "reembolso_programado";
+      return jsonResponse({ error: programado
+        ? "Este ATO tem reembolso programado. Para mudar o valor, exclua o reembolso em Reembolsos de ATO primeiro."
+        : "Este ATO já foi baixado. Para mudar o valor, exclua a saída da baixa primeiro." }, { status: 409 });
     }
     const precisaCliente = !["saldo_inicial", "tarifa"].includes(String(atual.tipo));
     if (precisaCliente && (!cliente || !empreendimento)) {
