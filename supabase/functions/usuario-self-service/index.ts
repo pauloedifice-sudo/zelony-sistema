@@ -131,6 +131,7 @@ const ATO_RECEIPT_MAX_SIZE = 10 * 1024 * 1024;
 const CONTA_ATO_BUCKET = "conta-ato";
 const CONTA_ATO_RECEIPT_MAX_SIZE = 10 * 1024 * 1024;
 const CONTA_ATO_RECEIPT_MAX_FILES = 10;
+const CONTA_ATO_PAGINA = 1000;
 const CONTA_ATO_MOV_SELECT = "id,tipo,data_movimento,valor,cliente,empreendimento,construtora,situacao,data_baixa,entrada_id,reembolso_ato_id,observacao,criado_por,criado_por_id,criado_por_email,criado_em,atualizado_em";
 const CONTA_ATO_COMPROVANTE_SELECT = "id,movimento_id,nome,mime,tamanho,storage_bucket,storage_path,enviado_por,criado_em";
 const CONTA_ATO_TIPOS_MANUAIS = ["entrada", "repasse", "devolucao", "desistencia", "tarifa"];
@@ -1638,13 +1639,24 @@ async function contaAtoBuscarMovimento(supabase: ReturnType<typeof createService
 async function listAtoAccount(req: Request, body: Record<string, unknown>) {
   const auth = await authorizeAtoAccount(req, body);
   if ("response" in auth) return auth.response;
-  const { data, error } = await auth.supabase
-    .from("conta_ato_movimentos")
-    .select(`${CONTA_ATO_MOV_SELECT},comprovantes:conta_ato_comprovantes(${CONTA_ATO_COMPROVANTE_SELECT})`)
-    .order("data_movimento", { ascending: false })
-    .order("id", { ascending: false });
-  if (error) throw error;
-  return jsonResponse({ ok: true, movimentos: data || [] });
+  // O Supabase devolve no maximo 1000 linhas por consulta: busca em paginas
+  // (ordem por id, assim lancamentos novos entram no fim e nada se repete).
+  const movimentos: Record<string, unknown>[] = [];
+  // Segue ate vir uma pagina vazia: funciona mesmo se o limite do projeto
+  // for menor que 1000.
+  for (let inicio = 0; ; ) {
+    const { data, error } = await auth.supabase
+      .from("conta_ato_movimentos")
+      .select(`${CONTA_ATO_MOV_SELECT},comprovantes:conta_ato_comprovantes(${CONTA_ATO_COMPROVANTE_SELECT})`)
+      .order("id", { ascending: true })
+      .range(inicio, inicio + CONTA_ATO_PAGINA - 1);
+    if (error) throw error;
+    const pagina = data || [];
+    if (!pagina.length) break;
+    movimentos.push(...pagina);
+    inicio += pagina.length;
+  }
+  return jsonResponse({ ok: true, movimentos });
 }
 
 async function createAtoAccountReceiptUpload(req: Request, body: Record<string, unknown>) {

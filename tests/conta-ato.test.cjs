@@ -296,3 +296,11 @@ test('telas de modulo protegido rolam e nao estouram a largura', () => {
   assert.match(bloco[0], /min-width:0/);
   assert.match(bloco[0], /flex:1/);
 });
+
+test('extrato e buscado em paginas (limite de 1000 linhas do Supabase)', () => {
+  const listSource = sourceFunction(edgeSource, 'listAtoAccount');
+  assert.match(listSource, /\.range\(inicio, inicio \+ CONTA_ATO_PAGINA - 1\)/);
+  assert.match(listSource, /\.order\("id", \{ ascending: true \}\)/);
+  assert.match(listSource, /if \(!pagina\.length\) break;/);
+  assert.match(listSource, /inicio \+= pagina\.length/);
+});
