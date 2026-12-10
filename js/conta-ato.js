@@ -16,6 +16,7 @@ const CATO_TIPOS={
 };
 const CATO_SITUACOES={
   na_conta:{label:'Na conta Zelony',classe:'na-conta'},
+  reembolso_programado:{label:'Reembolso programado',classe:'programado'},
   repassado:{label:'Repassado à construtora',classe:'repassado'},
   devolvido:{label:'Devolvido ao cliente',classe:'devolvido'},
   desistencia:{label:'Desistiu (ATO retido)',classe:'desistencia'}
@@ -23,6 +24,8 @@ const CATO_SITUACOES={
 const CATO_SITUACAO_POR_SAIDA={repasse:'repassado',devolucao:'devolvido',desistencia:'desistencia'};
 const CATO_TIPOS_SAIDA_MANUAL=['repasse','devolucao','desistencia','tarifa'];
 const CATO_TIPOS_BAIXA=['repasse','devolucao','desistencia'];
+// Na tela, a devolucao ao cliente e feita por "Programar reembolso".
+const CATO_TIPOS_BAIXA_TELA=['repasse','desistencia'];
 const CATO_ARQUIVO_MAX=10*1024*1024;
 
 let catoFiltroMes='todos';
@@ -39,6 +42,7 @@ let catoCarregando=false;
 let catoCarregada=false;
 let catoErro='';
 let catoVinculoId=null; // devolucao de reembolso sendo vinculada a um ATO
+let catoProgramarId=null; // ATO com a janela "Programar reembolso" aberta
 let catoUltimaCarga=0;
 let catoAssinatura='';
 const CATO_INTERVALO_ATUALIZACAO=45000;
@@ -60,6 +64,7 @@ function catoResetarCargaProtegida(){
   catoUltimaCarga=0;
   catoAssinatura='';
   catoVinculoId=null;
+  catoProgramarId=null;
 }
 
 function catoModuloVisivel(){
@@ -75,7 +80,7 @@ function catoAssinaturaLista(){
 // janela aberta, salvando ou com um filtro (select) em uso.
 function catoPodeRedesenharSozinho(){
   if(!catoModuloVisivel()) return false;
-  if(catoModal||catoBaixa||catoComprovantesId!=null||catoVinculoId!=null||catoSalvando||catoExcluindoId!=null) return false;
+  if(catoModal||catoBaixa||catoComprovantesId!=null||catoVinculoId!=null||catoProgramarId!=null||catoSalvando||catoExcluindoId!=null) return false;
   const ativo=typeof document!=='undefined'?document.activeElement:null;
   if(ativo&&ativo.tagName==='SELECT'&&ativo.closest&&ativo.closest('#conta-ato-content')) return false;
   return true;
@@ -136,7 +141,7 @@ async function catoGarantirDadosProtegidos(forcar=false,silencioso=false){
 function catoAtualizarSilencioso(){
   if(!catoPodeAcessar()||!catoCarregada||catoCarregando||!catoModuloVisivel()) return;
   if(typeof document!=='undefined'&&document.hidden) return;
-  if(catoModal||catoBaixa||catoComprovantesId!=null||catoVinculoId!=null||catoSalvando) return;
+  if(catoModal||catoBaixa||catoComprovantesId!=null||catoVinculoId!=null||catoProgramarId!=null||catoSalvando) return;
   catoGarantirDadosProtegidos(true,true);
 }
 
@@ -301,6 +306,14 @@ function catoAguardandoRepasse(lista){
   };
 }
 
+function catoReembolsosProgramados(lista){
+  const itens=(lista||[]).filter(item=>item&&item.tipo==='entrada'&&item.situacao==='reembolso_programado');
+  return {
+    quantidade:itens.length,
+    valor:catoArredondar(itens.reduce((total,item)=>total+(Number(item.valor)||0),0))
+  };
+}
+
 function catoResumo(lista){
   let entradas=0;
   let saidas=0;
@@ -448,7 +461,7 @@ function catoEditar(id){
 function catoAbrirBaixa(id,tipo){
   const item=catoPorId(id);
   if(!item||item.tipo!=='entrada'||(item.situacao||'na_conta')!=='na_conta') return;
-  catoBaixa={id:item.id,tipo:CATO_TIPOS_BAIXA.includes(tipo)?tipo:'repasse'};
+  catoBaixa={id:item.id,tipo:CATO_TIPOS_BAIXA_TELA.includes(tipo)?tipo:'repasse'};
   renderContaAto();
 }
 
@@ -503,12 +516,72 @@ async function catoConfirmarVinculo(event){
   }
 }
 
+function catoAbrirProgramar(id){
+  const item=catoPorId(id);
+  if(!item||item.tipo!=='entrada'||(item.situacao||'na_conta')!=='na_conta'||!catoPodeAcessar()) return;
+  catoProgramarId=item.id;
+  renderContaAto();
+  setTimeout(()=>document.getElementById('cato-prog-data')?.focus(),50);
+}
+
+async function catoConfirmarProgramar(event){
+  if(event&&typeof event.preventDefault==='function') event.preventDefault();
+  if(catoSalvando||catoProgramarId==null||!catoPodeAcessar()) return;
+  if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({mensagem:'Sem conexão com o Supabase. A Conta de ATO está em modo consulta.'})) return;
+  const campo=id=>document.getElementById(id);
+  const dados={
+    dataPrevista:String(campo('cato-prog-data')?.value||'').slice(0,10),
+    telefone:String(campo('cato-prog-telefone')?.value||'').trim(),
+    banco:catoNormalizarTexto(campo('cato-prog-banco')?.value||''),
+    chavePix:String(campo('cato-prog-pix')?.value||'').trim()
+  };
+  const erro=catoValidarProgramacao(dados);
+  if(erro){
+    campo(erro.campo)?.focus();
+    if(typeof showToast==='function') showToast('⚠️',erro.erro);
+    return;
+  }
+  catoSalvando=true;
+  catoBloquearBotao('cato-prog-btn','Programando...');
+  try{
+    await dbProgramarReembolsoContaAto(catoProgramarId,dados);
+    catoSalvando=false;
+    catoProgramarId=null;
+    renderContaAto();
+    if(typeof showToast==='function') showToast('✅',`Reembolso programado para ${catoFormatarData(dados.dataPrevista)}. Ele já aparece em Reembolsos de ATO.`);
+  }catch(erro){
+    console.error('Falha ao programar reembolso:',erro);
+    catoSalvando=false;
+    if(typeof showToast==='function') showToast('❌',catoMensagemErro(erro,'Não foi possível programar o reembolso.'));
+    if(catoErroDadosDesatualizados(erro)){
+      catoProgramarId=null;
+      renderContaAto();
+      catoGarantirDadosProtegidos(true,true);
+      return;
+    }
+    const botao=campo('cato-prog-btn');
+    if(botao){
+      botao.disabled=false;
+      botao.textContent='Programar reembolso';
+    }
+  }
+}
+
+function catoValidarProgramacao(dados){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(String(dados&&dados.dataPrevista||''))) return {erro:'Escolha a data do reembolso.',campo:'cato-prog-data'};
+  if(String(dados.telefone||'').replace(/\D/g,'').length<8) return {erro:'Informe um telefone válido.',campo:'cato-prog-telefone'};
+  if(!String(dados.banco||'').trim()) return {erro:'Informe o banco.',campo:'cato-prog-banco'};
+  if(!String(dados.chavePix||'').trim()) return {erro:'Informe a chave PIX.',campo:'cato-prog-pix'};
+  return null;
+}
+
 function catoFecharModais(){
   if(catoSalvando) return;
   catoModal=null;
   catoBaixa=null;
   catoComprovantesId=null;
   catoVinculoId=null;
+  catoProgramarId=null;
   renderContaAto();
 }
 
@@ -781,7 +854,10 @@ function catoBadgeSituacao(item){
   }
   const chave=item.situacao||'na_conta';
   const meta=CATO_SITUACOES[chave]||{label:chave,classe:''};
-  const data=chave!=='na_conta'&&item.dataBaixa?`<small>em ${catoEscape(catoFormatarData(item.dataBaixa))}</small>`:'';
+  const programado=chave==='reembolso_programado'&&item.reembolsoProgramado&&item.reembolsoProgramado.dataPrevista
+    ? `<small>para ${catoEscape(catoFormatarData(item.reembolsoProgramado.dataPrevista))}</small>`
+    : '';
+  const data=programado||(chave!=='na_conta'&&item.dataBaixa?`<small>em ${catoEscape(catoFormatarData(item.dataBaixa))}</small>`:'');
   return `<div class="cato-situacao-cell"><span class="cato-situacao ${meta.classe}">${catoEscape(meta.label)}</span>${data}</div>`;
 }
 
@@ -795,9 +871,12 @@ function catoAcoes(item){
       : '';
     return `<div class="folha-actions cato-actions">${vincular}<span class="cato-nota">Gerencie em Reembolsos de ATO</span></div>`;
   }
+  if(item.tipo==='entrada'&&item.situacao==='reembolso_programado'){
+    botoes.push('<span class="cato-nota">Reembolso em Reembolsos de ATO</span>');
+  }
   if(item.tipo==='entrada'&&(item.situacao||'na_conta')==='na_conta'){
     botoes.push(`<button type="button" class="folha-action cato-repassar" onclick="catoAbrirBaixa('${id}','repasse')" title="Repasse à construtora">REPASSE C</button>`);
-    botoes.push(`<button type="button" class="folha-action cato-devolver" onclick="catoAbrirBaixa('${id}','devolucao')" title="Devolução do ATO ao cliente">REEMBOLSO</button>`);
+    botoes.push(`<button type="button" class="folha-action cato-devolver" onclick="catoAbrirProgramar('${id}')" title="Cria o reembolso do ATO no módulo Reembolsos de ATO">PROGRAMAR REEMBOLSO</button>`);
     botoes.push(`<button type="button" class="folha-action cato-desistir" onclick="catoAbrirBaixa('${id}','desistencia')" title="Cliente desistiu: ATO retido como arras">ARRAS</button>`);
   }
   botoes.push(`<button type="button" class="folha-action edit" onclick="catoEditar('${id}')">Editar</button>`);
@@ -835,7 +914,7 @@ function catoModalMovimentoHtml(){
   const valorTravado=!!item&&((item.tipo==='entrada'&&(item.situacao||'na_conta')!=='na_conta')||!!item.entradaId);
   const titulo=item?`Editar: ${meta.label}`:(ehEntradaNova?'Nova entrada de ATO':'Nova saída da conta');
   const seletorTipo=novo&&!ehEntradaNova
-    ? `<label class="folha-field folha-field-wide"><span>Tipo de saída</span><select id="cato-tipo" onchange="catoTrocarTipoModal(this.value)">${CATO_TIPOS_SAIDA_MANUAL.map(t=>`<option value="${t}" ${t===tipo?'selected':''}>${catoEscape(CATO_TIPOS[t].label)}</option>`).join('')}</select><small class="cato-dica">Para um ATO já lançado aqui, use os botões REPASSE C, REEMBOLSO ou ARRAS na linha do cliente. Use esta opção para clientes que estão no saldo inicial ou para tarifas.</small></label>`
+    ? `<label class="folha-field folha-field-wide"><span>Tipo de saída</span><select id="cato-tipo" onchange="catoTrocarTipoModal(this.value)">${CATO_TIPOS_SAIDA_MANUAL.map(t=>`<option value="${t}" ${t===tipo?'selected':''}>${catoEscape(CATO_TIPOS[t].label)}</option>`).join('')}</select><small class="cato-dica">Para um ATO já lançado aqui, use os botões REPASSE C, PROGRAMAR REEMBOLSO ou ARRAS na linha do cliente. Use esta opção para clientes que estão no saldo inicial ou para tarifas.</small></label>`
     : `<input id="cato-tipo" type="hidden" value="${catoEscape(tipo)}">`;
   const camposCliente=exigeCliente?`
         <label class="folha-field folha-field-wide"><span>Cliente *</span><input id="cato-cliente" type="text" maxlength="160" value="${catoEscape(item&&item.cliente||'')}" placeholder="NOME DO CLIENTE" autocomplete="off" required></label>
@@ -897,7 +976,7 @@ function catoModalBaixaHtml(){
         </div>
         <label class="folha-field folha-field-wide"><span>O que aconteceu com o ATO?</span>
           <select id="cato-baixa-tipo" onchange="document.getElementById('cato-baixa-explica').textContent=({repasse:'${explicacoes.repasse}',devolucao:'${explicacoes.devolucao}',desistencia:'${explicacoes.desistencia}'})[this.value]||''">
-            ${CATO_TIPOS_BAIXA.map(t=>`<option value="${t}" ${t===catoBaixa.tipo?'selected':''}>${catoEscape(CATO_TIPOS[t].label)}</option>`).join('')}
+            ${CATO_TIPOS_BAIXA_TELA.map(t=>`<option value="${t}" ${t===catoBaixa.tipo?'selected':''}>${catoEscape(CATO_TIPOS[t].label)}</option>`).join('')}
           </select>
           <small class="cato-dica" id="cato-baixa-explica">${catoEscape(explicacoes[catoBaixa.tipo]||'')}</small>
         </label>
@@ -908,6 +987,35 @@ function catoModalBaixaHtml(){
       <div class="folha-modal-foot">
         <button type="button" class="folha-btn secondary" onclick="catoFecharModais()">Cancelar</button>
         <button type="submit" class="folha-btn primary" id="cato-baixa-btn">Confirmar saída</button>
+      </div>
+    </form>
+  </div>`;
+}
+
+function catoModalProgramarHtml(){
+  if(catoProgramarId==null) return '';
+  const item=catoPorId(catoProgramarId);
+  if(!item) return '';
+  return `<div class="folha-modal-backdrop" onclick="catoFecharBackdrop(event)">
+    <form class="folha-modal cato-modal" onsubmit="catoConfirmarProgramar(event)">
+      <div class="folha-modal-head">
+        <div><span>Programar reembolso</span><h3>${catoEscape(item.cliente)}</h3></div>
+        <button type="button" class="folha-icon-btn" onclick="catoFecharModais()" aria-label="Fechar">✕</button>
+      </div>
+      <div class="folha-form-grid">
+        <div class="folha-field folha-field-wide cato-baixa-resumo">
+          <div><small>Empreendimento</small><strong>${catoEscape(item.empreendimento||'—')}</strong></div>
+          <div><small>Valor a reembolsar</small><strong>${catoEscape(catoFormatarMoeda(item.valor))}</strong></div>
+        </div>
+        <label class="folha-field"><span>Data do reembolso *</span><input id="cato-prog-data" type="date" min="${catoEscape(catoHoje())}" required></label>
+        <label class="folha-field"><span>Telefone *</span><input id="cato-prog-telefone" type="tel" inputmode="tel" maxlength="15" oninput="if(typeof atoMascaraTelefone==='function')atoMascaraTelefone(this)" placeholder="(00) 00000-0000" autocomplete="off" required></label>
+        <label class="folha-field"><span>Banco *</span><input id="cato-prog-banco" type="text" maxlength="100" placeholder="BANCO DO CLIENTE" autocomplete="off" required></label>
+        <label class="folha-field"><span>Chave PIX *</span><input id="cato-prog-pix" type="text" maxlength="180" placeholder="CPF, e-mail, telefone ou chave" autocomplete="off" required></label>
+        <div class="folha-field folha-field-wide cato-dica">O reembolso vai para o módulo Reembolsos de ATO com o valor cheio do ATO. O dinheiro continua na conta até alguém marcar como reembolsado por lá; aí a saída entra aqui sozinha.</div>
+      </div>
+      <div class="folha-modal-foot">
+        <button type="button" class="folha-btn secondary" onclick="catoFecharModais()">Cancelar</button>
+        <button type="submit" class="folha-btn primary" id="cato-prog-btn">Programar reembolso</button>
       </div>
     </form>
   </div>`;
@@ -989,6 +1097,7 @@ function renderContaAto(){
   const lista=catoFiltrar(todos,filtros);
   const saldo=catoSaldoEmConta(todos);
   const aguardando=catoAguardandoRepasse(todos);
+  const programados=catoReembolsosProgramados(todos);
   const resumo=catoResumo(lista);
   const filtrando=catoFiltroMes!=='todos'||catoFiltroTipo!=='todos'||catoFiltroSituacao!=='todas'||!!catoBusca;
   const periodo=catoFiltroMes==='todos'?'todo o período':catoFormatarMes(catoFiltroMes);
@@ -1038,7 +1147,7 @@ function renderContaAto(){
       <article class="accent"><span>SALDO EM CONTA</span><strong>${catoEscape(catoFormatarMoeda(saldo))}</strong><small>saldo inicial + entradas − saídas (total)</small></article>
       <article><span>ENTRADAS · ${catoEscape(periodo.toUpperCase())}</span><strong class="cato-positivo">${catoEscape(catoFormatarMoeda(resumo.entradas))}</strong><small>${filtrando?'conforme os filtros':'ATOs recebidos'}</small></article>
       <article><span>SAÍDAS · ${catoEscape(periodo.toUpperCase())}</span><strong class="cato-negativo">${catoEscape(catoFormatarMoeda(resumo.saidas))}</strong><small>${filtrando?'conforme os filtros':'repasses, devoluções, desistências e tarifas'}</small></article>
-      <article><span>AGUARDANDO REPASSE</span><strong>${catoEscape(catoFormatarMoeda(aguardando.valor))}</strong><small>${aguardando.quantidade} ATO${aguardando.quantidade===1?'':'s'} lançado${aguardando.quantidade===1?'':'s'} ainda na conta</small></article>
+      <article><span>AGUARDANDO REPASSE</span><strong>${catoEscape(catoFormatarMoeda(aguardando.valor))}</strong><small>${aguardando.quantidade} ATO${aguardando.quantidade===1?'':'s'} lançado${aguardando.quantidade===1?'':'s'} ainda na conta${programados.quantidade?` · ${programados.quantidade} com reembolso programado (${catoEscape(catoFormatarMoeda(programados.valor))})`:''}</small></article>
     </section>
     <section class="folha-panel">
       <div class="folha-toolbar cato-toolbar">
@@ -1066,7 +1175,7 @@ function renderContaAto(){
         <div class="cato-rodape-total"><small>${filtrando?'Resultado do filtro':'Saldo em conta'}</small><strong>${catoEscape(catoFormatarMoeda(resumo.resultado))}</strong></div>
       </div>
     </section>
-  </div>${catoModalMovimentoHtml()}${catoModalBaixaHtml()}${catoModalComprovantesHtml()}${catoModalVinculoHtml()}`;
+  </div>${catoModalMovimentoHtml()}${catoModalBaixaHtml()}${catoModalComprovantesHtml()}${catoModalVinculoHtml()}${catoModalProgramarHtml()}`;
 }
 
 zRegisterModule('contaAto',{
@@ -1079,6 +1188,8 @@ zRegisterModule('contaAto',{
   catoGarantirDadosProtegidos,
   catoResetarCargaProtegida,
   catoMarcarDesatualizada,
+  catoReembolsosProgramados,
+  catoValidarProgramacao,
   catoAtualizarSilencioso,
   catoExportarExcel
 });
