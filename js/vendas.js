@@ -956,7 +956,7 @@ function atualizarBotaoMaisFiltros(){
   const btn=document.getElementById('vf-more-btn');
   if(!btn) return;
   const escondidos=FILTROS_SECUNDARIOS.filter(f=>!campoSecundarioVisivel(f.key)).length;
-  btn.textContent=escondidos?zUiText('+ Adicionar filtro'):zUiText('Filtros adicionados');
+  btn.textContent=escondidos?zUiText('+ Mais filtros'):zUiText('Filtros adicionados');
 }
 function atualizarSituacaoToggle(){
   const valorAtual=document.getElementById('vf-situacao')?.value||'';
@@ -1026,6 +1026,9 @@ function labelFiltroEtapa(etapa){
 function chipFiltroHTML(label,count,onclick,extraClass='',extraStyle=''){
   return `<button type="button" class="fe ${extraClass}" onclick="${onclick}" style="${extraStyle}"><span class="fe-label">${zUiText(label)}</span><span class="fe-count">${count}</span></button>`;
 }
+function chipEtapaCardHTML(label,titulo,count,atrasos,pct,onclick,extraClass=''){
+  return `<button type="button" class="fe vx-stage ${extraClass}" onclick="${onclick}" title="${zUiText(titulo)}"><span class="fe-label">${zUiText(label)}</span><span class="vx-stage-c">${count}${atrasos?`<small>● ${atrasos}</small>`:''}</span><span class="vx-stage-bar"><i style="width:${pct}%"></i></span></button>`;
+}
 function chipEtapaVisualHTML(label,count,extraClass='',extraStyle=''){
   return `<span class="fe fe-static ${extraClass}" style="${extraStyle}"><span class="fe-label">${zUiText(label)}</span><span class="fe-count">${count}</span></span>`;
 }
@@ -1066,12 +1069,14 @@ function renderFiltros(){
             </label>`).join('')}
         </div>
       </div>`:''}`;
-  let h=chipFiltroHTML('Todas',base.length,'limparFiltroEtapa()',mostrarTodasAtiva?'active':'');
+  const atrasosPorEtapa={};
+  base.forEach(v=>{ if(typeof vxVendaAtrasada==='function'&&vxVendaAtrasada(v)) atrasosPorEtapa[v.etapa]=(atrasosPorEtapa[v.etapa]||0)+1; });
+  const totalBase=Math.max(1,base.length);
+  let h=chipEtapaCardHTML('Todas as etapas','Todas as etapas',base.length,0,100,'limparFiltroEtapa()',mostrarTodasAtiva?'active':'');
   ETAPAS.forEach((e,i)=>{
-    if(cnt[i]||etapaSelecionadaNoFiltro(i)){
-      const classe=etapaSelecionadaNoFiltro(i)?(fEtapaModo==='excluir'?'active-exclude':'active'):'';
-      h+=chipFiltroHTML(labelFiltroEtapa(e),cnt[i]||0,`setFE(${i})`,classe);
-    }
+    const classe=etapaSelecionadaNoFiltro(i)?(fEtapaModo==='excluir'?'active-exclude':'active'):'';
+    const curto=typeof vxEtapaCurta==='function'?vxEtapaCurta(e):labelFiltroEtapa(e);
+    h+=chipEtapaCardHTML(curto,e,cnt[i]||0,atrasosPorEtapa[i]||0,Math.round((cnt[i]||0)/totalBase*100),`setFE(${i})`,classe);
   });
   let hPrazo='';
   if(document.getElementById('vf-situacao')?.value!=='distratos'){
@@ -1079,11 +1084,11 @@ function renderFiltros(){
     const atrasadas=comPrazo.filter(v=>calcAtraso(v)>0);
     const vencem=comPrazo.filter(v=>calcAtraso(v)===0);
     const noPrazo=comPrazo.filter(v=>calcAtraso(v)<=0);
-    if(atrasadas.length) hPrazo+=chipFiltroHTML('❗ Atrasadas',atrasadas.length,`filtrarPrazo('atrasada')`,`${fPrazo==='atrasada'?'is-highlighted ':''}fe-alerta`,'background:#FEF0EC;color:#C05030;border-color:#E0A090;');
-    if(vencem.length) hPrazo+=chipFiltroHTML('⚠️ Vence hoje',vencem.length,`filtrarPrazo('alerta')`,`${fPrazo==='alerta'?'is-highlighted ':''}fe-vence`,'background:#FFF8E8;color:#C08020;border-color:#E8C060;');
-    if(noPrazo.length) hPrazo+=chipFiltroHTML('✓ No prazo',noPrazo.length,`filtrarPrazo('ok')`,`${fPrazo==='ok'?'is-highlighted ':''}fe-ok`,'background:#E8F5EE;color:#2E7E5E;border-color:#80C8A0;');
+    if(atrasadas.length) hPrazo+=chipFiltroHTML('Atrasadas',atrasadas.length,`filtrarPrazo('atrasada')`,`${fPrazo==='atrasada'?'is-highlighted ':''}fe-alerta`);
+    if(vencem.length) hPrazo+=chipFiltroHTML('Vence hoje',vencem.length,`filtrarPrazo('alerta')`,`${fPrazo==='alerta'?'is-highlighted ':''}fe-vence`);
+    if(noPrazo.length) hPrazo+=chipFiltroHTML('No prazo',noPrazo.length,`filtrarPrazo('ok')`,`${fPrazo==='ok'?'is-highlighted ':''}fe-ok`);
   }
-  document.getElementById('vfilters').innerHTML=`${hPainelEtapas}<div class="vf-chip-stage-row">${h}</div>${hPrazo?`<div class="vf-chip-row">${hPrazo}</div>`:''}`;
+  document.getElementById('vfilters').innerHTML=`<div class="vx-stage-head">${hPainelEtapas}${hPrazo?`<div class="vf-chip-row">${hPrazo}</div>`:''}</div><div class="vf-chip-stage-row vx-stage-row">${h}</div>`;
   const unidEl=document.getElementById('unid-filter');
   const temAmbas=['dono','fin','rh'].includes(role)||(usuarioLogado&&usuarioLogado.unidade==='Ambas');
   if(unidEl) unidEl.classList.toggle('hidden',!temAmbas);
@@ -1224,6 +1229,10 @@ function setVTab(t,el){
   document.querySelectorAll('.vtab').forEach(b=>b.classList.remove('active'));
   el.classList.add('active');
   const a=document.getElementById('vd-acomp'),r=document.getElementById('vd-rel');
+  const pagina=document.getElementById('mod-vendas');
+  if(pagina) pagina.classList.toggle('vx-modo-rel',t==='rel');
+  const titulo=document.getElementById('vx-title-txt');
+  if(titulo) titulo.textContent=zUiText(t==='rel'?'Relatório do período':'Acompanhamento de vendas');
   if(t==='acomp'){a.style.display='flex';r.classList.add('hidden');}
   else{a.style.display='none';r.classList.remove('hidden');renderRel();}
 }
@@ -1263,6 +1272,7 @@ function renderVList(){
   }
   atualizarTagsFiltros();
   document.getElementById('vc').textContent=l.length;
+  if(typeof renderVendasResumo==='function') renderVendasResumo(l);
   if(!l.length){
     curVId=null;
     zSetState('state.ui.curVId', curVId);
@@ -1275,22 +1285,30 @@ function renderVList(){
     zSetState('state.ui.curVId', curVId);
   }
   document.getElementById('vlista').innerHTML=l.map(v=>{
-    const ubadge=v.unidade?`<span class="badge-unid ${v.unidade==='Centro'?'badge-centro':'badge-cristo'}" style="margin-top:3px;display:inline-flex;">${zUiText(`📍 ${v.unidade}`)}</span>`:'';
-    const statusBadge=`<span class="vstate ${v.distratada?'vstate-distrato':'vstate-ativa'}">${zUiText(v.distratada?'⚠ Distrato':'● Ativa')}</span>`;
-    const pbadge=temPendenciaComercial(v)?`<span class="badge-pend-comercial">${zUiText('🟠 Pend. comercial')}</span>`:'';
-    const bonusStatus=bonusTemGestao(v)?bonusStatusMeta(bonusStatusVenda(v)):null;
-    const bonusForma=bonusTemGestao(v)?bonusFormaVenda(v):'';
-    const bbadge=bonusStatus?`<span style="font-size:9px;background:${bonusStatus.bg};color:${bonusStatus.color};border:1px solid ${bonusStatus.border};border-radius:3px;padding:1px 5px;margin-top:3px;display:inline-flex;font-weight:600;">${zUiText('🎁')} ${zUiText(bonusStatus.label)}</span>`:'';
-    const bformaBadge=bonusForma==='antecipado'?`<span style="font-size:9px;background:#FEF0EC;color:#C05030;border:1px solid #E0A090;border-radius:3px;padding:1px 5px;margin-top:3px;display:inline-flex;font-weight:600;">${zUiText('⚡')} ${zUiText('Antecipado')}</span>`:'';
     const atraso=labelAtraso(v);
-    const abadge=atraso?atraso.tipo==='atrasada'?`<span style="font-size:9px;background:#FEF0EC;color:#C05030;border:1px solid #E0A090;border-radius:3px;padding:1px 5px;margin-top:3px;display:inline-flex;font-weight:600;">${zUiText('❗')} ${zUiText(atraso.label)}</span>`:atraso.tipo==='alerta'?`<span style="font-size:9px;background:#FFF8E8;color:#C08020;border:1px solid #E8C060;border-radius:3px;padding:1px 5px;margin-top:3px;display:inline-flex;font-weight:600;">${zUiText('⚠️')} ${zUiText(atraso.label)}</span>`:`<span style="font-size:9px;background:#E8F5EE;color:#2E7E5E;border:1px solid #80C8A0;border-radius:3px;padding:1px 5px;margin-top:3px;display:inline-flex;">${zUiText('✓')} ${zUiText(atraso.label)}</span>`:'';
+    const bonusStatus=bonusTemGestao(v)?bonusStatusVenda(v):'';
+    const bonusForma=bonusTemGestao(v)?bonusFormaVenda(v):'';
+    const finalEtapa=v.etapa===ETAPAS.length-1;
+    const etapaChip=v.distratada
+      ? `<span class="vx-chip red">${zUiText('Distrato')}</span>`
+      : `<span class="vx-chip ${finalEtapa?'grn':'gold'}">${zUiText(ETAPAS[v.etapa])}</span>`;
+    let prazoTxt='';
+    if(!v.distratada&&atraso){
+      if(atraso.tipo==='atrasada') prazoTxt=`<span class="vx-prazo red">● ${zUiText(atraso.label)}</span>`;
+      else if(atraso.tipo==='alerta') prazoTxt=`<span class="vx-prazo amb">● ${zUiText(atraso.label)}</span>`;
+    }
+    const icones=[
+      temPendenciaComercial(v)?`<span class="vx-mini-ic amb" title="${zUiText('Pendência comercial')}">${vxIcon('bandeira')}</span>`:'',
+      bonusStatus&&bonusStatus!=='pago'?`<span class="vx-mini-ic grn" title="${zUiText('Bônus')}: ${zUiText(bonusStatusLabel(bonusStatus))}${bonusForma==='antecipado'?zUiText(' · antecipado'):''}">${vxIcon('presente')}</span>`:''
+    ].join('');
+    const unidade=v.unidade?`<span class="vx-unid">${zUiText(v.unidade)}</span>`:'';
     const rowClass=[
-      'vrow',
+      'vrow','vx-row',
       curVId===v.id?'active':'',
       v.distratada?'vrow-distrato':'vrow-ativa',
       atraso&&atraso.tipo==='atrasada'?'vrow-atrasada':''
     ].filter(Boolean).join(' ');
-    return`<div class="${rowClass}" id="vr-${v.id}" onclick="showVDetail(${v.id})"><div class="vav ${v.distratada?'vav-distrato':'vav-ativa'}">${ini(v.cliente)}</div><div class="vmeta"><div class="vnome">${zUiHtml(clienteVendaTexto(v.cliente) || 'Sem cliente')}</div><div class="vsub">${zUiHtml(v.produto)} ${zUiText('·')} ${zUiHtml(v.construtora)}</div><div class="vbadges">${statusBadge}<span class="vstep${v.etapa===ETAPAS.length-1?' final':''}">${zUiText(ETAPAS[v.etapa])}</span>${ubadge}${pbadge}${bbadge}${bformaBadge}${abadge}</div></div></div>`;
+    return`<div class="${rowClass}" id="vr-${v.id}" onclick="showVDetail(${v.id})"><div class="vav ${v.distratada?'vav-distrato':'vav-ativa'}">${ini(v.cliente)}</div><div class="vmeta"><div class="vnome">${zUiHtml(clienteVendaTexto(v.cliente) || 'Sem cliente')}</div><div class="vsub">${zUiHtml(v.produto)} ${zUiText('·')} ${zUiHtml(v.construtora)}</div><div class="vbadges">${etapaChip}${prazoTxt}${icones}${prazoTxt?'':unidade}</div></div><div class="vx-row-val"><b>${fmt(v.valor)}</b><small>${v.distratada?'—':fmt(comVis(v))}</small></div></div>`;
   }).join('');
   if(typeof showVDetail==='function'&&curVId) showVDetail(curVId);
 }

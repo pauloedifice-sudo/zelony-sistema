@@ -224,24 +224,26 @@ function showVDetail(id){
   document.getElementById('vd-body').classList.remove('hidden');
   const isFinal=v.etapa>=ETAPAS.length-1;
 
+  const podeAdm=['fin','dir','dono'].includes(role);
+  const ultimoHist=v.hist.slice(-1)[0];
   const steps=ETAPAS.map((e,i)=>{
-    const done=i<v.etapa, cur=i===v.etapa, last=i===ETAPAS.length-1;
+    const done=i<v.etapa, cur=i===v.etapa;
     const label=zUiText(e);
-    const nomeAbrev=label.length>9?label.slice(0,8)+'...':label;
-    return`<div class="si"><div style="display:flex;align-items:center;width:100%;"><div class="sc ${done?'done':cur?'cur':''}" title="${label}">${done?zUiText('✓'):i+1}</div>${!last?`<div class="sl ${done?'done':''}"></div>`:''}</div><div style="font-size:8px;font-weight:${cur?'700':'400'};color:${cur?'var(--gold)':done?'var(--ts)':'var(--tm)'};text-align:center;margin-top:5px;line-height:1.2;padding:0 2px;opacity:${cur?1:done?0.8:0.5};">${nomeAbrev}</div></div>`;
+    return`<div class="vx-sp${done?' done':''}${cur?' cur':''}"><div class="vx-sp-b" title="${label}">${done?zUiText('✓'):i+1}</div><div class="vx-sp-t">${label}</div></div>`;
   }).join('');
 
   const podeVerImposto=['dir','fin','dono'].includes(role);
   const valorImposto=impostoComissao(v);
+  const miniCard=(l,val,d,extra='')=>`<div class="vx-mini ${extra}"><div class="vx-mini-l">${zUiText(l)}</div><div class="vx-mini-v">${val}</div>${d?`<div class="vx-mini-d">${d}</div>`:''}</div>`;
   let mH='';
   if(role==='cor'){
-    mH=`<div class="mc a"><div class="mc-l">${zUiText('Valor de venda')}</div><div class="mc-v g">${fmt(v.valor)}</div></div><div class="mc"><div class="mc-l">${zUiText('Minha comissÃ£o')}</div><div class="mc-v g">${fmt(comC(v))}</div><div class="mc-s">${pctSeguro(v.pct_cor,1)} ${zUiText('lÃ­q.')}</div></div><div class="mc"><div class="mc-l">${zUiText('Etapa')}</div><div class="mc-v">${v.etapa+1}/${ETAPAS.length}</div></div><div class="mc"><div class="mc-l">${zUiText('Status')}</div><div class="mc-v" style="font-size:13px;">${isFinal?zUiText('✓ Pago'):zUiText('Andamento')}</div></div>`;
+    mH=miniCard('Valor de venda',fmt(v.valor),zUiText(v.mes||''))+miniCard('Minha comissão',`<span class="vx-gold">${fmt(comC(v))}</span>`,`${pctSeguro(v.pct_cor,1)} ${zUiText('líq.')}`,'acc')+miniCard('Etapa',`${v.etapa+1}/${ETAPAS.length}`,zUiText(ETAPAS[v.etapa]))+miniCard('Status',zUiText(isFinal?'Pago':'Em andamento'),'');
   }else if(role==='cap'){
-    mH=`<div class="mc a"><div class="mc-l">${zUiText('Valor venda')}</div><div class="mc-v g">${fmt(v.valor)}</div></div><div class="mc"><div class="mc-l">${zUiText('Com. corretor')}</div><div class="mc-v">${fmt(comC(v))}</div></div><div class="mc"><div class="mc-l">${zUiText('Com. capitÃ£o')}</div><div class="mc-v g">${fmt(comCap(v))}</div></div><div class="mc"><div class="mc-l">${zUiText('Total visÃ­vel')}</div><div class="mc-v g">${fmt(comCap(v)+comC(v))}</div></div>`;
+    mH=miniCard('Valor venda',fmt(v.valor),zUiText(v.mes||''))+miniCard('Com. corretor',fmt(comC(v)),'')+miniCard('Com. capitão',`<span class="vx-gold">${fmt(comCap(v))}</span>`,'','acc')+miniCard('Total visível',fmt(comCap(v)+comC(v)),'');
   }else if(role==='ger'){
-    mH=`<div class="mc a"><div class="mc-l">${zUiText('Valor venda')}</div><div class="mc-v g">${fmt(v.valor)}</div></div><div class="mc"><div class="mc-l">${zUiText('Com. corretor')}</div><div class="mc-v">${fmt(comC(v))}</div></div><div class="mc"><div class="mc-l">${zUiText('Com. capitÃ£o')}</div><div class="mc-v">${fmt(comCap(v))}</div></div><div class="mc"><div class="mc-l">${zUiText('Com. gerente')}</div><div class="mc-v g">${fmt(comG(v))}</div></div>`;
+    mH=miniCard('Valor venda',fmt(v.valor),zUiText(v.mes||''))+miniCard('Com. corretor',fmt(comC(v)),'')+miniCard('Com. capitão',fmt(comCap(v)),'')+miniCard('Com. gerente',`<span class="vx-gold">${fmt(comG(v))}</span>`,'','acc');
   }else{
-    mH=`<div class="mc a"><div class="mc-l">${zUiText('Valor venda')}</div><div class="mc-v g">${fmt(v.valor)}</div></div><div class="mc"><div class="mc-l">${zUiText('Com. bruta')}</div><div class="mc-v">${fmt(comBruta(v))}</div><div class="mc-s">${pctSeguro(v.pct,0)}</div></div><div class="mc"><div class="mc-l">${zUiText('Com. lÃ­quida')}</div><div class="mc-v g">${fmt(comTotal(v))}</div></div><div class="mc"><div class="mc-l">${zUiText('Imposto')}</div><div class="mc-v" style="color:#C06020;">${fmt(valorImposto)}</div><div class="mc-s">${pctSeguro(v.imp,0)} ${zUiText('sobre com. bruta')}</div></div><div class="mc"><div class="mc-l">${zUiText('Zelony')}</div><div class="mc-v">${fmt(comZ(v))}</div></div>`;
+    mH=miniCard('Valor da venda',fmt(v.valor),zUiText(v.mes||''))+miniCard('Comissão bruta',fmt(comBruta(v)),`${vxPct(v.pct)} ${zUiText('da venda')}`)+miniCard('Imposto',`<span class="vx-amb">− ${fmt(valorImposto)}</span>`,`${vxPct(v.imp)} ${zUiText('da comissão')}`)+miniCard('Comissão líquida',`<span class="vx-gold">${fmt(comTotal(v))}</span>`,`${zUiText('Zelony fica com')} ${fmt(comZ(v))}`,'acc');
   }
 
   const mbs=[];
@@ -252,8 +254,8 @@ function showVDetail(id){
   if(['dir','fin','dono'].includes(role)&&v.diretor2) mbs.push({n:v.diretor2,c:'Diretor 2',val:comD2(v),pct:v.pct_dir2});
   if(['fin','dono'].includes(role)) mbs.push({n:'Zelony',c:'Imobiliária',val:comZ(v),pct:pctZelony(v)});
 
-  const rhRow=(['dir','fin','dono','rh'].includes(role)&&v.pct_rh>0)?`<div class="eq-row" style="background:#EEF4FE;border-radius:6px;padding:6px 8px;margin-top:6px;border:1px solid #90B8E8;"><div style="width:25px;height:25px;border-radius:50%;background:#D0E4FF;border:1px solid #90B8E8;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;">${zUiText('🤝')}</div><div style="flex:1;min-width:0;"><div style="font-size:12px;font-weight:500;color:#1A56C4;">${zUiText('RH — Comissão preservada')}</div><div style="font-size:9px;color:#4070B0;">${pctSeguro(v.pct_rh,1)}</div></div><span style="font-size:13px;font-weight:600;color:#1A56C4;">${fmt(comRH(v))}</span></div>`:'';
-  const impostoRow=podeVerImposto?`<div style="margin-top:8px;border-top:1px dashed rgba(184,144,42,0.25);padding-top:8px;"><div class="eq-row" style="background:#FEF6EC;border-radius:6px;padding:6px 8px;margin:0 -2px;border:1px solid #F0D2A8;"><div style="width:25px;height:25px;border-radius:50%;background:#FEF0DC;border:1px solid #E8A040;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;">${zUiText('📋')}</div><div style="flex:1"><div style="font-size:12px;font-weight:600;color:#A05010;">${zUiText('Imposto geral da venda')}</div><div style="font-size:9px;color:#B07030;">${pctSeguro(v.imp,0)} ${zUiText('sobre comissão bruta')} (${fmt(comBruta(v))})</div></div><span style="font-size:13px;font-weight:700;color:#C06020;">- ${fmt(valorImposto)}</span></div></div>`:'';
+  const rhRow=(['dir','fin','dono','rh'].includes(role)&&v.pct_rh>0)?`<div class="vx-crow vx-crow-rh"><div class="vx-av sm">${zUiText('RH')}</div><div class="vx-crow-n"><b>${zUiText('RH — Comissão preservada')}</b><small>${pctSeguro(v.pct_rh,1)}</small></div><div class="vx-crow-pg"></div><b class="vx-crow-v">${fmt(comRH(v))}</b></div>`:'';
+  const resumoContaComissao=podeVerImposto?`<div class="vx-conta"><span>${zUiText('Comissão bruta')} <b>${fmt(comBruta(v))}</b> (${vxPct(v.pct)}) ${zUiText('−')} ${zUiText('imposto')} <b class="vx-amb">${fmt(valorImposto)}</b> (${vxPct(v.imp)})</span><span>= ${zUiText('Líquida')} <b class="vx-gold vx-big">${fmt(comTotal(v))}</b></span></div>`:'';
   const bonusBruto=bonusBrutoTotal(v);
   const bonusLiquido=bonusLiquidoTotal(v);
   const bonusImposto=impostoBonusTotal(v);
@@ -263,19 +265,27 @@ function showVDetail(id){
   const bonusFormaInfo=bonusTemGestao(v)&&typeof bonusFormaMeta==='function'?bonusFormaMeta(bonusForma):null;
   const bonusHistorico=typeof bonusUltimoHistorico==='function'?bonusUltimoHistorico(v):null;
   const podeGerirBonus=typeof podeGerirBonusVenda==='function'&&podeGerirBonusVenda(v);
+  const corStatusBonus={pendente:'amb',nota_gerada:'blu',pago:'grn'};
+  const corFormaBonus={antecipado:'red',comissao:'gold'};
 
-  const distH=`<div class="sec"><div class="sec-h">${zUiText('DistribuiÃ§Ã£o da comissÃ£o')}</div><div class="sec-b">${mbs.map(m=>{
+  const distH=`<div class="vx-card-in">
+    ${['fin','dono'].includes(role)?`<div class="vx-between"><div class="vx-sec-t">${zUiText('Como a comissão líquida é dividida')}</div><div class="vx-muted">${zUiText('Total líquido')} <b class="vx-gold vx-big">${fmt(comTotal(v))}</b></div></div>${typeof vxBarraDivisaoHTML==='function'?vxBarraDivisaoHTML(mbs,comTotal(v)):''}`:`<div class="vx-sec-t">${zUiText('Distribuição da comissão')}</div>`}
+    <div class="vx-ctable"><div class="vx-crow vx-crow-h"><span>${zUiText('Pessoa')}</span><span>${zUiText('Pagamento')}</span><span class="vx-r">${zUiText('Valor')}</span></div>${mbs.map(m=>{
     const corretorExterno=typeof corretorVendaEhExterno==='function'&&corretorVendaEhExterno(v);
     const usuario=m.c==='Corretor'
       ? (typeof getUsuarioCorretorDaVenda==='function'?getUsuarioCorretorDaVenda(v,{permitirAproximado:false}):USUARIOS.find(u=>campoVendaBatePessoa(m.n,u,{exato:true})))
       : (USUARIOS.find(u=>campoVendaBatePessoa(m.n,u,{exato:true}))||USUARIOS.find(u=>campoVendaBatePessoa(m.n,u)));
     const pixCopyArg=encodeURIComponent(String((usuario&&usuario.pix)||''));
-    const bancoPix=corretorExterno&&m.c==='Corretor'
-      ? `<div style="font-size:9px;color:var(--tm);margin-top:2px;">${zUiText('🌐 Corretor externo — sem vínculo bancário no sistema')}</div>`
-      : usuario&&usuario.banco?`<div style="display:flex;align-items:center;gap:10px;margin-top:3px;flex-wrap:wrap;"><span style="font-size:9px;background:var(--gold-bg);color:var(--gold);border:1px solid var(--gold-bd);border-radius:4px;padding:1px 7px;font-weight:500;">${zUiText('🏦')} ${zUiText(usuario.banco)}</span><span style="font-size:9px;background:#EEF4FE;color:#3060B8;border:1px solid #90B8E8;border-radius:4px;padding:1px 7px;font-weight:500;">${zUiText('🔑')} ${zUiText(usuario.pixTipo)}: ${zUiText(usuario.pix)}</span>${usuario.pix?`<button class="copy-chip-btn" type="button" onmousedown="event.preventDefault()" onclick="event.preventDefault();event.stopPropagation();copiarTexto(decodeURIComponent('${pixCopyArg}'),'Chave Pix');return false;">${zUiText('📋')} ${zUiText('Copiar')}</button>`:''}</div>`:`<div style="font-size:9px;color:var(--tm);margin-top:2px;">${zUiText('⚠️ Sem dados bancários cadastrados')}</div>`;
-    const badgeExterno=corretorExterno&&m.c==='Corretor'?` <span style="font-size:9px;background:#EEF4FE;color:#3060B8;border:1px solid #90B8E8;border-radius:999px;padding:2px 7px;font-weight:600;">${zUiText('Externo')}</span>`:'';
-    return`<div class="eq-row" style="flex-wrap:wrap;"><div class="eav">${ini(m.n)}</div><div style="flex:1;min-width:0;"><div style="font-size:12px;font-weight:500;">${zUiText(m.n)}${badgeExterno}</div><div style="font-size:9px;color:var(--tm);">${zUiText(m.c)} ${zUiText('·')} ${pctSeguro(m.pct,2)}</div>${bancoPix}</div><span style="font-size:13px;font-weight:600;color:var(--gold);white-space:nowrap;margin-left:8px;">${fmt(m.val)}</span></div>`;
-  }).join('')}${rhRow}${impostoRow}</div></div>`;
+    let pagamento='';
+    if(m.c==='Imobiliária') pagamento=`<span class="vx-muted">—</span>`;
+    else if(corretorExterno&&m.c==='Corretor') pagamento=`<span class="vx-chip blu">${zUiText('Corretor externo')}</span>`;
+    else if(usuario&&usuario.pix) pagamento=`<button class="vx-chip vx-pix" type="button" title="${zUiText('Copiar chave Pix')}" onmousedown="event.preventDefault()" onclick="event.preventDefault();event.stopPropagation();copiarTexto(decodeURIComponent('${pixCopyArg}'),'Chave Pix');return false;">${vxIcon('chave','s')}${zUiText(usuario.pixTipo||'Pix')}: ${zUiText(usuario.pix)} ${vxIcon('copiar','s')}</button>${usuario.banco?`<span class="vx-banco">${zUiText(usuario.banco)}</span>`:''}`;
+    else if(usuario&&usuario.banco) pagamento=`<span class="vx-chip">${zUiText(usuario.banco)}</span>`;
+    else pagamento=`<span class="vx-chip amb">${vxIcon('alerta','s')}${zUiText('Sem dados bancários')}</span>`;
+    return`<div class="vx-crow"><div class="vx-av sm">${ini(m.n)}</div><div class="vx-crow-n"><b>${zUiText(m.n||'—')}</b><small>${zUiText(m.c)} ${zUiText('·')} ${pctSeguro(m.pct,2)}</small></div><div class="vx-crow-pg">${pagamento}</div><b class="vx-crow-v${m.c==='Imobiliária'?'':' vx-gold'}">${fmt(m.val)}</b></div>`;
+  }).join('')}${rhRow}</div>
+    ${resumoContaComissao}
+  </div>`;
 
   const bonusDist=(()=>{
     if(!v.bonus||v.bonus<=0) return [];
@@ -295,53 +305,62 @@ function showVDetail(id){
     }
     return [];
   })().filter(b=>b.pct>0);
-  const bonusH=bonusDist.length?`<div class="sec"><div class="sec-h" style="color:#2E7E5E;">${zUiText('🎁 Bônus da construtora')}</div><div class="sec-b"><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;"><span class="zbg" style="background:#E8F5EE;color:#2E7E5E;border:1px solid #80C8A0;font-size:12px;font-weight:600;">${fmt(bonusLiquido)} ${zUiText('líquido')}</span><span class="zbg" style="background:#F3F0EA;color:#7A6330;border:1px solid #D8C090;font-size:12px;">${fmt(bonusBruto)} ${zUiText('bruto')}</span>${bonusImposto>0?`<span class="zbg" style="background:#FEF6EC;color:#C06020;border:1px solid #F0D2A8;font-size:12px;">- ${fmt(bonusImposto)} ${zUiText('imposto')}</span>`:''}</div>${bonusDist.map(b=>`<div class="eq-row"><div class="eav">${ini(b.n)}</div><div style="flex:1;min-width:0;"><div style="font-size:12px;font-weight:500;">${zUiText(b.n)}</div><div style="font-size:9px;color:var(--tm);">${zUiText(b.c)} ${zUiText('·')} ${b.pct}% ${zUiText('do bônus líquido')}</div></div><span style="font-size:13px;font-weight:600;color:#2E7E5E;">${fmt(b.val)}</span></div>`).join('')}${bonusImposto>0?`<div style="margin-top:8px;border-top:1px dashed rgba(128,200,160,0.35);padding-top:8px;"><div class="eq-row" style="background:#FEF6EC;border-radius:6px;padding:6px 8px;margin:0 -2px;border:1px solid #F0D2A8;"><div style="width:25px;height:25px;border-radius:50%;background:#FEF0DC;border:1px solid #E8A040;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;">${zUiText('📋')}</div><div style="flex:1"><div style="font-size:12px;font-weight:600;color:#A05010;">${zUiText('Imposto do bônus')}</div><div style="font-size:9px;color:#B07030;">${pctSeguro(v.imp,0)} ${zUiText('sobre bônus bruto')} (${fmt(bonusBruto)})</div></div><span style="font-size:13px;font-weight:700;color:#C06020;">- ${fmt(bonusImposto)}</span></div></div>`:''}</div></div>`:'';
-  const bonusGestaoH=bonusTemGestao(v)?`<div class="sec"><div class="sec-h" style="color:#2E7E5E;">${zUiText('Gestão operacional do bonus')}</div><div class="sec-b"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${bonusStatusInfo?`<span class="zbg" style="background:${bonusStatusInfo.bg};color:${bonusStatusInfo.color};border:1px solid ${bonusStatusInfo.border};font-size:12px;font-weight:700;">${zUiText('🎁')} ${zUiText(bonusStatusInfo.label)}</span>`:''}${bonusFormaInfo?`<span class="zbg" style="background:${bonusFormaInfo.bg};color:${bonusFormaInfo.color};border:1px solid ${bonusFormaInfo.border};font-size:12px;">${zUiText(bonusFormaInfo.label)}</span>`:''}${bonusEntraNoRepasseComissao(v)?`<span class="zbg" style="background:#F3F0EA;color:#7A6330;border:1px solid #D8C090;font-size:12px;">${zUiText('Pagamento junto com a comissao')}</span>`:`<span class="zbg" style="background:#FEF0EC;color:#C05030;border:1px solid #E0A090;font-size:12px;">${zUiText('Pagamento antecipado / separado')}</span>`}</div><div style="margin-top:10px;font-size:11px;color:var(--ts);line-height:1.45;">${zUiText(bonusEntraNoRepasseComissao(v)?'Esse bonus deve ser incluido manualmente na saida de comissao. Marcar a venda como Comissao recebida nao gera lancamentos no financeiro.':'Esse bonus deve ser controlado/pago em separado e registrado manualmente no financeiro.')}</div>${String(v.bonus_obs||'').trim()?`<div style="margin-top:10px;background:var(--bg2);border:1px solid var(--bd);border-radius:7px;padding:10px;font-size:11px;color:var(--ts);line-height:1.45;"><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.08em;color:var(--gold);font-weight:700;margin-bottom:5px;">${zUiText('Observação / nota')}</div>${zUiText(String(v.bonus_obs||'').trim())}</div>`:''}${bonusHistorico?`<div style="margin-top:10px;font-size:10px;color:var(--tm);">${zUiText('Última atualização')}: ${zUiText(formatarMomentoHistorico(bonusHistorico))} ${zUiText('· por')} ${zUiText(bonusHistorico.u||'Sistema')}</div>`:''}${podeGerirBonus?`<div style="margin-top:12px;"><button type="button" onclick="abrirGestaoBonus(${v.id})" style="background:#2E7E5E;color:#fff;border:none;border-radius:7px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;">${zUiText('🎁 Gestão do bonus')}</button></div>`:''}</div></div>`:'';
+  const bonusH=bonusDist.length?`<div class="vx-card-in"><div class="vx-sec-t vx-grn">${zUiText('Bônus da construtora')}</div><div class="vx-row-chips"><span class="vx-chip grn">${fmt(bonusLiquido)} ${zUiText('líquido')}</span><span class="vx-chip">${fmt(bonusBruto)} ${zUiText('bruto')}</span>${bonusImposto>0?`<span class="vx-chip amb">− ${fmt(bonusImposto)} ${zUiText('imposto')} (${vxPct(v.imp)})</span>`:''}</div><div class="vx-ctable">${bonusDist.map(b=>`<div class="vx-crow"><div class="vx-av sm">${ini(b.n)}</div><div class="vx-crow-n"><b>${zUiText(b.n)}</b><small>${zUiText(b.c)} ${zUiText('·')} ${b.pct}% ${zUiText('do bônus líquido')}</small></div><div class="vx-crow-pg"></div><b class="vx-crow-v vx-grn">${fmt(b.val)}</b></div>`).join('')}</div></div>`:'';
+  const bonusGestaoH=bonusTemGestao(v)?`<div class="vx-card-in"><div class="vx-sec-t vx-grn">${zUiText('Gestão operacional do bônus')}</div><div class="vx-row-chips">${bonusStatusInfo?`<span class="vx-chip ${corStatusBonus[bonusStatus]||'amb'}">${vxIcon('presente','s')}${zUiText(bonusStatusInfo.label)}</span>`:''}${bonusFormaInfo?`<span class="vx-chip ${corFormaBonus[bonusForma]||''}">${zUiText(bonusFormaInfo.label)}</span>`:''}</div><div class="vx-texto">${zUiText(bonusEntraNoRepasseComissao(v)?'Esse bônus deve ser incluído manualmente na saída de comissão. Marcar a venda como Comissão recebida não gera lançamentos no financeiro.':'Esse bônus deve ser controlado/pago em separado e registrado manualmente no financeiro.')}</div>${String(v.bonus_obs||'').trim()?`<div class="vx-nota"><div class="vx-sec-t">${zUiText('Observação / nota')}</div>${zUiText(String(v.bonus_obs||'').trim())}</div>`:''}${bonusHistorico?`<div class="vx-muted vx-small">${zUiText('Última atualização')}: ${zUiText(formatarMomentoHistorico(bonusHistorico))} ${zUiText('· por')} ${zUiText(bonusHistorico.u||'Sistema')}</div>`:''}${podeGerirBonus?`<div><button type="button" class="vx-btn grn" onclick="abrirGestaoBonus(${v.id})">${vxIcon('presente','s')}${zUiText('Gestão do bônus')}</button></div>`:''}</div>`:'';
 
   if(!v.anexos) v.anexos=[];
   const anexosH=renderAnexosSec(v);
+  const corHistClara={'#3060B8':'#7FA8F0','#C05030':'#E0705A','#C08020':'#E5B04A','#2E7E5E':'#4CC38A','#7A5AC8':'#B49CF0'};
   const hH=[...v.hist].reverse().map(h=>{
     const hv=getHistVisual(h);
-    const categoriaDistrato=h.tipo==='distrato'&&h.categoriaDistrato?`<div style="margin-top:6px;"><span style="display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;background:#FEF4F1;border:1px solid #E3A694;font-size:10px;font-weight:700;color:#B94E2C;">${zUiText('Categoria')}: ${zUiText(h.categoriaDistrato)}</span></div>`:'';
+    const cor=corHistClara[hv.color]||hv.color;
+    const categoriaDistrato=h.tipo==='distrato'&&h.categoriaDistrato?`<div class="vx-row-chips"><span class="vx-chip red">${zUiText('Categoria')}: ${zUiText(h.categoriaDistrato)}</span></div>`:'';
     const bonusGestaoMeta=h.tipo==='bonus_gestao'?(()=>{
       const statusMeta=typeof bonusStatusMeta==='function'?bonusStatusMeta(h.bonusStatus||'pendente'):null;
       const formaMeta=typeof bonusFormaMeta==='function'?bonusFormaMeta(h.bonusForma||'comissao'):null;
-      return `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px;">${statusMeta?`<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;background:${statusMeta.bg};border:1px solid ${statusMeta.border};font-size:10px;font-weight:700;color:${statusMeta.color};">${zUiText('Status')}: ${zUiText(statusMeta.label)}</span>`:''}${formaMeta?`<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:999px;background:${formaMeta.bg};border:1px solid ${formaMeta.border};font-size:10px;font-weight:700;color:${formaMeta.color};">${zUiText('Forma')}: ${zUiText(formaMeta.label)}</span>`:''}</div>`;
+      return `<div class="vx-row-chips">${statusMeta?`<span class="vx-chip ${corStatusBonus[h.bonusStatus||'pendente']||'amb'}">${zUiText('Status')}: ${zUiText(statusMeta.label)}</span>`:''}${formaMeta?`<span class="vx-chip ${corFormaBonus[h.bonusForma||'comissao']||''}">${zUiText('Forma')}: ${zUiText(formaMeta.label)}</span>`:''}</div>`;
     })():'';
-    return`<div class="hist-item"><div class="hlw"><div class="hd" style="background:${hv.color};"></div><div class="hl"></div></div><div style="flex:1;padding-bottom:3px;"><div style="font-size:12px;font-weight:600;color:${hv.color};">${zUiText(hv.label)}</div><div style="font-size:9px;color:var(--tm);margin-top:1px;">${zUiText(formatarMomentoHistorico(h))} ${zUiText('·')} ${zUiText('por')} ${zUiText(h.u)}</div>${categoriaDistrato}${bonusGestaoMeta}${h.o?`<div class="hobs">"${zUiText(h.o)}"</div>`:''}</div></div>`;
+    return`<div class="hist-item"><div class="hlw"><div class="hd" style="background:${cor};"></div><div class="hl"></div></div><div style="flex:1;padding-bottom:3px;"><div style="font-size:12px;font-weight:600;color:${cor};">${zUiText(hv.label)}</div><div style="font-size:10px;color:var(--tm);margin-top:1px;">${zUiText(formatarMomentoHistorico(h))} ${zUiText('·')} ${zUiText('por')} ${zUiText(h.u)}</div>${categoriaDistrato}${bonusGestaoMeta}${h.o?`<div class="hobs">"${zUiText(h.o)}"</div>`:''}</div></div>`;
   }).join('');
-  const obsComposer=`<div style="display:flex;flex-direction:column;gap:8px;background:var(--bg2);border:1px solid var(--bd);border-radius:8px;padding:12px;margin-bottom:12px;"><div style="font-size:10px;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">${zUiText('Registrar observação')}</div><textarea id="vh-obs-input" placeholder="${zUiText('Escreva uma observação para ficar registrada no histórico desta venda...')}" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){salvarObsHistorico();}" style="background:#fff;border:1px solid var(--bd);border-radius:7px;padding:10px;font-size:12px;color:var(--tx);outline:none;width:100%;font-family:'Inter',sans-serif;resize:vertical;min-height:72px;"></textarea><div id="vh-obs-status" style="display:none;font-size:11px;color:var(--tm);align-items:center;gap:8px;"><span style="font-size:13px;">⏳</span><span>${zUiText('Registrando observação no banco de dados...')}</span></div><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;"><div style="font-size:10px;color:var(--tm);">${zUiText('Dica')}: ${zUiText('use Ctrl+Enter para registrar mais rápido.')}</div><button id="vh-obs-btn" type="button" onclick="salvarObsHistorico()" style="background:var(--gold);color:#fff;border:none;border-radius:7px;padding:8px 14px;font-size:12px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;">${zUiText('📝 Registrar observação')}</button></div></div>`;
+  const obsComposer=`<div class="vx-obs"><div class="vx-sec-t">${zUiText('Registrar observação')}</div><textarea id="vh-obs-input" class="vx-textarea" placeholder="${zUiText('Escreva uma observação para ficar registrada no histórico desta venda...')}" onkeydown="if((event.ctrlKey||event.metaKey)&&event.key==='Enter'){salvarObsHistorico();}"></textarea><div id="vh-obs-status" style="display:none;font-size:11px;color:var(--tm);align-items:center;gap:8px;"><span style="font-size:13px;">⏳</span><span>${zUiText('Registrando observação no banco de dados...')}</span></div><div class="vx-between"><div class="vx-muted vx-small">${zUiText('Dica')}: ${zUiText('use Ctrl+Enter para registrar mais rápido.')}</div><button id="vh-obs-btn" type="button" class="vx-btn gold" onclick="salvarObsHistorico()">${zUiText('Registrar observação')}</button></div></div>`;
 
   const prevCard=(()=>{
     const prev=calcPrevisao(v);
     if(!prev) return '';
     const podeEditarPrevReceb=['fin','dir','dono'].includes(role)&&v.etapa>=ETAPAS.indexOf('Nota emitida')&&v.etapa<ETAPAS.length-1&&!v.distratada;
     const temAtraso=prev.totalAtraso>0;
-    const cor=temAtraso?'#C05030':'#2E7E5E';
-    const bg=temAtraso?'#FEF0EC':'#E8F5EE';
-    const bd=temAtraso?'#E0A090':'#80C8A0';
     const origemCopy=prev.manual
-      ? `<div style="font-size:9px;color:${cor};margin-top:4px;">${zUiText('Previsão manual')} ${prev.definidaPor?zUiText(`· definida por ${prev.definidaPor}`):''}${prev.registradaEm?zUiText(` em ${prev.registradaEm}`):''}</div>`
-      : `<div style="font-size:9px;color:${cor};margin-top:4px;">${zUiText('Estimativa automática usada até a etapa Nota emitida.')}</div>`;
-    const acaoPrev=podeEditarPrevReceb?`<button type="button" onclick="abrirModalPrevisaoRecebimento(${v.id})" style="background:${prev.manual?'transparent':'var(--gold)'};color:${prev.manual?'var(--gold)':'#fff'};border:1px solid var(--gold-bd);border-radius:999px;padding:8px 12px;font-size:11px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;">${zUiText(prev.manual?'✏️ Editar previsão':'📅 Definir previsão')}</button>`:'';
-    return`<div style="background:${bg};border:1px solid ${bd};border-radius:7px;padding:10px 14px;margin-top:8px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-        <div><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.08em;color:${cor};font-weight:700;margin-bottom:2px;">${zUiText('📅 Previsão de recebimento')}</div><div style="font-size:18px;font-weight:700;color:${cor};font-family:'Playfair Display',serif;">${zUiText(prev.data)}</div>${origemCopy}</div>
-        <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px;">
-          ${temAtraso?`<div style="text-align:right;"><div style="font-size:9px;color:#C05030;font-weight:600;">${zUiText('⚠️')} ${prev.totalAtraso} ${zUiText(prev.manual?`dia${prev.totalAtraso!==1?'s':''} de atraso na previsão manual`:`dia${prev.totalAtraso!==1?'s':''} de atraso acumulado`)}</div>${prev.atrasosAcumulados>0?`<div style="font-size:8px;color:#C07060;">${prev.atrasosAcumulados}d ${zUiText('em etapas anteriores')}</div>`:''}${prev.atrasoCorrente>0?`<div style="font-size:8px;color:#C07060;">${prev.atrasoCorrente}d ${zUiText(prev.manual?'desde a previsão manual':'na etapa atual')}</div>`:''}${prev.antecipacoes>0?`<div style="font-size:8px;color:#2E9E6E;">${zUiText('✅')} ${zUiText('−')}${prev.antecipacoes}d ${zUiText('antecipados')}</div>`:''}</div>`:`<div style="text-align:right;">${prev.manual?`<div style="font-size:9px;color:#2E7E5E;">${zUiText('✅ Dentro da previsão manual')}</div>`:prev.antecipacoes>0?`<div style="font-size:9px;color:#2E9E6E;font-weight:600;">${zUiText('🚀')} ${prev.antecipacoes} ${zUiText(`dia${prev.antecipacoes!==1?'s':''} antecipados!`)}</div>`:`<div style="font-size:9px;color:#2E7E5E;">${zUiText('✅ No prazo estimado')}</div>`}</div>`}
-          ${acaoPrev}
-        </div>
-      </div>
-    </div>`;
+      ? `${zUiText('Previsão manual')} ${prev.definidaPor?zUiText(`· definida por ${prev.definidaPor}`):''}${prev.registradaEm?zUiText(` em ${prev.registradaEm}`):''}`
+      : zUiText('Estimativa automática usada até a etapa Nota emitida.');
+    let situacao='';
+    if(temAtraso){
+      const detalhes=[];
+      if(prev.atrasosAcumulados>0) detalhes.push(`${prev.atrasosAcumulados}d ${zUiText('em etapas anteriores')}`);
+      if(prev.atrasoCorrente>0) detalhes.push(`${prev.atrasoCorrente}d ${zUiText(prev.manual?'desde a previsão manual':'na etapa atual')}`);
+      if(prev.antecipacoes>0) detalhes.push(`−${prev.antecipacoes}d ${zUiText('antecipados')}`);
+      situacao=`<div class="vx-red vx-small vx-strong">${prev.totalAtraso} ${zUiText(prev.manual?`dia${prev.totalAtraso!==1?'s':''} de atraso na previsão manual`:`dia${prev.totalAtraso!==1?'s':''} de atraso acumulado`)}</div>${detalhes.length?`<div class="vx-muted vx-small">${detalhes.join(' · ')}</div>`:''}`;
+    }else if(prev.manual){
+      situacao=`<div class="vx-grn vx-small">${zUiText('Dentro da previsão manual')}</div>`;
+    }else if(prev.antecipacoes>0){
+      situacao=`<div class="vx-grn vx-small vx-strong">${prev.antecipacoes} ${zUiText(`dia${prev.antecipacoes!==1?'s':''} antecipados`)}</div>`;
+    }else{
+      situacao=`<div class="vx-grn vx-small">${zUiText('No prazo estimado')}</div>`;
+    }
+    const acaoPrev=podeEditarPrevReceb?`<button type="button" class="vx-btn ${prev.manual?'':'gold'} sm" onclick="abrirModalPrevisaoRecebimento(${v.id})">${vxIcon('calendario','s')}${zUiText(prev.manual?'Editar previsão':'Definir previsão')}</button>`:'';
+    return`<div class="vx-box${temAtraso?' warn':''}"><div class="vx-mini-l">${zUiText('Previsão de recebimento')}</div><div class="vx-prev-data">${zUiText(prev.data)}</div><div class="vx-muted vx-small">${origemCopy}</div>${situacao}${acaoPrev?`<div class="vx-acts">${acaoPrev}</div>`:''}</div>`;
   })();
 
-  const prazoAtualCard=(()=>{
-    const a=labelAtraso(v);
-    if(!a) return '';
-    const cores={ok:'background:#E8F5EE;color:#2E7E5E;border:1px solid #80C8A0;',alerta:'background:#FFF8E8;color:#C08020;border:1px solid #E8C060;',atrasada:'background:#FEF0EC;color:#C05030;border:1px solid #E0A090;'};
-    const icones={ok:zUiText('🟢'),alerta:zUiText('🟡'),atrasada:zUiText('🔴')};
+  const etapaAtualCard=(()=>{
+    const a=v.distratada?null:labelAtraso(v);
     const prazo=PRAZOS_ETAPA[v.etapa];
-    return`<div style="${cores[a.tipo]}border-radius:7px;padding:7px 12px;margin-top:6px;display:flex;align-items:center;justify-content:space-between;"><div style="font-size:11px;font-weight:600;">${icones[a.tipo]} ${zUiText('Etapa atual')}: ${zUiText(a.label)}</div><div style="font-size:9px;opacity:0.8;">${zUiText('Prazo desta etapa')}: ${prazo} ${zUiText(`dia${prazo!==1?'s':''}`)}</div></div>`;
+    const chip=a?(a.tipo==='atrasada'?`<span class="vx-chip red">${zUiText(a.label)}</span>`:a.tipo==='alerta'?`<span class="vx-chip amb">${zUiText(a.label)}</span>`:`<span class="vx-chip grn">${zUiText(a.label)}</span>`):(isFinal?`<span class="vx-chip grn">${zUiText('Concluída')}</span>`:'');
+    const textoPrazo=prazo?`${zUiText('Prazo desta etapa')}: ${prazo} ${zUiText(`dia${prazo!==1?'s':''}`)}. `:'';
+    const desde=ultimoHist&&ultimoHist.d?`${zUiText('Nesta etapa desde')} ${zUiText(ultimoHist.d)}.`:'';
+    const botoes=[];
+    if(podeAdm&&!isFinal) botoes.push(`<button class="vx-btn gold" onclick="abrirM(${v.id})">${zUiText('Avançar para')} ${zUiText(ETAPAS[v.etapa+1])} ${vxIcon('seta','s')}</button>`);
+    if(podeAdm&&v.etapa>0) botoes.push(`<button class="vx-btn" onclick="voltarEtapa(${v.id})">${vxIcon('voltar','s')}${zUiText('Voltar etapa')}</button>`);
+    const aviso=!podeAdm?`<div class="vx-muted vx-small">${zUiText('Apenas Financeiro ou Diretor podem avançar etapas.')}</div>`:'';
+    return`<div class="vx-box${a&&a.tipo==='atrasada'?' warn':''}"><div class="vx-between"><div class="vx-mini-l${a&&a.tipo==='atrasada'?' vx-red':''}">${zUiText('Etapa atual')} ${zUiText('·')} ${v.etapa+1}/${ETAPAS.length}</div>${chip}</div><div class="vx-etapa-nome">${zUiText(ETAPAS[v.etapa])}</div><div class="vx-muted vx-small">${textoPrazo}${desde}</div>${botoes.length?`<div class="vx-acts">${botoes.join('')}</div>`:''}${aviso}</div>`;
   })();
 
   const pendenciaBox=(()=>{
@@ -360,40 +379,42 @@ function showVDetail(id){
     </div>`;
   })();
 
+  const abas=[{id:'resumo',label:'Resumo'},{id:'comissao',label:'Comissão'}];
+  if(bonusH||bonusGestaoH) abas.push({id:'bonus',label:'Bônus'});
+  abas.push({id:'historico',label:'Histórico',badge:v.hist.length||''});
+  if(anexosH) abas.push({id:'anexos',label:'Anexos',badge:v.anexos.length||''});
+  const acoesAdm=['dir','fin','dono'].includes(role)
+    ? (!v.distratada
+      ? `<div class="vx-acoes"><button class="vx-ibtn" type="button" title="${zUiText('Editar venda')}" aria-label="${zUiText('Editar venda')}" onclick="abrirEditVenda(${v.id})">${vxIcon('editar')}</button><button class="vx-ibtn" type="button" title="${zUiText('Trocar corretor')}" aria-label="${zUiText('Trocar corretor')}" onclick="abrirTrocarCorretor(${v.id})">${vxIcon('trocar')}</button><button class="vx-ibtn red" type="button" title="${zUiText('Registrar distrato')}" aria-label="${zUiText('Registrar distrato')}" onclick="abrirDistrato(${v.id})">${vxIcon('distrato')}</button></div>`
+      : `<div class="vx-acoes"><button class="vx-btn grn sm" type="button" onclick="reverterDistrato(${v.id})">${vxIcon('reverter','s')}${zUiText('Reverter distrato')}</button></div>`)
+    : '';
+  const chipsTopo=[
+    v.unidade?`<span class="vx-chip">${vxIcon('pin','s')}${zUiText(v.unidade)}</span>`:'',
+    v.corretor?`<span class="vx-chip">${vxIcon('pessoa','s')}${zUiText(v.corretor)}</span>`:'',
+    v.cca?`<span class="vx-chip blu">CCA: ${zUiText(v.cca)}</span>`:'',
+    v.bonus>0?`<span class="vx-chip grn">${vxIcon('presente','s')}${zUiText('Bônus líq.')} ${fmt(bonusLiquido)}${bonusStatusInfo?` · ${zUiText(bonusStatusInfo.label)}`:''}</span>`:'',
+    pendencia?`<span class="vx-chip amb">${vxIcon('bandeira','s')}${zUiText('Pendência comercial')}</span>`:''
+  ].join('');
+
   document.getElementById('vd-body').innerHTML=`
-  <div>
-    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px;">
-      <div>
-        <div style="font-family:'Playfair Display',serif;font-size:16px;font-weight:500;">${zUiHtml(clienteVendaTexto(v.cliente) || 'Sem cliente')}${v.distratada?` <span style="font-size:11px;background:#FEF0EC;color:#C05030;border:1px solid #E0A090;border-radius:4px;padding:2px 8px;font-family:'Inter',sans-serif;font-weight:600;">${zUiText('⚠️ DISTRATADA')}</span>`:''}</div>
-        <div style="font-size:11px;color:var(--tm);margin-top:2px;">${zUiHtml(v.produto)} ${zUiText('·')} ${zUiHtml(v.construtora)} ${zUiText('·')} ${zUiText(v.data)}</div>
-        <div style="display:flex;gap:5px;margin-top:7px;flex-wrap:wrap;">
-          <span class="zbg bg-b">${zUiText(v.mes)}</span><span class="zbg bg-a">${fmt(v.valor)}</span><span class="zbg bg-g">${zUiText(lblCom())}: ${fmt(comVis(v))}</span>
-          ${v.unidade?`<span class="badge-unid ${v.unidade==='Centro'?'badge-centro':'badge-cristo'}">${zUiText('📍')} ${zUiText(v.unidade)}</span>`:''}
-          ${v.cca?`<span class="zbg" style="background:#F0F4FF;color:#3060B8;border:1px solid #93B4F5;">${zUiText('🧑‍💼')} CCA: ${zUiText(v.cca)}</span>`:''}
-          ${v.bonus>0?`<span class="zbg" style="background:#E8F5EE;color:#2E7E5E;border:1px solid #80C8A0;">${zUiText('🎁 Bônus líq.')}: ${fmt(bonusLiquido)}</span>`:''}
-          ${bonusStatusInfo?`<span class="zbg" style="background:${bonusStatusInfo.bg};color:${bonusStatusInfo.color};border:1px solid ${bonusStatusInfo.border};">${zUiText('🎁')} ${zUiText(bonusStatusInfo.label)}</span>`:''}
-          ${bonusFormaInfo?`<span class="zbg" style="background:${bonusFormaInfo.bg};color:${bonusFormaInfo.color};border:1px solid ${bonusFormaInfo.border};">${zUiText(bonusFormaInfo.label)}</span>`:''}
-        </div>
-      </div>
-      ${['dir','fin','dono'].includes(role)&&!v.distratada?`<div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;"><button onclick="abrirEditVenda(${v.id})" style="background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px 12px;font-size:11px;color:var(--ts);cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;" onmouseover="this.style.borderColor='var(--gold)'" onmouseout="this.style.borderColor='var(--bd)'">${zUiText('✏️ Editar')}</button><button onclick="abrirTrocarCorretor(${v.id})" style="background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:5px 12px;font-size:11px;color:var(--ts);cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;" onmouseover="this.style.borderColor='var(--gold)'" onmouseout="this.style.borderColor='var(--bd)'">${zUiText('🔁 Trocar corretor')}</button><button onclick="abrirDistrato(${v.id})" style="background:#FEF0EC;border:1px solid #E0A090;border-radius:6px;padding:5px 12px;font-size:11px;color:#C05030;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;">${zUiText('⚠️ Distrato')}</button></div>`:''}
-      ${['dir','fin','dono'].includes(role)&&v.distratada?`<div style="display:flex;gap:6px;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end;"><button onclick="reverterDistrato(${v.id})" style="background:#E8F5EE;border:1px solid #80C8A0;border-radius:6px;padding:5px 12px;font-size:11px;color:#2E7E5E;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;">${zUiText('↩️ Reverter distrato')}</button></div>`:''}
+  <div class="vx-det-head">
+    <div class="vx-between vx-top">
+      <div class="vx-det-id"><div class="vx-av lg${v.distratada?' red':''}">${ini(v.cliente)}</div><div><div class="vx-det-nome">${zUiHtml(clienteVendaTexto(v.cliente) || 'Sem cliente')}${v.distratada?` <span class="vx-chip red">${zUiText('DISTRATADA')}</span>`:''}</div><div class="vx-muted">${zUiHtml(v.produto)} ${zUiText('·')} ${zUiHtml(v.construtora)} ${zUiText('·')} ${zUiText('vendida em')} ${zUiText(v.data)}</div></div></div>
+      ${acoesAdm}
     </div>
+    ${chipsTopo?`<div class="vx-row-chips">${chipsTopo}</div>`:''}
+    ${vxAbasDetalheHTML(abas)}
   </div>
-  <div class="mets">${mH}</div>
-  <div class="prog-wrap">
-    <div style="font-size:9px;text-transform:uppercase;letter-spacing:0.1em;color:var(--gold);font-weight:600;margin-bottom:10px;">${zUiText('EvoluÃ§Ã£o da venda')}</div>
-    <div class="prog-steps">${steps}</div>
-    <div class="pcur"><div class="pdot"></div><div style="flex:1"><div style="font-size:12px;font-weight:600;">${zUiText(ETAPAS[v.etapa])}</div><div style="font-size:9px;color:var(--tm);margin-top:1px;">${zUiText('Etapa')} ${v.etapa+1}/${ETAPAS.length} ${zUiText('·')} ${zUiText(v.hist.slice(-1)[0]?.d||'—')}</div></div><span class="zbg ${isFinal?'bg-g':'bg-a'}">${v.etapa+1}/${ETAPAS.length}</span></div>
-    ${prevCard}${prazoAtualCard}
+  ${vxPaneHTML('resumo',`
+    <div class="vx-mets">${mH}</div>
+    <div class="vx-stepper">${steps}</div>
+    <div class="vx-grid2">${etapaAtualCard}${prevCard||''}</div>
     ${pendenciaBox}
-    ${['fin','dir','dono'].includes(role)&&!isFinal?`<button class="btn-av" onclick="abrirM(${v.id})">${zUiText('Avançar')}: ${zUiText(ETAPAS[v.etapa+1])} ${zUiText('→')}</button>`:''}
-    ${['fin','dir','dono'].includes(role)&&v.etapa>0&&!isFinal?`<button class="btn-av" onclick="voltarEtapa(${v.id})" style="background:var(--bg);border:1px solid var(--bd);color:var(--ts);margin-left:6px;" onmouseover="this.style.borderColor='var(--gold)'" onmouseout="this.style.borderColor='var(--bd)'">${zUiText('← Voltar etapa')}</button>`:''}
-    ${isFinal&&['fin','dir','dono'].includes(role)&&v.etapa>0?`<button class="btn-av" onclick="voltarEtapa(${v.id})" style="background:var(--bg);border:1px solid var(--bd);color:var(--ts);" onmouseover="this.style.borderColor='var(--gold)'" onmouseout="this.style.borderColor='var(--bd)'">${zUiText('← Voltar etapa')}</button>`:''}
-    ${!['fin','dir','dono'].includes(role)?`<div style="font-size:9px;color:var(--tm);margin-top:5px;">${zUiText('Apenas Financeiro ou Diretor podem avanÃ§ar etapas.')}</div>`:''}
-  </div>
-  ${distH}${bonusH}${bonusGestaoH}
-  <div class="sec"><div class="sec-h">${zUiText('HistÃ³rico')}</div><div class="sec-b">${obsComposer}${hH||`<div style="text-align:center;padding:12px;font-size:11px;color:var(--tm);">${zUiText('Nenhum registro no histórico ainda.')}</div>`}</div></div>
-  ${anexosH}`;
+  `)}
+  ${vxPaneHTML('comissao',distH)}
+  ${abas.some(a=>a.id==='bonus')?vxPaneHTML('bonus',`${bonusH}${bonusGestaoH}`):''}
+  ${vxPaneHTML('historico',`<div class="vx-card-in">${obsComposer}${hH||`<div class="vx-empty-sm">${zUiText('Nenhum registro no histórico ainda.')}</div>`}</div>`)}
+  ${anexosH?vxPaneHTML('anexos',anexosH):''}`;
 
   const inp=document.getElementById('anexo-input-'+v.id);
   if(inp) inp.addEventListener('change',e=>handleAnexoUpload(e,v.id));
@@ -499,8 +520,8 @@ function renderRel(){
   const relMets=document.getElementById('rel-mets');
   const existing=document.getElementById('rel-analises');if(existing)existing.remove();
   if(ativas.length>0){
-    const div=document.createElement('div');div.id='rel-analises';div.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;';
-    div.innerHTML=`<div style="background:var(--bg);border:1px solid var(--bd);border-radius:9px;padding:12px 14px;"><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.08em;color:var(--tm);font-weight:600;margin-bottom:8px;">${zUiText('📌 Origem dos leads')}</div>${origemHTML||`<div style="font-size:11px;color:var(--tm);">${zUiText('Sem dados')}</div>`}</div><div style="background:var(--bg);border:1px solid var(--bd);border-radius:9px;padding:12px 14px;"><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.08em;color:var(--tm);font-weight:600;margin-bottom:8px;">${zUiText('🏗️ Top construtoras (VGV)')}</div>${constHTML||`<div style="font-size:11px;color:var(--tm);">${zUiText('Sem dados')}</div>`}</div>`;
+    const div=document.createElement('div');div.id='rel-analises';div.className='vx-rel-analises';
+    div.innerHTML=(typeof vxRelatorioAnalisesHTML==='function'?vxRelatorioAnalisesHTML(l,relMes):'')+`<div class="vx-rel-grid2">`+`<div style="background:var(--bg);border:1px solid var(--bd);border-radius:9px;padding:12px 14px;"><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.08em;color:var(--tm);font-weight:600;margin-bottom:8px;">${zUiText('📌 Origem dos leads')}</div>${origemHTML||`<div style="font-size:11px;color:var(--tm);">${zUiText('Sem dados')}</div>`}</div><div style="background:var(--bg);border:1px solid var(--bd);border-radius:9px;padding:12px 14px;"><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.08em;color:var(--tm);font-weight:600;margin-bottom:8px;">${zUiText('🏗️ Top construtoras (VGV)')}</div>${constHTML||`<div style="font-size:11px;color:var(--tm);">${zUiText('Sem dados')}</div>`}</div></div>`;
     relMets.after(div);
   }
 }
