@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <!-- CSS modular -->
-<link rel="stylesheet" href="css/styles.css?v=20261210.7">
+<link rel="stylesheet" href="css/styles.css?v=20261210.8">
 </head>
 <body>
 <body>
@@ -1122,148 +1122,146 @@
 
     <!-- MODAL NOVA VENDA -->
     <div class="modal-backdrop" id="mvenda" onclick="handleBackdropV(event)">
-      <div class="modal mv-modal">
+      <div class="modal mv-modal mvx-modal">
         <div class="modal-top">
-          <div>
-            <div class="modal-title" id="mv-title">Nova Venda</div>
-            <div style="font-size:10px;color:var(--tm);margin-top:2px;">Preencha os dados da venda *</div>
+          <div class="mvx-head">
+            <span class="mvx-head-ic"><svg class="mvx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/></svg></span>
+            <div>
+              <div class="modal-title" id="mv-title">Nova Venda</div>
+              <div class="mvx-head-s">Campos com * são obrigatórios</div>
+            </div>
           </div>
           <button class="mclose" onclick="fecharMV()">✕</button>
         </div>
-        <div class="mv-modal modal-body">
-          <!-- Dados do cliente -->
-          <div class="mv-section">Dados do Cliente</div>
-          <div class="f-row">
-            <div class="f-field"><label>1º Proponente *</label><input type="text" id="mv-prop1" placeholder="NOME COMPLETO DO 1º PROPONENTE" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
-            <div class="f-field"><label>Data da venda *</label><input type="date" id="mv-data"></div>
-          </div>
-          <div class="f-field"><label>2º Proponente (opcional)</label><input type="text" id="mv-prop2" placeholder="NOME COMPLETO DO 2º PROPONENTE" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
-          <div class="f-row">
-            <div class="f-field"><label>Telefone do 1º Proponente</label><input type="tel" id="mv-tel1" placeholder="(41) 99999-9999" inputmode="numeric" maxlength="15" oninput="this.value=agFormatarTelefone(this.value)"></div>
-            <div class="f-field"><label>Telefone do 2º Proponente (opcional)</label><input type="tel" id="mv-tel2" placeholder="(41) 99999-9999" inputmode="numeric" maxlength="15" oninput="this.value=agFormatarTelefone(this.value)"></div>
-          </div>
-          <div class="f-row">
-            <div class="f-field"><label>Produto / Empreendimento *</label><input type="text" id="mv-produto" placeholder="Ex: Palm Coast, Kentucky..."></div>
-            <div class="f-field"><label>Construtora *</label><input type="text" id="mv-construtora" placeholder="Ex: LYX, Prestes..."></div>
-          </div>
-          <div class="f-field"><label>Origem do lead</label>
-            <select id="mv-origem">
-              <option value="IndicaÃ§Ã£o">Indicação</option>
-              <option value="MKT">MKT</option>
-              <option value="Oferta Ativa">Oferta Ativa</option>
-              <option value="Discador">Discador</option>
-              <option value="Tiktok">Tiktok</option>
-            </select>
-          </div>
-          <div class="f-field"><label>Unidade *</label>
-            <select id="mv-unidade">
-              <option value="">Selecione...</option>
-              <option value="Centro">🟠 Centro</option>
-              <option value="Cristo Rei">🟢 Cristo Rei</option>
-            </select>
-          </div>
-          <div class="mv-divider"></div>
-          <!-- Equipe -->
-          <div class="mv-section">Equipe Responsável</div>
-          <div class="f-row">
-            <div class="f-field"><label>Corretor *</label>
-              <select id="mv-corretor"><option value="">Selecione...</option></select>
-              <div id="mv-corretor-ext-wrap" style="display:none;margin-top:6px;">
-                <input type="text" id="mv-corretor-ext" placeholder="Nome completo do corretor externo..." style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()">
-                <div style="font-size:9px;color:var(--tm);margin-top:3px;">⚠️ Corretor externo — sem acesso ao sistema</div>
+        <div class="mv-modal modal-body mvx-body">
+          <section class="mvx-sec">
+            <div class="mvx-sec-h"><span class="mvx-sec-ic"><svg class="mvx-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></svg></span><div><div class="mvx-sec-t"><span class="mvx-num">1</span>Dados do cliente</div><div class="mvx-sec-s">Quem comprou e o que foi vendido</div></div></div>
+            <div class="mvx-grid g2">
+              <div class="f-field"><label>1º Proponente *</label><input type="text" id="mv-prop1" placeholder="NOME COMPLETO" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
+              <div class="f-field"><label>2º Proponente <small>(opcional)</small></label><input type="text" id="mv-prop2" placeholder="NOME COMPLETO" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()"></div>
+              <div class="f-field"><label>Telefone do 1º Proponente</label><input type="tel" id="mv-tel1" placeholder="(41) 99999-9999" inputmode="numeric" maxlength="15" oninput="this.value=agFormatarTelefone(this.value)"></div>
+              <div class="f-field"><label>Telefone do 2º Proponente <small>(opcional)</small></label><input type="tel" id="mv-tel2" placeholder="(41) 99999-9999" inputmode="numeric" maxlength="15" oninput="this.value=agFormatarTelefone(this.value)"></div>
+              <div class="f-field"><label>Produto / Empreendimento *</label><input type="text" id="mv-produto" placeholder="Ex: Palm Coast, Kentucky..."></div>
+              <div class="f-field"><label>Construtora *</label><input type="text" id="mv-construtora" placeholder="Ex: LYX, Prestes..."></div>
+            </div>
+            <div class="mvx-grid g3">
+              <div class="f-field"><label>Data da venda *</label><input type="date" id="mv-data"></div>
+              <div class="f-field"><label>Origem do lead</label>
+                <select id="mv-origem">
+                  <option value="Indicação">Indicação</option>
+                  <option value="MKT">MKT</option>
+                  <option value="Oferta Ativa">Oferta Ativa</option>
+                  <option value="Discador">Discador</option>
+                  <option value="Tiktok">Tiktok</option>
+                </select>
+              </div>
+              <div class="f-field"><label>Unidade *</label>
+                <select id="mv-unidade">
+                  <option value="">Selecione...</option>
+                  <option value="Centro">Centro</option>
+                  <option value="Cristo Rei">Cristo Rei</option>
+                </select>
               </div>
             </div>
-            <div class="f-field"><label>Capitão</label>
-              <select id="mv-capitao"><option value="">Nenhum</option></select>
+          </section>
+          <section class="mvx-sec">
+            <div class="mvx-sec-h"><span class="mvx-sec-ic"><svg class="mvx-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.5-5 6.5-5s5.7 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14.5c2.5 0 4.6 1.3 5.5 4.5"/></svg></span><div><div class="mvx-sec-t"><span class="mvx-num">2</span>Equipe responsável</div><div class="mvx-sec-s">Quem participou da venda</div></div></div>
+            <div class="mvx-grid g3">
+              <div class="f-field"><label>Corretor *</label>
+                <select id="mv-corretor"><option value="">Selecione...</option></select>
+                <div id="mv-corretor-ext-wrap" style="display:none;margin-top:6px;">
+                  <input type="text" id="mv-corretor-ext" placeholder="Nome do corretor externo" style="text-transform:uppercase;" oninput="this.value=this.value.toUpperCase()">
+                  <div class="mvx-hint">Corretor externo, sem acesso ao sistema</div>
+                </div>
+              </div>
+              <div class="f-field"><label>Capitão</label>
+                <select id="mv-capitao"><option value="">Nenhum</option></select>
+              </div>
+              <div class="f-field"><label>Gerente *</label>
+                <select id="mv-gerente"><option value="">Selecione...</option></select>
+              </div>
+              <div class="f-field"><label>Diretor *</label>
+                <select id="mv-diretor"><option value="">Selecione...</option></select>
+              </div>
+              <div class="f-field"><label>Diretor 2 <small>(opcional)</small></label>
+                <select id="mv-diretor2"><option value="">Nenhum</option></select>
+              </div>
+              <div class="f-field"><label>CCA Responsável *</label><input type="text" id="mv-cca" placeholder="Nome do CCA"></div>
             </div>
-          </div>
-          <div class="f-row">
-            <div class="f-field"><label>Gerente *</label>
-              <select id="mv-gerente"><option value="">Selecione...</option></select>
+          </section>
+          <section class="mvx-sec">
+            <div class="mvx-sec-h"><span class="mvx-sec-ic"><svg class="mvx-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="9" r="6"/><path d="M15.5 9.5a6 6 0 1 1-6 6"/></svg></span><div><div class="mvx-sec-t"><span class="mvx-num">3</span>Valores e comissão</div><div class="mvx-sec-s">A prévia abaixo mostra quanto cada um recebe</div></div></div>
+            <div class="mvx-grid g3">
+              <div class="f-field"><label>Valor de venda *</label><div class="mvx-affix pre"><span>R$</span><input type="text" inputmode="decimal" id="mv-valor" placeholder="248.000,00" oninput="zMascararValorMonetario(this);calcularPrevV()" onblur="formatarValorMonetarioInput(this)"></div></div>
+              <div class="f-field"><label>Comissão total *</label><div class="mvx-affix suf"><input type="text" id="mv-pct" inputmode="decimal" placeholder="Ex: 5" oninput="calcularPrevV()"><span>%</span></div></div>
+              <div class="f-field"><label>Imposto <small id="mv-imp-hint">(padrão 12,75%)</small></label><div class="mvx-affix suf"><input type="text" id="mv-imp" value="12,75" inputmode="decimal" oninput="calcularPrevV()"><span>%</span></div></div>
             </div>
-            <div class="f-field"><label>Diretor *</label>
-              <select id="mv-diretor"><option value="">Selecione...</option></select>
+            <div class="mvx-sub-t">Quanto cada um recebe (% do valor da venda)</div>
+            <div class="pct-row mvx-pct-row">
+              <div class="pct-field"><label>Corretor</label><div class="mvx-affix suf"><input type="text" id="mv-pct-cor" inputmode="decimal" placeholder="0,00" oninput="calcularPrevV()"><span>%</span></div></div>
+              <div class="pct-field"><label>Capitão</label><div class="mvx-affix suf"><input type="text" id="mv-pct-cap" inputmode="decimal" placeholder="0,00" oninput="calcularPrevV()"><span>%</span></div></div>
+              <div class="pct-field"><label>Gerente</label><div class="mvx-affix suf"><input type="text" id="mv-pct-ger" inputmode="decimal" placeholder="0,00" oninput="calcularPrevV()"><span>%</span></div></div>
+              <div class="pct-field"><label>Diretor</label><div class="mvx-affix suf"><input type="text" id="mv-pct-dir" inputmode="decimal" placeholder="0,00" oninput="calcularPrevV()"><span>%</span></div></div>
+              <div class="pct-field" id="mv-dir2-pct-field" style="display:none;"><label>Diretor 2</label><div class="mvx-affix suf"><input type="text" id="mv-pct-dir2" inputmode="decimal" placeholder="0,00" oninput="calcularPrevV()"><span>%</span></div></div>
             </div>
-          </div>
-          <div class="f-row">
-            <div class="f-field"><label>Diretor 2 <span style="font-size:9px;color:var(--tm);">(opcional)</span></label>
-              <select id="mv-diretor2"><option value="">Nenhum</option></select>
+            <div class="pct-preview mvx-preview" id="mv-preview" style="display:none;">
+              <div class="pct-prev-item"><div class="pct-prev-lbl">Com. bruta</div><div class="pct-prev-val" id="pv-bruta">—</div></div>
+              <div class="pct-prev-item mvx-neg"><div class="pct-prev-lbl">Imposto</div><div class="pct-prev-val" id="pv-imp">—</div></div>
+              <div class="pct-prev-item mvx-hl"><div class="pct-prev-lbl">Com. líquida</div><div class="pct-prev-val" id="pv-liq">—</div></div>
+              <div class="pct-prev-item"><div class="pct-prev-lbl">Corretor</div><div class="pct-prev-val" id="pv-cor">—</div></div>
+              <div class="pct-prev-item"><div class="pct-prev-lbl">Capitão</div><div class="pct-prev-val" id="pv-cap">—</div></div>
+              <div class="pct-prev-item"><div class="pct-prev-lbl">Gerente</div><div class="pct-prev-val" id="pv-ger">—</div></div>
+              <div class="pct-prev-item"><div class="pct-prev-lbl">Diretor</div><div class="pct-prev-val" id="pv-dir">—</div></div>
+              <div class="pct-prev-item" id="pv-dir2-wrap" style="display:none;"><div class="pct-prev-lbl">Diretor 2</div><div class="pct-prev-val" id="pv-dir2">—</div></div>
+              <div class="pct-prev-item"><div class="pct-prev-lbl">Zelony</div><div class="pct-prev-val" id="pv-zel">—</div></div>
             </div>
-          </div>
-          <div class="f-field"><label>CCA Responsável *</label><input type="text" id="mv-cca" placeholder="Nome do CCA responsável"></div>
-          <div class="mv-divider"></div>
-          <!-- Valores -->
-          <div class="mv-section">Valores e Comissões</div>
-          <div class="f-row">
-            <div class="f-field"><label>Valor de venda (R$) *</label><input type="text" inputmode="decimal" id="mv-valor" placeholder="Ex: 248.000,00" oninput="zMascararValorMonetario(this);calcularPrevV()" onblur="formatarValorMonetarioInput(this)"></div>
-            <div class="f-field"><label>% Comissão total *</label><input type="text" id="mv-pct" inputmode="decimal" placeholder="Ex: 5" oninput="calcularPrevV()"></div>
-          </div>
-          <div class="f-field"><label>Imposto (%) — padrão 11%</label><input type="text" id="mv-imp" value="11" inputmode="decimal" oninput="calcularPrevV()"></div>
-          <div class="mv-section" style="margin-top:8px;">Distribuição por membro (%)</div>
-          <div class="pct-row">
-            <div class="pct-field"><label>Corretor %</label><input type="text" id="mv-pct-cor" inputmode="decimal" placeholder="0,00" oninput="calcularPrevV()"></div>
-            <div class="pct-field"><label>Capitão %</label><input type="text" id="mv-pct-cap" inputmode="decimal" placeholder="0,00" oninput="calcularPrevV()"></div>
-            <div class="pct-field"><label>Gerente %</label><input type="text" id="mv-pct-ger" inputmode="decimal" placeholder="0,00" oninput="calcularPrevV()"></div>
-            <div class="pct-field"><label>Diretor %</label><input type="text" id="mv-pct-dir" inputmode="decimal" placeholder="0,00" oninput="calcularPrevV()"></div>
-            <div class="pct-field" id="mv-dir2-pct-field" style="display:none;"><label>Diretor 2 %</label><input type="text" id="mv-pct-dir2" inputmode="decimal" placeholder="0,00" oninput="calcularPrevV()"></div>
-          </div>
-          <!-- Preview comissões -->
-          <div class="pct-preview" id="mv-preview" style="display:none;">
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Com. bruta</div><div class="pct-prev-val" id="pv-bruta">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Com. líquida</div><div class="pct-prev-val" id="pv-liq">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Imposto</div><div class="pct-prev-val" style="color:#C06030;" id="pv-imp">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Corretor</div><div class="pct-prev-val" id="pv-cor">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Capitão</div><div class="pct-prev-val" id="pv-cap">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Gerente</div><div class="pct-prev-val" id="pv-ger">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Diretor</div><div class="pct-prev-val" id="pv-dir">—</div></div>
-            <div class="pct-prev-item" id="pv-dir2-wrap" style="display:none;"><div class="pct-prev-lbl">Diretor 2</div><div class="pct-prev-val" id="pv-dir2">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Zelony</div><div class="pct-prev-val" id="pv-zel">—</div></div>
-          </div>
-          <div class="mv-divider"></div>
-          <!-- Bônus -->
-          <div class="mv-section">Bônus <span style="font-size:9px;color:var(--tm);font-weight:400;">(opcional)</span></div>
-          <div class="f-field">
-            <label>Valor do bônus (R$)</label>
-            <input type="text" inputmode="decimal" id="mv-bonus" placeholder="Ex: 2.000,00" oninput="zMascararValorMonetario(this);calcularPrevBonus()" onblur="formatarValorMonetarioInput(this)">
-          </div>
-          <div class="mv-section" style="margin-top:8px;font-size:9px;">Distribuição do bônus (%)</div>
-          <div class="pct-row">
-            <div class="pct-field"><label>Diretor %</label><input type="text" id="mv-bonus-dir" inputmode="decimal" placeholder="0" oninput="calcularPrevBonus()"></div>
-            <div class="pct-field" id="mv-bonus-dir2-field" style="display:none;"><label>Diretor 2 %</label><input type="text" id="mv-bonus-dir2" inputmode="decimal" placeholder="0" oninput="calcularPrevBonus()"></div>
-            <div class="pct-field"><label>Gerente %</label><input type="text" id="mv-bonus-ger" inputmode="decimal" placeholder="0" oninput="calcularPrevBonus()"></div>
-            <div class="pct-field"><label>Corretor %</label><input type="text" id="mv-bonus-cor" inputmode="decimal" placeholder="0" oninput="calcularPrevBonus()"></div>
-          </div>
-          <!-- Preview bônus -->
-          <div class="pct-preview" id="mv-bonus-preview" style="display:none;">
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Total líquido</div><div class="pct-prev-val" id="pb-total">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Imposto bônus</div><div class="pct-prev-val" id="pb-imp" style="color:#C06030;">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Diretor</div><div class="pct-prev-val" id="pb-dir">—</div></div>
-            <div class="pct-prev-item" id="pb-dir2-wrap" style="display:none;"><div class="pct-prev-lbl">Diretor 2</div><div class="pct-prev-val" id="pb-dir2">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Gerente</div><div class="pct-prev-val" id="pb-ger">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl">Corretor</div><div class="pct-prev-val" id="pb-cor">—</div></div>
-            <div class="pct-prev-item"><div class="pct-prev-lbl" id="pb-resto-lbl">Restante</div><div class="pct-prev-val" id="pb-resto" style="color:#C06030;">—</div></div>
-          </div>
-          <div class="mv-section">Documentos Obrigatórios</div>
-          <!-- Comprovante -->
-          <div class="doc-upload-box" id="dbox-comp" onclick="document.getElementById('mv-comp-input').click()">
-            <div id="dbox-comp-inner">
-              <div style="font-size:22px;margin-bottom:4px;">🧾</div>
-              <div style="font-size:12px;font-weight:600;color:var(--ts);">Comprovante de pagamento <span style="color:#C05030;">*</span></div>
-              <div style="font-size:10px;color:var(--tm);margin-top:3px;">Clique para selecionar · PDF, JPG, PNG</div>
+          </section>
+          <section class="mvx-sec">
+            <div class="mvx-sec-h"><span class="mvx-sec-ic"><svg class="mvx-i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="18" height="13" rx="1"/><path d="M12 8v13M3 12h18M12 8S10 3 7.5 4.5 9 8 12 8zM12 8s2-5 4.5-3.5S15 8 12 8z"/></svg></span><div><div class="mvx-sec-t"><span class="mvx-num">4</span>Bônus da construtora <small>(opcional)</small></div><div class="mvx-sec-s">Preencha só se a construtora pagar bônus</div></div></div>
+            <div class="mvx-grid mvx-bonus-grid">
+              <div class="f-field"><label>Valor do bônus</label><div class="mvx-affix pre"><span>R$</span><input type="text" inputmode="decimal" id="mv-bonus" placeholder="2.000,00" oninput="zMascararValorMonetario(this);calcularPrevBonus()" onblur="formatarValorMonetarioInput(this)"></div></div>
+              <div class="pct-row mvx-pct-row">
+                <div class="pct-field"><label>Diretor</label><div class="mvx-affix suf"><input type="text" id="mv-bonus-dir" inputmode="decimal" placeholder="0" oninput="calcularPrevBonus()"><span>%</span></div></div>
+                <div class="pct-field" id="mv-bonus-dir2-field" style="display:none;"><label>Diretor 2</label><div class="mvx-affix suf"><input type="text" id="mv-bonus-dir2" inputmode="decimal" placeholder="0" oninput="calcularPrevBonus()"><span>%</span></div></div>
+                <div class="pct-field"><label>Gerente</label><div class="mvx-affix suf"><input type="text" id="mv-bonus-ger" inputmode="decimal" placeholder="0" oninput="calcularPrevBonus()"><span>%</span></div></div>
+                <div class="pct-field"><label>Corretor</label><div class="mvx-affix suf"><input type="text" id="mv-bonus-cor" inputmode="decimal" placeholder="0" oninput="calcularPrevBonus()"><span>%</span></div></div>
+              </div>
             </div>
-          </div>
-          <input type="file" id="mv-comp-input" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none;" onchange="handleDocUpload(this,'comp')">
-          <!-- Contrato -->
-          <div class="doc-upload-box" id="dbox-cont" onclick="document.getElementById('mv-cont-input').click()">
-            <div id="dbox-cont-inner">
-              <div style="font-size:22px;margin-bottom:4px;">📄</div>
-              <div style="font-size:12px;font-weight:600;color:var(--ts);">Contrato assinado <span style="color:#C05030;">*</span></div>
-              <div style="font-size:10px;color:var(--tm);margin-top:3px;">Clique para selecionar · PDF, JPG, PNG</div>
+            <div class="mvx-hint">Os % do bônus são sobre o valor do bônus (não sobre a venda).</div>
+            <div class="pct-preview mvx-preview" id="mv-bonus-preview" style="display:none;">
+              <div class="pct-prev-item mvx-hl"><div class="pct-prev-lbl">Total líquido</div><div class="pct-prev-val" id="pb-total">—</div></div>
+              <div class="pct-prev-item mvx-neg"><div class="pct-prev-lbl">Imposto bônus</div><div class="pct-prev-val" id="pb-imp">—</div></div>
+              <div class="pct-prev-item"><div class="pct-prev-lbl">Diretor</div><div class="pct-prev-val" id="pb-dir">—</div></div>
+              <div class="pct-prev-item" id="pb-dir2-wrap" style="display:none;"><div class="pct-prev-lbl">Diretor 2</div><div class="pct-prev-val" id="pb-dir2">—</div></div>
+              <div class="pct-prev-item"><div class="pct-prev-lbl">Gerente</div><div class="pct-prev-val" id="pb-ger">—</div></div>
+              <div class="pct-prev-item"><div class="pct-prev-lbl">Corretor</div><div class="pct-prev-val" id="pb-cor">—</div></div>
+              <div class="pct-prev-item mvx-neg"><div class="pct-prev-lbl" id="pb-resto-lbl">Restante</div><div class="pct-prev-val" id="pb-resto">—</div></div>
             </div>
-          </div>
-          <input type="file" id="mv-cont-input" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none;" onchange="handleDocUpload(this,'cont')">
+          </section>
+          <section class="mvx-sec">
+            <div class="mvx-sec-h"><span class="mvx-sec-ic"><svg class="mvx-i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></svg></span><div><div class="mvx-sec-t"><span class="mvx-num">5</span>Documentos obrigatórios</div><div class="mvx-sec-s">Anexe os dois arquivos para concluir</div></div></div>
+            <div class="mvx-grid g2">
+              <div class="doc-upload-box" id="dbox-comp" onclick="document.getElementById('mv-comp-input').click()">
+                <div id="dbox-comp-inner">
+                  <div class="mvx-doc-ic">🧾</div>
+                  <div class="mvx-doc-t">Comprovante de pagamento <span class="mvx-req">*</span></div>
+                  <div class="mvx-doc-s">Clique para selecionar · PDF, JPG, PNG</div>
+                </div>
+              </div>
+              <div class="doc-upload-box" id="dbox-cont" onclick="document.getElementById('mv-cont-input').click()">
+                <div id="dbox-cont-inner">
+                  <div class="mvx-doc-ic">📄</div>
+                  <div class="mvx-doc-t">Contrato assinado <span class="mvx-req">*</span></div>
+                  <div class="mvx-doc-s">Clique para selecionar · PDF, JPG, PNG</div>
+                </div>
+              </div>
+            </div>
+            <input type="file" id="mv-comp-input" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none;" onchange="handleDocUpload(this,'comp')">
+            <input type="file" id="mv-cont-input" accept=".pdf,.jpg,.jpeg,.png,.webp" style="display:none;" onchange="handleDocUpload(this,'cont')">
+          </section>
         </div>
-        <div class="modal-foot">
+        <div class="modal-foot mvx-foot">
+          <div class="mvx-foot-sum" id="mvx-foot-sum"></div>
           <button class="btn-c" onclick="fecharMV()">Cancelar</button>
           <button class="btn-s" id="mv-salvar-btn" onclick="salvarVenda()">✓ Cadastrar venda</button>
         </div>
@@ -1601,60 +1599,60 @@
 
 <!-- â”€â”€â”€ MÃ“DULOS JS â€” ORDEM IMPORTA â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 <!-- 1. UtilitÃ¡rios base (sem dependÃªncias) -->
-<script src="js/utils.js?v=20261210.7"></script>
+<script src="js/utils.js?v=20261210.8"></script>
 <!-- 2. Supabase: conexÃ£o, dados globais, mappers, CRUD, retry -->
-<script src="js/supabase-boot.js?v=20261210.7"></script>
-<script src="js/supabase-mappers.js?v=20261210.7"></script>
-<script src="js/supabase-mappers2.js?v=20261210.7"></script>
-<script src="js/supabase-crud.js?v=20261210.7"></script>
+<script src="js/supabase-boot.js?v=20261210.8"></script>
+<script src="js/supabase-mappers.js?v=20261210.8"></script>
+<script src="js/supabase-mappers2.js?v=20261210.8"></script>
+<script src="js/supabase-crud.js?v=20261210.8"></script>
 <!-- 2.1. Z-API: disparo de notificacoes de evolucao via Edge Functions -->
-<script src="js/zapi.js?v=20261210.7"></script>
+<script src="js/zapi.js?v=20261210.8"></script>
 <!-- 3. Auth: login, sessÃ£o, topbar, navegaÃ§Ã£o â€” depende de supabase + utils -->
-<script src="js/auth.js?v=20261210.7"></script>
+<script src="js/auth.js?v=20261210.8"></script>
 <!-- 4.1. Resumo executivo do dono — depende de auth/supabase -->
-<script src="js/owner-report.js?v=20261210.7"></script>
+<script src="js/owner-report.js?v=20261210.8"></script>
 <!-- 4. Vendas: etapas, comissÃµes, filtros, nova venda, distrato â€” depende de auth -->
-<script src="js/vendas.js?v=20261210.7"></script>
+<script src="js/vendas.js?v=20261210.8"></script>
 <!-- 4.2. Vendas: novo visual (cartoes, abas do detalhe, graficos do relatorio) -->
-<script src="js/vendas-visual.js?v=20261210.7"></script>
+<script src="js/vendas-visual.js?v=20261210.8"></script>
 <!-- 5. Carteira: saldo por perfil â€” depende de vendas -->
-<script src="js/carteira-resumo.js?v=20261210.7"></script>
-<script src="js/carteira-distratos.js?v=20261210.7"></script>
-<script src="js/carteira-andamento.js?v=20261210.7"></script>
-<script src="js/carteira-tabela.js?v=20261210.7"></script>
+<script src="js/carteira-resumo.js?v=20261210.8"></script>
+<script src="js/carteira-distratos.js?v=20261210.8"></script>
+<script src="js/carteira-andamento.js?v=20261210.8"></script>
+<script src="js/carteira-tabela.js?v=20261210.8"></script>
 <!-- 6. Financeiro: calendÃ¡rio de previsÃµes â€” depende de vendas -->
-<script src="js/financeiro-base.js?v=20261210.7"></script>
-<script src="js/financeiro-kpis.js?v=20261210.7"></script>
-<script src="js/financeiro-lancamentos.js?v=20261210.7"></script>
-<script src="js/financeiro-render.js?v=20261210.7"></script>
+<script src="js/financeiro-base.js?v=20261210.8"></script>
+<script src="js/financeiro-kpis.js?v=20261210.8"></script>
+<script src="js/financeiro-lancamentos.js?v=20261210.8"></script>
+<script src="js/financeiro-render.js?v=20261210.8"></script>
 <!-- 6.1. Reembolsos de ATO: controle de valores a devolver aos clientes -->
-<script src="js/reembolsos-ato.js?v=20261210.7"></script>
+<script src="js/reembolsos-ato.js?v=20261210.8"></script>
 <!-- 6.1. Conta de ATO: extrato da conta separada dos ATOs dos clientes -->
-<script src="js/conta-ato.js?v=20261210.7"></script>
+<script src="js/conta-ato.js?v=20261210.8"></script>
 <!-- 6.1. Folha de Pagamento: cadastro salarial e dados de recebimento -->
-<script src="js/folha-pagamento.js?v=20261210.7"></script>
+<script src="js/folha-pagamento.js?v=20261210.8"></script>
 <!-- 7. Dashboard: resultado de vendas em tempo real -->
-<script src="js/dashboard.js?v=20261210.7"></script>
+<script src="js/dashboard.js?v=20261210.8"></script>
 <!-- 7.1. Dash RH: estrutura de usuarios, equipes e unidades -->
-<script src="js/rh.js?v=20261210.7"></script>
+<script src="js/rh.js?v=20261210.8"></script>
 <!-- 8. Envios WhatsApp: monitor da integracao Z-API -->
-<script src="js/envios.js?v=20261210.7"></script>
+<script src="js/envios.js?v=20261210.8"></script>
 <!-- 9. Treinamentos + Processos Operacionais -->
-<script src="js/treinamentos-nucleo.js?v=20261210.7"></script>
-<script src="js/treinamentos-paineis-legado.js?v=20261210.7"></script>
-<script src="js/treinamentos-paineis.js?v=20261210.7"></script>
-<script src="js/treinamentos-catalogo.js?v=20261210.7"></script>
+<script src="js/treinamentos-nucleo.js?v=20261210.8"></script>
+<script src="js/treinamentos-paineis-legado.js?v=20261210.8"></script>
+<script src="js/treinamentos-paineis.js?v=20261210.8"></script>
+<script src="js/treinamentos-catalogo.js?v=20261210.8"></script>
 <!-- 10. Documentos: biblioteca de PDFs, visualizacao e download -->
-<script src="js/documentos.js?v=20261210.7"></script>
+<script src="js/documentos.js?v=20261210.8"></script>
 <!-- 11. UsuÃ¡rios: CRUD, convite, onboarding, trocar senha -->
-<script src="js/usuarios.js?v=20261210.7"></script>
+<script src="js/usuarios.js?v=20261210.8"></script>
 <!-- 12. Agendamentos: agenda comercial por perfil -->
-<script src="js/agendamentos-base.js?v=20261210.7"></script>
-<script src="js/agendamentos-relatorio-docs.js?v=20261210.7"></script>
-<script src="js/agendamentos-calendario.js?v=20261210.7"></script>
-<script src="js/agendamentos-render.js?v=20261210.7"></script>
+<script src="js/agendamentos-base.js?v=20261210.8"></script>
+<script src="js/agendamentos-relatorio-docs.js?v=20261210.8"></script>
+<script src="js/agendamentos-calendario.js?v=20261210.8"></script>
+<script src="js/agendamentos-render.js?v=20261210.8"></script>
 <!-- 13. App: showVDetail, anexos, relatÃ³rio, exportaÃ§Ãµes â€” depende de tudo -->
-<script src="js/app.js?v=20261210.7"></script>
+<script src="js/app.js?v=20261210.8"></script>
 
 <!-- â”€â”€â”€ INICIALIZAÃ‡ÃƒO â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 <script>
