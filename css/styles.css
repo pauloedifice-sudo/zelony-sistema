@@ -7155,3 +7155,5 @@ tr:hover td{
   .cato-hero-actions{width:100%;}
   .cato-hero-actions .folha-btn{flex:1;}
 }
+.cato-aviso{padding:10px 12px;border-radius:10px;background:rgba(200,120,30,.12);border:1px solid rgba(200,120,30,.35);color:#b8741e;font-size:12px;line-height:1.45;}
+.folha-action.cato-vincular{color:#3c60aa;border-color:rgba(60,96,170,.35);}

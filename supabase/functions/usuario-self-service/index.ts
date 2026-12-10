@@ -1355,41 +1355,21 @@ async function markAtoRefunded(req: Request, body: Record<string, unknown>) {
     return jsonResponse({ ok: true, reembolso, lancamento: lancamentoLegado || null, movimentoContaAto: null });
   }
 
-  let { data: movimento, error: movLookupError } = await auth.supabase
-    .from("conta_ato_movimentos")
-    .select(CONTA_ATO_MOV_SELECT)
-    .eq("reembolso_ato_id", id)
-    .maybeSingle();
-  if (movLookupError) throw movLookupError;
-
-  if (!movimento) {
-    const movPayload = {
-      tipo: "devolucao",
-      data_movimento: dataReembolso,
-      valor: Number(reembolso.valor || 0),
-      cliente: String(reembolso.cliente || "CLIENTE").toUpperCase(),
-      empreendimento: null,
-      construtora: null,
-      reembolso_ato_id: id,
-      observacao: "GERADO PELO MÓDULO DE REEMBOLSOS DE ATO",
-      criado_por: auth.usuario.nome,
-      criado_por_id: auth.usuario.id,
-      criado_por_email: auth.usuario.email,
-    };
-    const { data: novoMovimento, error: movInsertError } = await auth.supabase
-      .from("conta_ato_movimentos")
-      .insert(movPayload)
-      .select(CONTA_ATO_MOV_SELECT)
-      .single();
-    if (movInsertError) {
-      if (String(movInsertError.code || "") !== "23505") throw movInsertError;
-      const retry = await auth.supabase.from("conta_ato_movimentos").select(CONTA_ATO_MOV_SELECT).eq("reembolso_ato_id", id).single();
-      if (retry.error) throw retry.error;
-      movimento = retry.data;
-    } else {
-      movimento = novoMovimento;
-    }
-  }
+  // A devolucao entra na Conta de ATO e fecha a entrada do mesmo cliente
+  // (um ATO so tem uma saida). Ver 20261210200000_conta_ato_reembolso_vinculo.sql.
+  const { data: movimentoId, error: movError } = await auth.supabase.rpc("conta_ato_registrar_devolucao_reembolso", {
+    p_reembolso_id: id,
+    p_data: dataReembolso,
+    p_criado_por: auth.usuario.nome,
+    p_criado_por_id: auth.usuario.id,
+    p_criado_por_email: auth.usuario.email,
+  });
+  if (movError) throw movError;
+  const movimento = await contaAtoBuscarMovimento(auth.supabase, Number(movimentoId));
+  if (!movimento) throw new Error("A devolução não foi registrada na Conta de ATO.");
+  const entradaContaAto = movimento.entrada_id
+    ? await contaAtoBuscarMovimento(auth.supabase, Number(movimento.entrada_id))
+    : null;
 
   const { data: atualizado, error: updateError } = await auth.supabase
     .from("reembolsos_ato")
@@ -1404,7 +1384,7 @@ async function markAtoRefunded(req: Request, body: Record<string, unknown>) {
     .single();
   if (updateError) throw updateError;
 
-  return jsonResponse({ ok: true, reembolso: atualizado, lancamento: null, movimentoContaAto: movimento });
+  return jsonResponse({ ok: true, reembolso: atualizado, lancamento: null, movimentoContaAto: movimento, entradaContaAto });
 }
 
 async function createAtoReceiptUpload(req: Request, body: Record<string, unknown>) {
@@ -1850,6 +1830,29 @@ async function deleteAtoAccountEntry(req: Request, body: Record<string, unknown>
   });
 }
 
+async function linkAtoAccountRefund(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeAtoAccount(req, body);
+  if ("response" in auth) return auth.response;
+  const saidaId = Number(body.id || 0);
+  const entradaId = Number(body.entrada_id || 0);
+  if (!Number.isInteger(saidaId) || saidaId <= 0 || !Number.isInteger(entradaId) || entradaId <= 0) {
+    return jsonResponse({ error: "Escolha a devolução e o ATO do cliente." }, { status: 400 });
+  }
+  const { error } = await auth.supabase.rpc("conta_ato_vincular_devolucao", { p_saida_id: saidaId, p_entrada_id: entradaId });
+  if (error) {
+    const mensagem = normalizeErrorMessage(error);
+    if (/ja foi baixado|ja esta vinculada|nao encontrad/i.test(mensagem)) {
+      return jsonResponse({ error: mensagem }, { status: 409 });
+    }
+    throw error;
+  }
+  return jsonResponse({
+    ok: true,
+    saida: await contaAtoBuscarMovimento(auth.supabase, saidaId),
+    entrada: await contaAtoBuscarMovimento(auth.supabase, entradaId),
+  });
+}
+
 async function addAtoAccountReceipts(req: Request, body: Record<string, unknown>) {
   const auth = await authorizeAtoAccount(req, body);
   if ("response" in auth) return auth.response;
@@ -2038,6 +2041,10 @@ Deno.serve(async (req) => {
 
     if (action === "create_ato_account_receipt_upload") {
       return await createAtoAccountReceiptUpload(req, body);
+    }
+
+    if (action === "link_ato_account_refund") {
+      return await linkAtoAccountRefund(req, body);
     }
 
     if (action === "add_ato_account_receipts") {
