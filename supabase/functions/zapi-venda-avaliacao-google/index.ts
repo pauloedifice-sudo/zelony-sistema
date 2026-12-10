@@ -116,7 +116,16 @@ Deno.serve(async (req) => {
       const dedupeKey = `venda:${vendaRecord.id}|evento:avaliacao_google|proponente:${alvo.papel}`;
 
       if (!phone) {
-        await supabase.from("venda_notificacoes_zapi").upsert(
+        // O índice único de dedupe_key é parcial (where dedupe_key is not null), então
+        // upsert com onConflict falha em silêncio. Grava o registro "sem_telefone" só
+        // se ainda não existir, para o caso ficar visível no histórico de envios.
+        const { data: jaRegistrado } = await supabase
+          .from("venda_notificacoes_zapi")
+          .select("id")
+          .eq("dedupe_key", dedupeKey)
+          .maybeSingle();
+        if (!jaRegistrado) {
+        const { error: semTelefoneError } = await supabase.from("venda_notificacoes_zapi").insert(
           {
             venda_id: vendaRecord.id,
             venda_ref_local: vendaRecord.ref_local || null,
@@ -135,9 +144,11 @@ Deno.serve(async (req) => {
             erro: "Proponente sem telefone válido para envio na Z-API.",
             atualizado_em: new Date().toISOString(),
           },
-          { onConflict: "dedupe_key" },
         );
+        if (semTelefoneError) console.error("zapi-venda-avaliacao-google sem_telefone", semTelefoneError);
+        }
         summary.skipped += 1;
+        summary.notifications.push({ destinatario: alvo.nome, phone: null, status: "sem_telefone" });
         continue;
       }
 
@@ -147,7 +158,10 @@ Deno.serve(async (req) => {
         .eq("dedupe_key", dedupeKey)
         .maybeSingle();
 
-      if (existing) {
+      if (existing && existing.status === "sem_telefone") {
+        // Telefone cadastrado depois: libera o envio apagando o registro de "sem telefone".
+        await supabase.from("venda_notificacoes_zapi").delete().eq("id", existing.id);
+      } else if (existing) {
         summary.skipped += 1;
         summary.notifications.push({
           destinatario: alvo.nome,

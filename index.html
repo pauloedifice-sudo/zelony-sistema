@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <!-- CSS modular -->
-<link rel="stylesheet" href="css/styles.css?v=20261210.8">
+<link rel="stylesheet" href="css/styles.css?v=20261210.9">
 </head>
 <body>
 <body>
@@ -561,6 +561,13 @@
             <label for="m-prev-data" style="margin:0;">Data prevista de recebimento <span style="color:#C05030;">*</span></label>
             <input type="date" id="m-prev-data">
             <div style="font-size:9px;color:var(--tm);" id="m-prev-manual-help"></div>
+          </div>
+          <div id="m-aval-wrap" style="display:none;flex-direction:column;gap:8px;background:var(--gold-bg);border:1px solid var(--gold-bd);border-radius:8px;padding:12px;margin-bottom:12px;">
+            <div style="font-size:10px;color:var(--gold);font-weight:700;text-transform:uppercase;letter-spacing:0.08em;">⭐ Avaliação no Google</div>
+            <div style="font-size:11px;color:var(--ts);line-height:1.5;">Ao confirmar, o cliente recebe no WhatsApp o pedido de avaliação no Google. Confira os telefones abaixo.</div>
+            <div id="m-aval-p1-wrap"><label for="m-aval-tel1" style="margin:0;" id="m-aval-p1-label">Telefone do 1º Proponente</label><input type="tel" id="m-aval-tel1" placeholder="(41) 99999-9999" inputmode="numeric" maxlength="15" oninput="this.value=agFormatarTelefone(this.value);atualizarAvisoAvaliacaoModal()"></div>
+            <div id="m-aval-p2-wrap"><label for="m-aval-tel2" style="margin:0;" id="m-aval-p2-label">Telefone do 2º Proponente</label><input type="tel" id="m-aval-tel2" placeholder="(41) 99999-9999" inputmode="numeric" maxlength="15" oninput="this.value=agFormatarTelefone(this.value);atualizarAvisoAvaliacaoModal()"></div>
+            <div style="font-size:11px;color:#C05030;font-weight:600;display:none;" id="m-aval-aviso">Sem telefone válido: a mensagem de avaliação não será enviada.</div>
           </div>
           <label>Observação <span style="color:#B8A880;font-size:9px;">(opcional)</span></label>
           <textarea id="mobs" placeholder="Descreva o que foi feito..." maxlength="400" oninput="document.getElementById('mchars').textContent=this.value.length+'/400'"></textarea>
@@ -1599,60 +1606,60 @@
 
 <!-- â”€â”€â”€ MÃ“DULOS JS â€” ORDEM IMPORTA â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 <!-- 1. UtilitÃ¡rios base (sem dependÃªncias) -->
-<script src="js/utils.js?v=20261210.8"></script>
+<script src="js/utils.js?v=20261210.9"></script>
 <!-- 2. Supabase: conexÃ£o, dados globais, mappers, CRUD, retry -->
-<script src="js/supabase-boot.js?v=20261210.8"></script>
-<script src="js/supabase-mappers.js?v=20261210.8"></script>
-<script src="js/supabase-mappers2.js?v=20261210.8"></script>
-<script src="js/supabase-crud.js?v=20261210.8"></script>
+<script src="js/supabase-boot.js?v=20261210.9"></script>
+<script src="js/supabase-mappers.js?v=20261210.9"></script>
+<script src="js/supabase-mappers2.js?v=20261210.9"></script>
+<script src="js/supabase-crud.js?v=20261210.9"></script>
 <!-- 2.1. Z-API: disparo de notificacoes de evolucao via Edge Functions -->
-<script src="js/zapi.js?v=20261210.8"></script>
+<script src="js/zapi.js?v=20261210.9"></script>
 <!-- 3. Auth: login, sessÃ£o, topbar, navegaÃ§Ã£o â€” depende de supabase + utils -->
-<script src="js/auth.js?v=20261210.8"></script>
+<script src="js/auth.js?v=20261210.9"></script>
 <!-- 4.1. Resumo executivo do dono — depende de auth/supabase -->
-<script src="js/owner-report.js?v=20261210.8"></script>
+<script src="js/owner-report.js?v=20261210.9"></script>
 <!-- 4. Vendas: etapas, comissÃµes, filtros, nova venda, distrato â€” depende de auth -->
-<script src="js/vendas.js?v=20261210.8"></script>
+<script src="js/vendas.js?v=20261210.9"></script>
 <!-- 4.2. Vendas: novo visual (cartoes, abas do detalhe, graficos do relatorio) -->
-<script src="js/vendas-visual.js?v=20261210.8"></script>
+<script src="js/vendas-visual.js?v=20261210.9"></script>
 <!-- 5. Carteira: saldo por perfil â€” depende de vendas -->
-<script src="js/carteira-resumo.js?v=20261210.8"></script>
-<script src="js/carteira-distratos.js?v=20261210.8"></script>
-<script src="js/carteira-andamento.js?v=20261210.8"></script>
-<script src="js/carteira-tabela.js?v=20261210.8"></script>
+<script src="js/carteira-resumo.js?v=20261210.9"></script>
+<script src="js/carteira-distratos.js?v=20261210.9"></script>
+<script src="js/carteira-andamento.js?v=20261210.9"></script>
+<script src="js/carteira-tabela.js?v=20261210.9"></script>
 <!-- 6. Financeiro: calendÃ¡rio de previsÃµes â€” depende de vendas -->
-<script src="js/financeiro-base.js?v=20261210.8"></script>
-<script src="js/financeiro-kpis.js?v=20261210.8"></script>
-<script src="js/financeiro-lancamentos.js?v=20261210.8"></script>
-<script src="js/financeiro-render.js?v=20261210.8"></script>
+<script src="js/financeiro-base.js?v=20261210.9"></script>
+<script src="js/financeiro-kpis.js?v=20261210.9"></script>
+<script src="js/financeiro-lancamentos.js?v=20261210.9"></script>
+<script src="js/financeiro-render.js?v=20261210.9"></script>
 <!-- 6.1. Reembolsos de ATO: controle de valores a devolver aos clientes -->
-<script src="js/reembolsos-ato.js?v=20261210.8"></script>
+<script src="js/reembolsos-ato.js?v=20261210.9"></script>
 <!-- 6.1. Conta de ATO: extrato da conta separada dos ATOs dos clientes -->
-<script src="js/conta-ato.js?v=20261210.8"></script>
+<script src="js/conta-ato.js?v=20261210.9"></script>
 <!-- 6.1. Folha de Pagamento: cadastro salarial e dados de recebimento -->
-<script src="js/folha-pagamento.js?v=20261210.8"></script>
+<script src="js/folha-pagamento.js?v=20261210.9"></script>
 <!-- 7. Dashboard: resultado de vendas em tempo real -->
-<script src="js/dashboard.js?v=20261210.8"></script>
+<script src="js/dashboard.js?v=20261210.9"></script>
 <!-- 7.1. Dash RH: estrutura de usuarios, equipes e unidades -->
-<script src="js/rh.js?v=20261210.8"></script>
+<script src="js/rh.js?v=20261210.9"></script>
 <!-- 8. Envios WhatsApp: monitor da integracao Z-API -->
-<script src="js/envios.js?v=20261210.8"></script>
+<script src="js/envios.js?v=20261210.9"></script>
 <!-- 9. Treinamentos + Processos Operacionais -->
-<script src="js/treinamentos-nucleo.js?v=20261210.8"></script>
-<script src="js/treinamentos-paineis-legado.js?v=20261210.8"></script>
-<script src="js/treinamentos-paineis.js?v=20261210.8"></script>
-<script src="js/treinamentos-catalogo.js?v=20261210.8"></script>
+<script src="js/treinamentos-nucleo.js?v=20261210.9"></script>
+<script src="js/treinamentos-paineis-legado.js?v=20261210.9"></script>
+<script src="js/treinamentos-paineis.js?v=20261210.9"></script>
+<script src="js/treinamentos-catalogo.js?v=20261210.9"></script>
 <!-- 10. Documentos: biblioteca de PDFs, visualizacao e download -->
-<script src="js/documentos.js?v=20261210.8"></script>
+<script src="js/documentos.js?v=20261210.9"></script>
 <!-- 11. UsuÃ¡rios: CRUD, convite, onboarding, trocar senha -->
-<script src="js/usuarios.js?v=20261210.8"></script>
+<script src="js/usuarios.js?v=20261210.9"></script>
 <!-- 12. Agendamentos: agenda comercial por perfil -->
-<script src="js/agendamentos-base.js?v=20261210.8"></script>
-<script src="js/agendamentos-relatorio-docs.js?v=20261210.8"></script>
-<script src="js/agendamentos-calendario.js?v=20261210.8"></script>
-<script src="js/agendamentos-render.js?v=20261210.8"></script>
+<script src="js/agendamentos-base.js?v=20261210.9"></script>
+<script src="js/agendamentos-relatorio-docs.js?v=20261210.9"></script>
+<script src="js/agendamentos-calendario.js?v=20261210.9"></script>
+<script src="js/agendamentos-render.js?v=20261210.9"></script>
 <!-- 13. App: showVDetail, anexos, relatÃ³rio, exportaÃ§Ãµes â€” depende de tudo -->
-<script src="js/app.js?v=20261210.8"></script>
+<script src="js/app.js?v=20261210.9"></script>
 
 <!-- â”€â”€â”€ INICIALIZAÃ‡ÃƒO â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 <script>
