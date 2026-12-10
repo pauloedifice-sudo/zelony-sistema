@@ -133,7 +133,7 @@ test('render mostra extrato, desistencia sinalizada e escapa texto', () => {
   ctx.document = { getElementById: id => id === 'conta-ato-content' ? target : null };
   ctx.renderContaAto();
   assert.match(target.innerHTML, /DESISTIU/);
-  assert.match(target.innerHTML, /Repassar/);
+  assert.match(target.innerHTML, /REPASSE C/);
   assert.match(target.innerHTML, /Sem comprovante/);
   assert.doesNotMatch(target.innerHTML, /<img src=x/);
   assert.match(target.innerHTML, /&lt;img src=x/);

@@ -781,9 +781,9 @@ function catoAcoes(item){
     return `<div class="folha-actions cato-actions">${vincular}<span class="cato-nota">Gerencie em Reembolsos de ATO</span></div>`;
   }
   if(item.tipo==='entrada'&&(item.situacao||'na_conta')==='na_conta'){
-    botoes.push(`<button type="button" class="folha-action cato-repassar" onclick="catoAbrirBaixa('${id}','repasse')">Repassar</button>`);
-    botoes.push(`<button type="button" class="folha-action cato-devolver" onclick="catoAbrirBaixa('${id}','devolucao')">Devolver</button>`);
-    botoes.push(`<button type="button" class="folha-action cato-desistir" onclick="catoAbrirBaixa('${id}','desistencia')">Desistência</button>`);
+    botoes.push(`<button type="button" class="folha-action cato-repassar" onclick="catoAbrirBaixa('${id}','repasse')" title="Repasse à construtora">REPASSE C</button>`);
+    botoes.push(`<button type="button" class="folha-action cato-devolver" onclick="catoAbrirBaixa('${id}','devolucao')" title="Devolução do ATO ao cliente">REEMBOLSO</button>`);
+    botoes.push(`<button type="button" class="folha-action cato-desistir" onclick="catoAbrirBaixa('${id}','desistencia')" title="Cliente desistiu: ATO retido como arras">ARRAS</button>`);
   }
   botoes.push(`<button type="button" class="folha-action edit" onclick="catoEditar('${id}')">Editar</button>`);
   const podeExcluir=item.tipo!=='saldo_inicial'&&!(item.tipo==='entrada'&&(item.situacao||'na_conta')!=='na_conta');
@@ -820,7 +820,7 @@ function catoModalMovimentoHtml(){
   const valorTravado=!!item&&((item.tipo==='entrada'&&(item.situacao||'na_conta')!=='na_conta')||!!item.entradaId);
   const titulo=item?`Editar: ${meta.label}`:(ehEntradaNova?'Nova entrada de ATO':'Nova saída da conta');
   const seletorTipo=novo&&!ehEntradaNova
-    ? `<label class="folha-field folha-field-wide"><span>Tipo de saída</span><select id="cato-tipo" onchange="catoTrocarTipoModal(this.value)">${CATO_TIPOS_SAIDA_MANUAL.map(t=>`<option value="${t}" ${t===tipo?'selected':''}>${catoEscape(CATO_TIPOS[t].label)}</option>`).join('')}</select><small class="cato-dica">Para um ATO já lançado aqui, use os botões Repassar, Devolver ou Desistência na linha do cliente. Use esta opção para clientes que estão no saldo inicial ou para tarifas.</small></label>`
+    ? `<label class="folha-field folha-field-wide"><span>Tipo de saída</span><select id="cato-tipo" onchange="catoTrocarTipoModal(this.value)">${CATO_TIPOS_SAIDA_MANUAL.map(t=>`<option value="${t}" ${t===tipo?'selected':''}>${catoEscape(CATO_TIPOS[t].label)}</option>`).join('')}</select><small class="cato-dica">Para um ATO já lançado aqui, use os botões REPASSE C, REEMBOLSO ou ARRAS na linha do cliente. Use esta opção para clientes que estão no saldo inicial ou para tarifas.</small></label>`
     : `<input id="cato-tipo" type="hidden" value="${catoEscape(tipo)}">`;
   const camposCliente=exigeCliente?`
         <label class="folha-field folha-field-wide"><span>Cliente *</span><input id="cato-cliente" type="text" maxlength="160" value="${catoEscape(item&&item.cliente||'')}" placeholder="NOME DO CLIENTE" autocomplete="off" required></label>
