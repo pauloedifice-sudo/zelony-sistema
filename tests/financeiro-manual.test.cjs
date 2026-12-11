@@ -6,7 +6,7 @@ const vm = require('node:vm');
 const { pathToFileURL } = require('node:url');
 
 const root = path.resolve(__dirname, '..');
-const FINANCEIRO_PARTES = ['js/financeiro-base.js', 'js/financeiro-kpis.js', 'js/financeiro-lancamentos.js', 'js/financeiro-render.js'];
+const FINANCEIRO_PARTES = ['js/financeiro-base.js', 'js/financeiro-plano.js', 'js/financeiro-visual.js', 'js/financeiro-kpis.js', 'js/financeiro-lancamentos.js', 'js/financeiro-render.js'];
 const financeiroSource = FINANCEIRO_PARTES.map(p => fs.readFileSync(path.join(root, p), 'utf8')).join('\n');
 const SUPABASE_PARTES = ['js/supabase-boot.js', 'js/supabase-mappers.js', 'js/supabase-mappers2.js', 'js/supabase-crud.js'];
 const supabaseSource = SUPABASE_PARTES.map(p => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')).join('\n');
@@ -272,12 +272,80 @@ test('painel financeiro renderiza conciliacao e distingue movimento mensal de sa
   ctx.VENDAS = [];
   const target = { style: {}, innerHTML: '', querySelector: () => null };
   ctx.document = { getElementById: id => id === 'financeiro-content' ? target : null };
-  vm.runInContext("role = 'dono'; finVisao = 'geral'; finMesAtual = 8; finAnoAtual = 2026; finHojeRef = () => new Date(2026, 8, 2, 12);", ctx);
+  vm.runInContext("role = 'dono'; finAba = 'conciliacao'; finVisao = 'geral'; finMesAtual = 8; finAnoAtual = 2026; finHojeRef = () => new Date(2026, 8, 2, 12);", ctx);
   ctx.renderFinanceiro();
   assert.match(target.innerHTML, /CONCILIACAO BANCARIA/);
-  assert.match(target.innerHTML, /Movimento liquido/);
   assert.match(target.innerHTML, /Saldo bancario/);
   assert.match(target.innerHTML, /Cadastrar saldo anterior/);
+  vm.runInContext("finAba = 'calendario';", ctx);
+  ctx.renderFinanceiro();
+  assert.match(target.innerHTML, /Movimento liquido/);
+});
+
+test('visao geral mostra saldo, resultado, fluxo de caixa e contas a pagar com nomes do plano de contas', () => {
+  const ctx = makeContext([
+    { id: 1, refLocal: 'a', tipo: 'saida', categoria: 'COPEL', descricao: 'LUZ CENTRO', valor: 300, status: 'realizado', dataPrevista: '2026-08-10', dataRealizada: '2026-08-10' },
+    { id: 2, refLocal: 'b', tipo: 'saida', categoria: 'ALUGUEL', descricao: 'ALUGUEL CRISTO REI', valor: 2000, status: 'previsto', dataPrevista: '2026-08-20' },
+    { id: 3, refLocal: 'c', tipo: 'entrada', categoria: 'COMISSAO', descricao: 'COMISSAO X', valor: 5000, status: 'realizado', dataPrevista: '2026-08-05', dataRealizada: '2026-08-05' }
+  ]);
+  ctx.VENDAS = [];
+  const target = { style: {}, innerHTML: '', querySelector: () => null };
+  ctx.document = { getElementById: id => id === 'financeiro-content' ? target : null };
+  vm.runInContext("role = 'dono'; finAba = 'resumo'; finVisao = 'geral';", ctx);
+  ctx.renderFinanceiro();
+  const html = target.innerHTML;
+  assert.match(html, /Saldo em conta/);
+  assert.match(html, /Resultado do mês/);
+  assert.match(html, /Fluxo de caixa/);
+  assert.match(html, /Contas a pagar e receber/);
+  assert.match(html, /Energia elétrica/);
+  assert.match(html, /Ocupação e consumo/);
+  assert.match(html, /\+ R\$\s?4\.700,00/);
+  assert.match(html, /Plano de contas/);
+});
+
+test('plano de contas resolve nomes antigos, alimenta o DRE e lista o que falta unificar', () => {
+  const ctx = makeContext([
+    { id: 1, tipo: 'saida', categoria: 'RESERVA PARA IMPOSTO', valor: 100, status: 'realizado', dataPrevista: '2026-08-10', dataRealizada: '2026-08-10' },
+    { id: 2, tipo: 'saida', categoria: 'RESERVA PARA IMPOSTOS', valor: 50, status: 'realizado', dataPrevista: '2026-08-11', dataRealizada: '2026-08-11' },
+    { id: 3, tipo: 'saida', categoria: 'Cartão de Credito', valor: 70, status: 'realizado', dataPrevista: '2026-08-12', dataRealizada: '2026-08-12' },
+    { id: 4, tipo: 'saida', categoria: 'DOCUMENTAÇAO DO CLIENTE DA JULIA', valor: 30, status: 'realizado', dataPrevista: '2026-08-12', dataRealizada: '2026-08-12' },
+    { id: 5, tipo: 'saida', categoria: 'COISA NOVA', valor: 10, status: 'realizado', dataPrevista: '2026-08-12', dataRealizada: '2026-08-12' },
+    { id: 6, tipo: 'saida', categoria: 'RETIRADA JAINE', valor: 900, status: 'realizado', dataPrevista: '2026-08-12', dataRealizada: '2026-08-12' }
+  ]);
+  assert.equal(ctx.finPlanoResolver('saida', 'reserva para imposto').chave, 'RESERVA PARA IMPOSTOS');
+  assert.equal(ctx.finPlanoResolver('saida', 'CARTÃO DE CREDITO').chave, 'CARTAO DE CREDITO');
+  assert.equal(ctx.finPlanoResolver('entrada', 'RESERVA PARA IMPOSTO'), null);
+  assert.equal(ctx.finCatRotulo('saida', 'COPEL'), 'Energia elétrica');
+  assert.deepEqual(JSON.parse(JSON.stringify(ctx.finDreBucketCategoria('saida', 'RESERVA PARA IMPOSTO'))), { bucket: 'impostos', grupo: 'Impostos e taxas', conta: 'Reserva para impostos' });
+  assert.equal(ctx.finDreBucketCategoria('saida', 'RETIRADA JAINE').bucket, 'fora_despesa');
+  assert.equal(ctx.finDreBucketCategoria('saida', 'COISA NOVA').bucket, 'despesa');
+  const pend = ctx.finPlanoPendencias();
+  const porNome = Object.fromEntries(pend.map(p => [p.nome, p]));
+  assert.equal(porNome['RESERVA PARA IMPOSTO'].destino, 'RESERVA PARA IMPOSTOS');
+  assert.equal(porNome['DOCUMENTAÇAO DO CLIENTE DA JULIA'].destino, 'DOCUMENTACAO DE CLIENTE');
+  assert.equal(porNome['COISA NOVA'].destino, '');
+  assert.equal(porNome['RESERVA PARA IMPOSTOS'], undefined);
+  assert.equal(porNome['CARTÃO DE CREDITO'], undefined);
+  vm.runInContext("finFiltroCategoria = 'RESERVA PARA IMPOSTOS'; finVisao = 'saidas';", ctx);
+  assert.equal(ctx.finColetarMes(7, 2026).saidas.totalRealizado, 150);
+  assert.ok(!ctx.finPlanoOpcoes('saida').some(c => c.chave === 'COMISSAO'));
+});
+
+test('lancamento so aceita categoria ativa do plano, mas edicao antiga pode manter o nome que ja tinha', async () => {
+  const ctx = makeContext([]);
+  const toasts = [];
+  ctx.showToast = (icone, texto) => toasts.push(texto);
+  ctx.usuarioLogado = { nome: 'Teste' };
+  ctx.dbSalvarLancamentoFinanceiro = async item => ({ ...item, id: 99 });
+  prepararFormularioLancamento(ctx, { 'fin-lanc-categoria': 'CATEGORIA INVENTADA' });
+  await ctx.finSalvarLancamento();
+  assert.equal(ctx.FINANCEIRO_LANCAMENTOS.length, 0);
+  assert.match(toasts.at(-1), /plano de contas/);
+  prepararFormularioLancamento(ctx, { 'fin-lanc-categoria': 'TAXA BANCARIA' });
+  await ctx.finSalvarLancamento();
+  assert.equal(ctx.FINANCEIRO_LANCAMENTOS.length, 1);
+  assert.equal(ctx.FINANCEIRO_LANCAMENTOS[0].categoria, 'DESPESAS BANCARIAS');
 });
 
 test('mapeamento do saldo bancario preserva data, valor negativo e auditoria', () => {

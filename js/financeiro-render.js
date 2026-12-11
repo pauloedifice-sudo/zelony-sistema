@@ -16,6 +16,9 @@ function renderFinanceiro() {
     return;
   }
 
+  if (finAba === 'dre' && finVisao !== 'dre') finVisao = 'dre';
+  if (finAba !== 'dre' && finVisao === 'dre') finAba = 'dre';
+  if (typeof finPlanoCarregar === 'function') finPlanoCarregar();
   syncFinState();
 
   const meses = finMeses();
@@ -67,7 +70,7 @@ function renderFinanceiro() {
     ? finValorSeguro(saldoModalAnterior.saldo) + finFluxoRealizadoEntre(saldoModalAnteriorData, saldoModalDataRef)
     : null;
   const tipoModal = finModalTipoAtual();
-  const categoriaModal = itemEditando ? (itemEditando.categoria || '') : (finCategoriasPorTipo(tipoModal)[0] || '');
+  const categoriaModal = itemEditando ? (itemEditando.categoria || '') : '';
   const statusModal = itemEditando ? statusLancamentoFinanceiroNormalizado(itemEditando.status) : 'previsto';
   const actionLabel = finVisao === 'saidas' ? 'Nova saida' : finVisao === 'entradas' ? 'Nova entrada' : 'Novo lancamento';
   const podeEscolherTipo = !itemEditando && finVisao === 'geral';
@@ -151,16 +154,7 @@ function renderFinanceiro() {
           <button class="fcal-add-btn" onclick="finAbrirModalLancamento('${finEscapeAttr(finTipoPadraoNovaAcao() || 'entrada')}')">+ ${zUiText(actionLabel)}</button>
         </div>
       </div>`;
-  const conteudoPrincipalHtml = finVisao === 'dre'
-    ? `
-      <div class="fcal-kpis">${finDreBuildKpis(dreDados)}</div>
-      <div class="fcal-board dre-board">
-        <div class="dre-main-wrap">${finDreBuildTabela(dreDados)}</div>
-        <div class="fcal-side-wrap dre-side-wrap">${finDreBuildSide(dreDados)}</div>
-      </div>`
-    : `
-      <div class="fcal-kpis">${kpisHtml}</div>
-      ${conciliacaoHtml}
+  const calendarioPainelHtml = `
       <div class="fcal-board">
         <div class="fcal-calendar-card">
           <div class="fcal-grid-header">${diasSemana.map(item => `<div class="fcal-dow">${zUiText(item)}</div>`).join('')}</div>
@@ -171,6 +165,40 @@ function renderFinanceiro() {
         </div>
         <div class="fcal-side-wrap">${cardsLaterais}</div>
       </div>`;
+  const conciliacaoAba = conciliacao || ((finAba === 'conciliacao' || finAba === 'resumo') ? finConciliacaoMes(mes, ano) : null);
+  let conteudoPrincipalHtml = '';
+  if (finAba === 'dre') {
+    conteudoPrincipalHtml = `
+      ${filtroBarHtml}
+      <div class="fcal-kpis">${finDreBuildKpis(dreDados)}</div>
+      <div class="fcal-board dre-board">
+        <div class="dre-main-wrap">${finDreBuildTabela(dreDados)}</div>
+        <div class="fcal-side-wrap dre-side-wrap">${finDreBuildSide(dreDados)}</div>
+      </div>`;
+  } else if (finAba === 'lancamentos') {
+    conteudoPrincipalHtml = `${finVxFiltros(unidades, true)}${finVxLancamentos(movimentacoesVisiveis)}`;
+  } else if (finAba === 'calendario') {
+    conteudoPrincipalHtml = `${finVxFiltros(unidades, false)}<div class="fcal-kpis">${kpisHtml}</div>${calendarioPainelHtml}`;
+  } else if (finAba === 'conciliacao') {
+    conteudoPrincipalHtml = finBuildConciliacaoBancaria(conciliacaoAba);
+  } else if (finAba === 'plano') {
+    conteudoPrincipalHtml = finPlanoRenderAba();
+  } else {
+    conteudoPrincipalHtml = finVxResumo(atual, anterior, anteriorRef, conciliacaoAba, mes, ano);
+  }
+  const rotuloNovo = actionLabel === 'Nova saida' ? 'Nova saída' : actionLabel === 'Nova entrada' ? 'Nova entrada' : 'Novo lançamento';
+  const botaoNovo = finAba === 'plano'
+    ? (finPlanoPodeEditar() && finPlanoFonte === 'banco' ? `<button type="button" class="fx-btn gold" onclick="finPlanoAbrirNova()">${finIcone('mais')}${zUiText('Nova categoria')}</button>` : '')
+    : `<button type="button" class="fx-btn gold" onclick="finAbrirModalLancamento('${finEscapeAttr(finTipoPadraoNovaAcao() || '')}')">${finIcone('mais')}${zUiText(rotuloNovo)}</button>`;
+  const tituloAba = finAba === 'dre'
+    ? `${zUiText('DRE')} · ${zUiText(dreMeta && dreMeta.etiqueta || '')}`
+    : finAba === 'plano' ? zUiText('Plano de contas') : `${zUiText(meses[mes])} de ${ano}`;
+  const cabecalhoHtml = finVxCabecalho({
+    kicker: finAba === 'plano' ? 'Financeiro · Configurações' : 'Financeiro',
+    titulo: tituloAba,
+    navegacao: finAba === 'plano' ? '' : finAba === 'dre' ? zUiText(dreMeta && dreMeta.etiqueta || '') : `${zUiText(meses[mes]).slice(0, 3)} ${ano}`,
+    acoes: botaoNovo
+  });
 
   alvo.innerHTML = `
   <style>
@@ -513,29 +541,12 @@ function renderFinanceiro() {
       .fin-day-item-top strong{font-size:18px;}
     }
   </style>
-  <div class="fcal-wrap">
-    <div class="fcal-header">
-      <div class="fcal-title-wrap">
-        <div class="fcal-title">${zUiText('Financeiro')} · ${zUiText(meses[mes])} ${ano}</div>
-        <div class="fcal-title-sub">${subtituloPainel}</div>
-      </div>
-      <div class="fcal-segment">
-        <button class="${finVisao === 'geral' ? 'active' : ''}" onclick="finSetVisao('geral')">${zUiText('Entrada / Saida')}</button>
-        <button class="${finVisao === 'entradas' ? 'active' : ''}" onclick="finSetVisao('entradas')">${zUiText('Entradas')}</button>
-        <button class="${finVisao === 'saidas' ? 'active' : ''}" onclick="finSetVisao('saidas')">${zUiText('Saidas')}</button>
-        <button class="${finVisao === 'dre' ? 'active' : ''}" onclick="finSetVisao('dre')">${zUiText('DRE')}</button>
-      </div>
-      <div class="fcal-nav">
-        <button onclick="finAnterior()">${zUiText('← Anterior')}</button>
-        <button class="today" onclick="finHoje()">${zUiText('Hoje')}</button>
-        <button onclick="finProximo()">${zUiText('Proximo →')}</button>
-      </div>
-    </div>
-
-    ${filtroBarHtml}
-
+  <div class="fcal-wrap fx-wrap">
+    ${cabecalhoHtml}
     ${conteudoPrincipalHtml}
   </div>
+  ${finPlanoModalHtml()}
+  ${finPlanoUnificacaoHtml()}
 
   <div class="modal-backdrop${detalheDiaAtivo ? ' show' : ''}" id="m-fin-dia" onclick="finHandleBackdropDetalheDia(event)">
     <div class="modal fin-day-modal">
@@ -651,14 +662,7 @@ function renderFinanceiro() {
         <div class="f-row">
           <div class="f-field">
             <label>Categoria</label>
-            <select id="fin-lanc-categoria">${finCategoriasPorTipo(tipoModal, categoriaModal ? [categoriaModal] : []).map(item => `<option value="${finEscapeAttr(item)}" ${categoriaModal === item ? 'selected' : ''}>${zUiText(item)}</option>`).join('')}</select>
-            <div class="fin-category-tools">
-              <button class="btn-c" type="button" id="fin-categoria-nova-btn" onclick="finAlternarCategoriaNova()">${zUiText('Nova categoria')}</button>
-            </div>
-            <div class="fin-category-new" id="fin-categoria-nova-wrap">
-              <input type="text" id="fin-lanc-categoria-nova" value="${finEscapeAttr(finCategoriaNovaValor)}" placeholder="${finEscapeAttr(finPlaceholderCategoriaNova(tipoModal))}" oninput="finAtualizarCategoriaNovaValor(this.value,this)" style="text-transform:uppercase;">
-              <div class="fin-inline-help">${zUiText('Depois de salvar este lancamento, a nova categoria passa a ficar disponivel nesta lista.')}</div>
-            </div>
+            ${finCatSeletorHtml(tipoModal, categoriaModal)}
           </div>
           <div class="f-field">
             <label>Unidade</label>
@@ -692,6 +696,10 @@ function renderFinanceiro() {
           <label>Observacao</label>
           <textarea id="fin-lanc-observacao" rows="4" placeholder="${zUiText('CAMPO OPCIONAL PARA CONTEXTO INTERNO DO FINANCEIRO.')}" oninput="finAtualizarCampoMaiusculo(this)" style="background:var(--bg2);border:1px solid var(--bd);border-radius:7px;padding:10px;font-size:12px;color:var(--tx);outline:none;width:100%;font-family:'Inter',sans-serif;resize:vertical;min-height:74px;text-transform:uppercase;">${finEscapeAttr(itemEditando ? itemEditando.observacao || '' : '')}</textarea>
         </div>
+        ${itemEditando ? '' : `<div class="fx-repetir">
+          <label class="fx-repetir-l"><input type="checkbox" id="fin-lanc-repetir" onchange="document.getElementById('fin-lanc-repetir-meses').disabled=!this.checked"> <span><b>${zUiText('Repetir nos próximos meses')}</b><small>${zUiText('Para contas fixas (aluguel, internet, contabilidade). Cria os próximos vencimentos como previstos.')}</small></span></label>
+          <select id="fin-lanc-repetir-meses" class="fx-select sm" disabled>${[2, 3, 6, 11, 12, 24].map(n => `<option value="${n}" ${n === 11 ? 'selected' : ''}>${zUiText(`+ ${n} meses`)}</option>`).join('')}</select>
+        </div>`}
         <div class="fin-proof-card">
           <div class="fin-proof-top">
             <div>

@@ -470,7 +470,6 @@ function finHandleBackdropModal(event) {
 function finAtualizarCamposModalLancamento() {
   const tipoEl = document.getElementById('fin-lanc-tipo');
   const categoriaEl = document.getElementById('fin-lanc-categoria');
-  const categoriaNovaEl = document.getElementById('fin-lanc-categoria-nova');
   const statusEl = document.getElementById('fin-lanc-status');
   const dataRealizadaWrap = document.getElementById('fin-lanc-realizada-wrap');
   const helpEl = document.getElementById('fin-lanc-status-help');
@@ -480,12 +479,16 @@ function finAtualizarCamposModalLancamento() {
   const comprovanteHelpEl = document.getElementById('fin-comprovante-help');
   if (!tipoEl || !categoriaEl || !statusEl) return;
 
-  if (categoriaNovaEl) finAtualizarCategoriaNovaValor(categoriaNovaEl.value || '', categoriaNovaEl);
   const tipo = tipoLancamentoFinanceiroNormalizado(tipoEl.value);
-  const categoriaAtual = finTextoMaiusculo(categoriaEl.value);
-  const categorias = finCategoriasPorTipo(tipo, categoriaAtual ? [categoriaAtual] : []);
-  categoriaEl.innerHTML = categorias.map(item => `<option value="${finEscapeAttr(item)}">${zUiText(item)}</option>`).join('');
-  categoriaEl.value = categorias.includes(categoriaAtual) ? categoriaAtual : (categorias[0] || '');
+  // Ao trocar entre entrada e saida, limpa a categoria que nao pertence ao novo tipo.
+  const categoriaAtual = String(categoriaEl.value || '');
+  const existenteModal = finLancamentoAtual();
+  const mantemOriginal = !!(existenteModal && finTextoMaiusculo(existenteModal.categoria) === finTextoMaiusculo(categoriaAtual)
+    && tipoLancamentoFinanceiroNormalizado(existenteModal.tipo) === tipo);
+  if (categoriaAtual && !mantemOriginal && typeof finPlanoResolver === 'function' && !finPlanoResolver(tipo, categoriaAtual)) {
+    categoriaEl.value = '';
+  }
+  if (typeof finCatAtualizarRotulo === 'function') finCatAtualizarRotulo();
 
   if (dataRealizadaWrap) dataRealizadaWrap.style.display = statusEl.value === 'realizado' ? 'block' : 'none';
   if (helpEl) {
@@ -517,7 +520,6 @@ function finAtualizarCamposModalLancamento() {
         : 'Opcional. Quando a movimentacao for realizada, voce pode anexar foto ou PDF do comprovante.'
     );
   }
-  finAtualizarCategoriaNovaUi();
   finAtualizarComprovanteModalUi();
 }
 
@@ -533,7 +535,6 @@ async function finSalvarLancamento() {
   if (typeof appPodePersistirNoSupabase === 'function' && !appPodePersistirNoSupabase({ mensagem: 'Sem conexão com o Supabase. O financeiro está em modo consulta.' })) return;
   const tipoEl = document.getElementById('fin-lanc-tipo');
   const categoriaEl = document.getElementById('fin-lanc-categoria');
-  const categoriaNovaEl = document.getElementById('fin-lanc-categoria-nova');
   const descricaoEl = document.getElementById('fin-lanc-descricao');
   const unidadeEl = document.getElementById('fin-lanc-unidade');
   const dataPrevistaEl = document.getElementById('fin-lanc-data-prevista');
@@ -544,8 +545,14 @@ async function finSalvarLancamento() {
   if (!tipoEl || !categoriaEl || !descricaoEl || !dataPrevistaEl || !statusEl || !valorEl) return;
 
   const tipo = tipoLancamentoFinanceiroNormalizado(tipoEl.value);
-  const categoriaNova = finTextoMaiusculo(categoriaNovaEl && categoriaNovaEl.value || '');
-  const categoria = finTextoMaiusculo((finCategoriaNovaAtiva && categoriaNova) ? categoriaNova : (categoriaEl.value || ''));
+  const categoriaEscolhida = finTextoMaiusculo(categoriaEl.value || '');
+  const categoriaPlano = typeof finPlanoResolver === 'function' ? finPlanoResolver(tipo, categoriaEscolhida) : null;
+  const existenteValidacao = finLancamentoAtual();
+  // Lancamento antigo pode manter o nome que ja tinha; qualquer outro precisa ser categoria ativa do plano.
+  const manteveCategoriaAntiga = !!(existenteValidacao
+    && finTextoMaiusculo(existenteValidacao.categoria) === categoriaEscolhida
+    && tipoLancamentoFinanceiroNormalizado(existenteValidacao.tipo) === tipo);
+  const categoria = categoriaPlano && !manteveCategoriaAntiga ? finTextoMaiusculo(categoriaPlano.chave) : categoriaEscolhida;
   const descricao = finTextoMaiusculo(descricaoEl.value || '');
   const unidade = unidadeEl ? String(unidadeEl.value || '').trim() : '';
   const dataPrevista = String(dataPrevistaEl.value || '').trim();
@@ -554,12 +561,14 @@ async function finSalvarLancamento() {
   const valor = finValorSeguro(valorEl.value);
   const observacao = finTextoMaiusculo(observacaoEl && observacaoEl.value || '');
 
-  if (categoriaNovaEl) categoriaNovaEl.value = categoriaNova;
   if (descricaoEl) descricaoEl.value = descricao;
   if (observacaoEl) observacaoEl.value = observacao;
 
   if (!categoria) { showToast('⚠️', zUiText('Selecione a categoria do lancamento.')); return; }
-  if (finCategoriaNovaAtiva && !categoriaNova) { showToast('⚠️', zUiText('Digite o nome da nova categoria para continuar.')); return; }
+  if (typeof finPlanoResolver === 'function' && !manteveCategoriaAntiga && (!categoriaPlano || !categoriaPlano.ativo)) {
+    showToast('⚠️', zUiText('Escolha uma categoria do plano de contas. Categorias novas sao criadas na aba Plano de contas.'));
+    return;
+  }
   if (!descricao) { showToast('⚠️', zUiText('Descreva a movimentacao para facilitar a leitura do caixa.')); return; }
   if (!finDataValidaIso(dataPrevista)) { showToast('⚠️', zUiText('Informe a data prevista do lancamento.')); return; }
   if (status === 'realizado' && !finDataValidaIso(dataRealizada)) { showToast('⚠️', zUiText('Informe a data realizada do lancamento.')); return; }
@@ -674,9 +683,14 @@ async function finSalvarLancamento() {
       FINANCEIRO_LANCAMENTOS.push(alvo);
     }
 
+    const repeticao = !existente ? await finCriarRepeticoesMensais(alvo) : { criadas: 0, falhas: 0 };
+
     FINANCEIRO_LANCAMENTOS.sort(finOrdenarLancamentosLocais);
     zSetState('state.data.financeiroLancamentos', FINANCEIRO_LANCAMENTOS);
     if (typeof salvarLS === 'function') salvarLS();
+    if (repeticao.falhas) {
+      showToast('⚠️', zUiText(`${repeticao.criadas} meses seguintes criados, ${repeticao.falhas} falharam. Confira o calendario.`));
+    }
 
     const trocouComprovanteStorage = !!(
       comprovanteAnterior &&
@@ -718,6 +732,48 @@ async function finSalvarLancamento() {
   } finally {
     if (finLancamentoSalvando) finSetLancamentoLoading(false);
   }
+}
+
+function finSomarMesesIso(iso, meses) {
+  const [ano, mes, dia] = String(iso || '').split('-').map(Number);
+  if (!ano || !mes || !dia) return '';
+  const alvo = new Date(ano, mes - 1 + meses, 1, 12);
+  const ultimoDia = new Date(alvo.getFullYear(), alvo.getMonth() + 1, 0).getDate();
+  alvo.setDate(Math.min(dia, ultimoDia));
+  return finDateParaIso(alvo);
+}
+
+// "Repetir nos proximos meses": cria copias previstas (sem comprovante) nos meses seguintes.
+async function finCriarRepeticoesMensais(base) {
+  const marcado = document.getElementById('fin-lanc-repetir');
+  const mesesEl = document.getElementById('fin-lanc-repetir-meses');
+  const meses = marcado && marcado.checked ? Math.min(24, Math.max(0, parseInt(mesesEl && mesesEl.value, 10) || 0)) : 0;
+  let criadas = 0;
+  let falhas = 0;
+  for (let i = 1; i <= meses; i++) {
+    const copia = {
+      id: Date.now() + i,
+      refLocal: typeof gerarRefLocalFinanceiro === 'function' ? gerarRefLocalFinanceiro() : `fin-${Date.now()}-${i}`,
+      criadoPor: base.criadoPor, criadoPorId: base.criadoPorId, criadoPorEmail: base.criadoPorEmail,
+      syncPendente: false, syncErro: '',
+      tipo: base.tipo, categoria: base.categoria, descricao: base.descricao, unidade: base.unidade,
+      dataPrevista: finSomarMesesIso(base.dataPrevista, i), status: 'previsto', dataRealizada: '',
+      valor: base.valor, observacao: base.observacao, atualizadoEm: new Date().toISOString(),
+      comprovanteNome: '', comprovanteMime: '', comprovanteSize: 0, comprovanteDataUrl: '',
+      comprovanteLocalId: '', comprovanteStorageBucket: '', comprovanteStoragePath: ''
+    };
+    try {
+      const confirmado = await dbSalvarLancamentoFinanceiro(copia, 0);
+      if (confirmado && confirmado !== copia) Object.assign(copia, confirmado);
+      copia.confirmadoSupabase = true;
+      FINANCEIRO_LANCAMENTOS.push(copia);
+      criadas += 1;
+    } catch (erro) {
+      falhas += 1;
+      console.warn('Falha ao criar repeticao mensal do lancamento:', erro && (erro.message || erro));
+    }
+  }
+  return { criadas, falhas };
 }
 
 async function finExcluirLancamentoAtual() {
