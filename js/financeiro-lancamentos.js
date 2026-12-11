@@ -839,6 +839,7 @@ function finSetFiltro(chave, valor) {
 }
 
 function finAnterior() {
+  if (typeof finCalDiaSelecionado !== 'undefined') finCalDiaSelecionado = 0;
   finResetDetalheDiaState();
   if (finVisao === 'dre') {
     finDreMover(-1);
@@ -856,6 +857,7 @@ function finAnterior() {
 }
 
 function finProximo() {
+  if (typeof finCalDiaSelecionado !== 'undefined') finCalDiaSelecionado = 0;
   finResetDetalheDiaState();
   if (finVisao === 'dre') {
     finDreMover(1);
@@ -873,6 +875,7 @@ function finProximo() {
 }
 
 function finHoje() {
+  if (typeof finCalDiaSelecionado !== 'undefined') finCalDiaSelecionado = 0;
   finResetDetalheDiaState();
   const hoje = new Date();
   finMesAtual = hoje.getMonth();
