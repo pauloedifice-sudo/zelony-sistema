@@ -56,7 +56,7 @@ function finMetaItem(item, opcoes = {}) {
   const includeStatus = config.includeStatus !== false;
   const includeProof = config.includeProof !== false;
   const partes = [];
-  if (item.categoria) partes.push(item.categoria);
+  if (item.categoria) partes.push(typeof finCatRotulo === 'function' ? finCatRotulo(item.natureza, item.categoria) : item.categoria);
   if (item.historicoAutomatico) partes.push('historico automatico');
   if (item.unidade) partes.push(item.unidade);
   if (includeStatus) partes.push(finStatusItem(item));

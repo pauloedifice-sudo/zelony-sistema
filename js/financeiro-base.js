@@ -404,15 +404,15 @@ function finTipoPadraoNovaAcao() {
 }
 
 function finCategoriasPorTipo(tipo, adicionais = []) {
-  const base = tipo === 'saida' ? FIN_CATEGORIAS.saida : FIN_CATEGORIAS.entrada;
-  const usadas = finLancamentosRegistrados()
-    .filter(item => tipoLancamentoFinanceiroNormalizado(item && item.tipo) === tipo)
-    .map(item => finTextoMaiusculo(item && item.categoria))
-    .filter(Boolean);
+  // Categorias vem do plano de contas (aba "Plano de contas"); nao se cria categoria no lancamento.
+  const t = tipo === 'saida' ? 'saida' : 'entrada';
+  const plano = typeof finPlanoOpcoes === 'function'
+    ? finPlanoOpcoes(t).map(cat => cat.chave)
+    : (t === 'saida' ? FIN_CATEGORIAS.saida : FIN_CATEGORIAS.entrada);
   const extras = (Array.isArray(adicionais) ? adicionais : [])
     .map(item => finTextoMaiusculo(item))
     .filter(Boolean);
-  return finListaUnica([...(base || []), ...usadas, ...extras]);
+  return finListaUnica([...(plano || []), ...extras]);
 }
 
 function finUnidadesDisponiveis() {
@@ -495,7 +495,9 @@ function finMatchCamposItem(item) {
     if (!item.unidade || item.unidade !== finFiltroUnidade) return false;
   }
   if (finFiltroCategoria) {
-    if ((item.categoria || '') !== finFiltroCategoria) return false;
+    const cat = typeof finPlanoResolver === 'function' ? finPlanoResolver(item.natureza, item.categoria) : null;
+    const chave = cat ? cat.chave : (item.categoria || '');
+    if (chave !== finFiltroCategoria && (item.categoria || '') !== finFiltroCategoria) return false;
   }
   if (!finMatchFaixa(item.valorBruto, finFiltroFaixa)) return false;
   if (!finMatchStatusItem(item)) return false;
@@ -797,6 +799,8 @@ function finDreDentroPeriodo(dataRef, meta) {
 }
 
 function finDreBucketCategoria(tipo, categoria) {
+  const doPlano = typeof finPlanoDreLinha === 'function' ? finPlanoDreLinha(tipo, categoria) : null;
+  if (doPlano) return doPlano;
   const cat = finTextoMaiusculo(categoria);
   if (tipo === 'entrada') {
     if (cat === 'COMISSAO') return { bucket: 'receita', grupo: 'Receita operacional', conta: 'COMISSAO' };
