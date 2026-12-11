@@ -276,84 +276,133 @@ function dashPctVgv(vgv, total) {
   return `${pct.toLocaleString('pt-BR', { maximumFractionDigits: pct < 10 ? 1 : 0 })}%`;
 }
 
-function dashCardKpi({ icone, rotulo, valor, sub = '', classe = '' }) {
+function dashPlural(qtd, singular, plural) {
+  return `${dashNumero(qtd)} ${qtd === 1 ? singular : plural}`;
+}
+
+function dashStat(rotulo, valor, sub, classe = '') {
   return `
-    <div class="dbx-kpi ${classe}">
-      <div class="dbx-kpi-ic">${dashIcone(icone)}</div>
-      <div class="dbx-kpi-tx">
-        <div class="dbx-kpi-l">${zUiText(rotulo)}</div>
-        <div class="dbx-kpi-v">${valor}</div>
-        <div class="dbx-kpi-s">${sub}</div>
-      </div>
+    <div class="dbx-stat ${classe}">
+      <div class="dbx-stat-l">${zUiText(rotulo)}</div>
+      <div class="dbx-stat-v">${valor}</div>
+      <div class="dbx-stat-s">${sub}</div>
     </div>
   `;
 }
 
-function dashDestaque(rotulo, icone, item, totalVgv) {
-  if (!item) {
-    return `
-      <div class="dbx-dest vazio">
-        <div class="dbx-dest-l">${dashIcone(icone, 's')} ${zUiText(rotulo)}</div>
-        <div class="dbx-dest-vazio">${zUiText('Sem vendas no período')}</div>
-      </div>
-    `;
-  }
+function dashPodioLugar(item, lugar, totalVgv) {
+  if (!item) return `<div class="dbx-pod p${lugar} vazio"><div class="dbx-pod-base"><span>${lugar}º</span></div></div>`;
   return `
-    <div class="dbx-dest">
-      <div class="dbx-dest-l">${dashIcone(icone, 's')} ${zUiText(rotulo)}</div>
-      <div class="dbx-dest-main">
-        <div class="dbx-av lg">${dashIniciais(item.nome)}</div>
-        <div class="dbx-dest-tx">
-          <div class="dbx-dest-nome" title="${dashAttr(item.nome)}">${dashNomeExibicao(item.nome)}</div>
-          <div class="dbx-dest-sub">${dashNumero(item.qtd)} ${item.qtd === 1 ? 'venda' : 'vendas'} · ${dashPctVgv(item.vgv, totalVgv)} ${zUiText('do VGV')}</div>
-        </div>
-        <div class="dbx-dest-v">${dashMoney(item.vgv)}</div>
-      </div>
+    <div class="dbx-pod p${lugar}">
+      <div class="dbx-pod-av">${dashIniciais(item.nome)}<i>${lugar}</i></div>
+      <div class="dbx-pod-nome" title="${dashAttr(item.nome)}">${dashNomeExibicao(item.nome)}</div>
+      <div class="dbx-pod-v">${dashMoney(item.vgv)}</div>
+      <div class="dbx-pod-s">${dashPlural(item.qtd, 'venda', 'vendas')} · ${dashPctVgv(item.vgv, totalVgv)}</div>
+      <div class="dbx-pod-base"><span>${lugar}º</span></div>
     </div>
   `;
 }
 
-function dashRanking(titulo, subtitulo, icone, lista, tipo) {
-  const totalVgv = lista.reduce((soma, item) => soma + item.vgv, 0);
-  const maiorVgv = lista.length ? lista[0].vgv : 0;
-  const linhas = lista.length ? lista.map((item, idx) => {
-    const largura = maiorVgv ? Math.max(3, (item.vgv / maiorVgv) * 100) : 0;
-    const pos = idx < 3 ? ` p${idx + 1}` : '';
-    return `
-      <div class="dbx-row${pos}">
-        <div class="dbx-pos">${idx + 1}</div>
-        ${tipo === 'corretores' ? `<div class="dbx-av">${dashIniciais(item.nome)}</div>` : ''}
-        <div class="dbx-row-main">
-          <div class="dbx-row-top">
-            <span class="dbx-row-nome" title="${dashAttr(item.nome)}">${dashNomeExibicao(item.nome)}</span>
-            <strong class="dbx-row-vgv">${dashMoney(item.vgv)}</strong>
-          </div>
-          <div class="dbx-bar"><span style="width:${largura.toFixed(2)}%"></span></div>
-          <div class="dbx-row-sub">
-            <span>${dashNumero(item.qtd)} ${item.qtd === 1 ? 'venda' : 'vendas'} · ${zUiText('ticket')} ${dashMoney(item.ticket)}</span>
-            <span>${dashPctVgv(item.vgv, totalVgv)}</span>
-          </div>
-        </div>
+function dashPodio(corretores, totalVgv) {
+  const corpo = corretores.length ? `
+      <div class="dbx-podio-grid">
+        ${dashPodioLugar(corretores[1], 2, totalVgv)}
+        ${dashPodioLugar(corretores[0], 1, totalVgv)}
+        ${dashPodioLugar(corretores[2], 3, totalVgv)}
+      </div>
+    ` : `
+      <div class="dbx-empty">
+        <strong>${zUiText('Sem vendas ativas neste período.')}</strong>
+        <span>${zUiText('Quando o financeiro lançar uma venda ativa, ela aparece aqui.')}</span>
       </div>
     `;
-  }).join('') : `
-    <div class="dbx-empty">
-      <strong>${zUiText('Sem vendas ativas neste período.')}</strong>
-      <span>${zUiText('Quando o financeiro lançar uma venda ativa, ela aparece aqui.')}</span>
-    </div>
-  `;
-
   return `
-    <section class="dbx-panel dbx-panel-${tipo}">
-      <div class="dbx-panel-head">
-        <div class="dbx-panel-ic">${dashIcone(icone)}</div>
-        <div class="dbx-panel-tt">
-          <h3>${zUiText(titulo)}</h3>
-          <span>${zUiText(subtitulo)}</span>
+    <section class="dbx-card dbx-podio">
+      <div class="dbx-card-head">
+        <div class="dbx-card-ic">${dashIcone('trofeu')}</div>
+        <div class="dbx-card-tt"><h3>${zUiText('Pódio dos corretores')}</h3><span>${zUiText('Os 3 maiores VGVs do período')}</span></div>
+      </div>
+      ${corpo}
+    </section>
+  `;
+}
+
+function dashTabelaCorretores(lista, totalVgv) {
+  const maior = lista.length ? lista[0].vgv : 0;
+  const linhas = lista.map((item, idx) => {
+    const largura = maior ? Math.max(3, (item.vgv / maior) * 100) : 0;
+    return `
+      <div class="dbx-tr${idx < 3 ? ` top p${idx + 1}` : ''}">
+        <div class="dbx-td pos"><span>${idx + 1}</span></div>
+        <div class="dbx-td nome">
+          <div class="dbx-av">${dashIniciais(item.nome)}</div>
+          <div class="dbx-nome-tx">
+            <b title="${dashAttr(item.nome)}">${dashNomeExibicao(item.nome)}</b>
+            <div class="dbx-bar"><span style="width:${largura.toFixed(2)}%"></span></div>
+          </div>
         </div>
+        <div class="dbx-td num">${dashNumero(item.qtd)}</div>
+        <div class="dbx-td num tk">${dashMoney(item.ticket)}</div>
+        <div class="dbx-td num pc">${dashPctVgv(item.vgv, totalVgv)}</div>
+        <div class="dbx-td num vgv">${dashMoney(item.vgv)}</div>
+      </div>
+    `;
+  }).join('');
+  return `
+    <section class="dbx-card dbx-ranking">
+      <div class="dbx-card-head">
+        <div class="dbx-card-ic">${dashIcone('casa')}</div>
+        <div class="dbx-card-tt"><h3>${zUiText('Ranking de corretores')}</h3><span>${zUiText('Ordenado por VGV')}</span></div>
         <span class="dbx-count">${dashNumero(lista.length)}</span>
       </div>
-      <div class="dbx-list">${linhas}</div>
+      ${lista.length ? `
+        <div class="dbx-tabela">
+          <div class="dbx-tr dbx-th">
+            <div class="dbx-td pos">#</div>
+            <div class="dbx-td nome">${zUiText('Corretor')}</div>
+            <div class="dbx-td num">${zUiText('Vendas')}</div>
+            <div class="dbx-td num tk">${zUiText('Ticket')}</div>
+            <div class="dbx-td num pc">% VGV</div>
+            <div class="dbx-td num vgv">VGV</div>
+          </div>
+          ${linhas}
+        </div>
+      ` : `<div class="dbx-empty"><strong>${zUiText('Sem vendas ativas neste período.')}</strong></div>`}
+    </section>
+  `;
+}
+
+const DASH_TONS = ['#E8C46A', '#B8902A', '#8B6C1A', '#D9B25A', '#6E5514', '#F0D894', '#A07C22', '#5A4612'];
+
+function dashDivisao(titulo, subtitulo, icone, lista, totalVgv) {
+  const segmentos = lista.map((item, idx) => {
+    const pct = totalVgv ? (item.vgv / totalVgv) * 100 : 0;
+    return `<span style="width:${pct.toFixed(2)}%;background:${DASH_TONS[idx % DASH_TONS.length]}" title="${dashAttr(item.nome)}"></span>`;
+  }).join('');
+  const linhas = lista.map((item, idx) => `
+    <div class="dbx-leg">
+      <i style="background:${DASH_TONS[idx % DASH_TONS.length]}"></i>
+      <div class="dbx-leg-tx">
+        <b title="${dashAttr(item.nome)}">${dashNomeExibicao(item.nome)}</b>
+        <span>${dashPlural(item.qtd, 'venda', 'vendas')} · ${zUiText('ticket')} ${dashMoney(item.ticket)}</span>
+      </div>
+      <div class="dbx-leg-v">
+        <strong>${dashMoney(item.vgv)}</strong>
+        <span>${dashPctVgv(item.vgv, totalVgv)}</span>
+      </div>
+    </div>
+  `).join('');
+  return `
+    <section class="dbx-card dbx-divisao">
+      <div class="dbx-card-head">
+        <div class="dbx-card-ic">${dashIcone(icone)}</div>
+        <div class="dbx-card-tt"><h3>${zUiText(titulo)}</h3><span>${zUiText(subtitulo)}</span></div>
+        <span class="dbx-count">${dashNumero(lista.length)}</span>
+      </div>
+      ${lista.length ? `
+        <div class="dbx-split">${segmentos}</div>
+        <div class="dbx-legs">${linhas}</div>
+      ` : `<div class="dbx-empty"><strong>${zUiText('Sem vendas ativas neste período.')}</strong></div>`}
     </section>
   `;
 }
@@ -471,6 +520,7 @@ function renderDashboard() {
     : zUiText('aguardando movimento');
   const periodoLiberado = dashPeriodoLiberado();
   const periodoCustom = periodoLiberado && (dashDataDe || dashDataAte);
+  const topEquipe = resumo.topEquipe;
 
   const filtroHtml = periodoLiberado ? `
     <div class="dbx-periodo">
@@ -484,33 +534,31 @@ function renderDashboard() {
 
   cont.innerHTML = `
     <div class="dbx-wrap">
-      <div class="dbx-top">
-        <div>
-          <div class="dbx-kick">${zUiText('Painel comercial')}</div>
-          <div class="dbx-h1">${zUiText('Resultado de vendas')}</div>
-          <div class="dbx-periodo-atual">${dashNomeExibicao(dashPeriodoLabel())}${periodoCustom ? '' : ` · ${zUiText('mês atual')}`}</div>
+      <section class="dbx-hero">
+        <div class="dbx-hero-top">
+          <div>
+            <div class="dbx-kick">${zUiText('Placar comercial')}</div>
+            <div class="dbx-h1">${dashNomeExibicao(dashPeriodoLabel())}${periodoCustom ? '' : ` <em>${zUiText('mês atual')}</em>`}</div>
+          </div>
+          <div class="dbx-live${dashRealtimeAtivo ? '' : ' off'}"><i></i><strong>${zUiText(liveLabel)}</strong><span>${ultima}</span></div>
         </div>
-        <div class="dbx-live${dashRealtimeAtivo ? '' : ' off'}"><i></i><strong>${zUiText(liveLabel)}</strong><span>${ultima}</span></div>
-      </div>
+        <div class="dbx-stats">
+          ${dashStat('VGV do período', dashMoney(resumo.vgv), zUiText('valor geral de vendas'), 'big')}
+          ${dashStat('Vendas', dashNumero(resumo.qtd), zUiText('somente vendas ativas'))}
+          ${dashStat('Ticket médio', dashMoney(resumo.ticket), zUiText('VGV dividido por vendas'))}
+          ${dashStat('Top equipe', topEquipe ? dashNomeExibicao(topEquipe.nome) : zUiText('Sem vendas'), topEquipe ? `${dashMoney(topEquipe.vgv)} · ${dashPctVgv(topEquipe.vgv, resumo.vgv)}` : '', 'nome')}
+        </div>
+        ${filtroHtml}
+      </section>
 
-      ${filtroHtml}
-
-      <div class="dbx-kpis">
-        ${dashCardKpi({ icone: 'casa', rotulo: 'Número de vendas', valor: dashNumero(resumo.qtd), sub: zUiText('somente vendas ativas'), classe: 'acc' })}
-        ${dashCardKpi({ icone: 'moeda', rotulo: 'VGV', valor: dashMoney(resumo.vgv), sub: zUiText('valor geral de vendas') })}
-        ${dashCardKpi({ icone: 'ticket', rotulo: 'Ticket médio', valor: dashMoney(resumo.ticket), sub: zUiText('VGV dividido por vendas') })}
-      </div>
-
-      <div class="dbx-dests">
-        ${dashDestaque('Top corretor', 'trofeu', resumo.topCorretor, resumo.vgv)}
-        ${dashDestaque('Top equipe', 'pessoas', resumo.topEquipe, resumo.vgv)}
-      </div>
-
-      <div class="dbx-grid">
-        ${dashRanking('Corretores', 'Ranking por VGV', 'trofeu', resumo.corretores, 'corretores')}
-        <div class="dbx-col">
-          ${dashRanking('Equipes', 'Produção por gerente', 'pessoas', resumo.equipes, 'equipes')}
-          ${dashRanking('Unidades', 'Visão por unidade', 'predio', resumo.unidades, 'unidades')}
+      <div class="dbx-main">
+        <div class="dbx-col-l">
+          ${dashPodio(resumo.corretores, resumo.vgv)}
+          ${dashTabelaCorretores(resumo.corretores, resumo.vgv)}
+        </div>
+        <div class="dbx-col-r">
+          ${dashDivisao('Equipes', 'Produção por gerente', 'pessoas', resumo.equipes, resumo.vgv)}
+          ${dashDivisao('Unidades', 'Visão por unidade', 'predio', resumo.unidades, resumo.vgv)}
         </div>
       </div>
     </div>
