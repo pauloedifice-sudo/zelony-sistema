@@ -239,54 +239,121 @@ function dashResumo() {
   };
 }
 
-function dashCardKpi(rotulo, valor, sub, destaque = false) {
+const DASH_ICONES = {
+  casa: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>',
+  moeda: '<circle cx="12" cy="12" r="9"/><path d="M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4.6 0 1.3-1.3 2.2-3 2.2-1.4 0-2.6-.6-3.1-1.6M12 6v2M12 16v2"/>',
+  ticket: '<path d="M4 7h16v4a2 2 0 0 0 0 4v4H4v-4a2 2 0 0 0 0-4z"/><path d="M10 7v12" stroke-dasharray="2 2"/>',
+  trofeu: '<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9 17h6"/>',
+  pessoas: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.5c2.6.2 4.4 2 5 4.5"/>',
+  predio: '<path d="M4 21V5l8-3v19M12 9h8v12M8 8h.01M8 12h.01M8 16h.01M16 13h.01M16 17h.01M2 21h20"/>',
+  calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  atualizar: '<path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4"/>',
+  voltar: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'
+};
+
+function dashIcone(nome, classe = '') {
+  return `<svg class="dbx-i ${classe}" viewBox="0 0 24 24" aria-hidden="true">${DASH_ICONES[nome] || ''}</svg>`;
+}
+
+function dashIniciais(nome) {
+  const partes = String(nome || '').trim().split(/\s+/).filter(Boolean);
+  if (!partes.length) return '—';
+  if (partes.length === 1) return partes[0].slice(0, 2).toUpperCase();
+  return (partes[0][0] + partes[partes.length - 1][0]).toUpperCase();
+}
+
+function dashNomeExibicao(nome) {
+  // Nomes chegam em caixa alta em algumas vendas; exibimos com iniciais maiusculas.
+  const texto = zUiText(String(nome || ''));
+  if (texto !== texto.toUpperCase()) return texto;
+  const minusculas = ['da', 'de', 'do', 'das', 'dos', 'e'];
+  return texto.toLowerCase().split(/\s+/).map((p, i) => (i > 0 && minusculas.includes(p)) ? p : p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+}
+
+function dashPctVgv(vgv, total) {
+  if (!total) return '0%';
+  const pct = (vgv / total) * 100;
+  return `${pct.toLocaleString('pt-BR', { maximumFractionDigits: pct < 10 ? 1 : 0 })}%`;
+}
+
+function dashCardKpi({ icone, rotulo, valor, sub = '', classe = '' }) {
   return `
-    <div class="dash-kpi${destaque ? ' main' : ''}">
-      <div class="dash-kpi-label">${zUiText(rotulo)}</div>
-      <div class="dash-kpi-value">${valor}</div>
-      <div class="dash-kpi-sub">${sub || ''}</div>
+    <div class="dbx-kpi ${classe}">
+      <div class="dbx-kpi-ic">${dashIcone(icone)}</div>
+      <div class="dbx-kpi-tx">
+        <div class="dbx-kpi-l">${zUiText(rotulo)}</div>
+        <div class="dbx-kpi-v">${valor}</div>
+        <div class="dbx-kpi-s">${sub}</div>
+      </div>
     </div>
   `;
 }
 
-function dashRanking(titulo, subtitulo, lista, tipo) {
-  const totalVgv = lista.reduce((soma, item) => soma + item.vgv, 0);
-  const linhas = lista.length ? lista.map((item, idx) => {
-    const pct = totalVgv ? Math.max(4, (item.vgv / totalVgv) * 100) : 0;
+function dashDestaque(rotulo, icone, item, totalVgv) {
+  if (!item) {
     return `
-      <div class="dash-rank-row">
-        <div class="dash-rank-pos">${idx + 1}</div>
-        <div class="dash-rank-main">
-          <div class="dash-rank-name">${zUiText(item.nome)}</div>
-          <div class="dash-rank-bar"><span style="width:${pct.toFixed(2)}%"></span></div>
+      <div class="dbx-dest vazio">
+        <div class="dbx-dest-l">${dashIcone(icone, 's')} ${zUiText(rotulo)}</div>
+        <div class="dbx-dest-vazio">${zUiText('Sem vendas no período')}</div>
+      </div>
+    `;
+  }
+  return `
+    <div class="dbx-dest">
+      <div class="dbx-dest-l">${dashIcone(icone, 's')} ${zUiText(rotulo)}</div>
+      <div class="dbx-dest-main">
+        <div class="dbx-av lg">${dashIniciais(item.nome)}</div>
+        <div class="dbx-dest-tx">
+          <div class="dbx-dest-nome" title="${dashAttr(item.nome)}">${dashNomeExibicao(item.nome)}</div>
+          <div class="dbx-dest-sub">${dashNumero(item.qtd)} ${item.qtd === 1 ? 'venda' : 'vendas'} · ${dashPctVgv(item.vgv, totalVgv)} ${zUiText('do VGV')}</div>
         </div>
-        <div class="dash-rank-num">
-          <strong>${dashNumero(item.qtd)}</strong>
-          <span>${item.qtd === 1 ? 'venda' : 'vendas'}</span>
-        </div>
-        <div class="dash-rank-vgv">
-          <strong>${dashMoney(item.vgv)}</strong>
-          <span>Ticket ${dashMoney(item.ticket)}</span>
+        <div class="dbx-dest-v">${dashMoney(item.vgv)}</div>
+      </div>
+    </div>
+  `;
+}
+
+function dashRanking(titulo, subtitulo, icone, lista, tipo) {
+  const totalVgv = lista.reduce((soma, item) => soma + item.vgv, 0);
+  const maiorVgv = lista.length ? lista[0].vgv : 0;
+  const linhas = lista.length ? lista.map((item, idx) => {
+    const largura = maiorVgv ? Math.max(3, (item.vgv / maiorVgv) * 100) : 0;
+    const pos = idx < 3 ? ` p${idx + 1}` : '';
+    return `
+      <div class="dbx-row${pos}">
+        <div class="dbx-pos">${idx + 1}</div>
+        ${tipo === 'corretores' ? `<div class="dbx-av">${dashIniciais(item.nome)}</div>` : ''}
+        <div class="dbx-row-main">
+          <div class="dbx-row-top">
+            <span class="dbx-row-nome" title="${dashAttr(item.nome)}">${dashNomeExibicao(item.nome)}</span>
+            <strong class="dbx-row-vgv">${dashMoney(item.vgv)}</strong>
+          </div>
+          <div class="dbx-bar"><span style="width:${largura.toFixed(2)}%"></span></div>
+          <div class="dbx-row-sub">
+            <span>${dashNumero(item.qtd)} ${item.qtd === 1 ? 'venda' : 'vendas'} · ${zUiText('ticket')} ${dashMoney(item.ticket)}</span>
+            <span>${dashPctVgv(item.vgv, totalVgv)}</span>
+          </div>
         </div>
       </div>
     `;
   }).join('') : `
-    <div class="dash-empty">
+    <div class="dbx-empty">
       <strong>${zUiText('Sem vendas ativas neste período.')}</strong>
       <span>${zUiText('Quando o financeiro lançar uma venda ativa, ela aparece aqui.')}</span>
     </div>
   `;
 
   return `
-    <section class="dash-panel dash-panel-${tipo}">
-      <div class="dash-panel-head">
-        <div>
-          <div class="dash-panel-kicker">${zUiText(subtitulo)}</div>
+    <section class="dbx-panel dbx-panel-${tipo}">
+      <div class="dbx-panel-head">
+        <div class="dbx-panel-ic">${dashIcone(icone)}</div>
+        <div class="dbx-panel-tt">
           <h3>${zUiText(titulo)}</h3>
+          <span>${zUiText(subtitulo)}</span>
         </div>
-        <span>${dashNumero(lista.length)}</span>
+        <span class="dbx-count">${dashNumero(lista.length)}</span>
       </div>
-      <div class="dash-rank-list">${linhas}</div>
+      <div class="dbx-list">${linhas}</div>
     </section>
   `;
 }
@@ -400,60 +467,52 @@ function renderDashboard() {
   const resumo = dashResumo();
   const liveLabel = dashRealtimeAtivo ? 'Ao vivo' : 'Atualização periódica';
   const ultima = dashUltimaAtualizacao
-    ? `${zUiText('Atualizado')} ${new Date(dashUltimaAtualizacao).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
-    : zUiText('Aguardando movimento');
-  const topCorretor = resumo.topCorretor ? `${zUiText(resumo.topCorretor.nome)} - ${dashMoney(resumo.topCorretor.vgv)}` : zUiText('Sem vendas');
-  const topEquipe = resumo.topEquipe ? `${zUiText(resumo.topEquipe.nome)} - ${dashMoney(resumo.topEquipe.vgv)}` : zUiText('Sem vendas');
+    ? `${zUiText('atualizado')} ${new Date(dashUltimaAtualizacao).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+    : zUiText('aguardando movimento');
   const periodoLiberado = dashPeriodoLiberado();
+  const periodoCustom = periodoLiberado && (dashDataDe || dashDataAte);
 
-  const filtroCardHtml = periodoLiberado ? `
-      <div class="dash-filter-card">
-        <div class="dash-filter-title">${zUiText('Período')}</div>
-        <div class="dash-filter-current">${zUiText(dashPeriodoLabel())}</div>
-        <div class="dash-filter-grid">
-          <label>
-            <span>De</span>
-            <input type="date" value="${dashAttr(dashDataDe)}" onchange="dashSetPeriodo('de', this.value)">
-          </label>
-          <label>
-            <span>Até</span>
-            <input type="date" value="${dashAttr(dashDataAte)}" onchange="dashSetPeriodo('ate', this.value)">
-          </label>
-        </div>
-        <div class="dash-filter-actions">
-          <button type="button" onclick="dashLimparPeriodo()">${zUiText('Voltar ao mês atual')}</button>
-          <button type="button" class="primary" onclick="dashRecarregarVendasBanco()">${zUiText('Atualizar agora')}</button>
-        </div>
-      </div>
+  const filtroHtml = periodoLiberado ? `
+    <div class="dbx-periodo">
+      <div class="dbx-periodo-l">${dashIcone('calendario', 's')} ${zUiText('Período')}</div>
+      <label class="dbx-data"><span>De</span><input type="date" value="${dashAttr(dashDataDe)}" onchange="dashSetPeriodo('de', this.value)"></label>
+      <label class="dbx-data"><span>${zUiText('Até')}</span><input type="date" value="${dashAttr(dashDataAte)}" onchange="dashSetPeriodo('ate', this.value)"></label>
+      <button type="button" class="dbx-btn${periodoCustom ? '' : ' on'}" onclick="dashLimparPeriodo()">${dashIcone('voltar', 's')} ${zUiText('Mês atual')}</button>
+      <button type="button" class="dbx-btn" onclick="dashRecarregarVendasBanco()">${dashIcone('atualizar', 's')} ${zUiText('Atualizar agora')}</button>
+    </div>
   ` : '';
 
   cont.innerHTML = `
-    <div class="dash-hero${periodoLiberado ? '' : ' sem-filtro'}">
-      <div class="dash-hero-copy">
-        <div class="dash-eyebrow">${zUiText('Dashboard comercial')}</div>
-        <h2>${zUiText('Resultado de vendas em tempo real')}</h2>
-        <p>${zUiText(periodoLiberado ? 'Foco no mês atual por padrão. Use o período personalizado para analisar qualquer janela de datas.' : 'Resultado do mês atual.')}</p>
-        <div class="dash-live-row">
-          <span class="dash-live-dot"></span>
-          <strong>${zUiText(liveLabel)}</strong>
-          <span>${ultima}</span>
+    <div class="dbx-wrap">
+      <div class="dbx-top">
+        <div>
+          <div class="dbx-kick">${zUiText('Painel comercial')}</div>
+          <div class="dbx-h1">${zUiText('Resultado de vendas')}</div>
+          <div class="dbx-periodo-atual">${dashNomeExibicao(dashPeriodoLabel())}${periodoCustom ? '' : ` · ${zUiText('mês atual')}`}</div>
+        </div>
+        <div class="dbx-live${dashRealtimeAtivo ? '' : ' off'}"><i></i><strong>${zUiText(liveLabel)}</strong><span>${ultima}</span></div>
+      </div>
+
+      ${filtroHtml}
+
+      <div class="dbx-kpis">
+        ${dashCardKpi({ icone: 'casa', rotulo: 'Número de vendas', valor: dashNumero(resumo.qtd), sub: zUiText('somente vendas ativas'), classe: 'acc' })}
+        ${dashCardKpi({ icone: 'moeda', rotulo: 'VGV', valor: dashMoney(resumo.vgv), sub: zUiText('valor geral de vendas') })}
+        ${dashCardKpi({ icone: 'ticket', rotulo: 'Ticket médio', valor: dashMoney(resumo.ticket), sub: zUiText('VGV dividido por vendas') })}
+      </div>
+
+      <div class="dbx-dests">
+        ${dashDestaque('Top corretor', 'trofeu', resumo.topCorretor, resumo.vgv)}
+        ${dashDestaque('Top equipe', 'pessoas', resumo.topEquipe, resumo.vgv)}
+      </div>
+
+      <div class="dbx-grid">
+        ${dashRanking('Corretores', 'Ranking por VGV', 'trofeu', resumo.corretores, 'corretores')}
+        <div class="dbx-col">
+          ${dashRanking('Equipes', 'Produção por gerente', 'pessoas', resumo.equipes, 'equipes')}
+          ${dashRanking('Unidades', 'Visão por unidade', 'predio', resumo.unidades, 'unidades')}
         </div>
       </div>
-      ${filtroCardHtml}
-    </div>
-
-    <div class="dash-kpis">
-      ${dashCardKpi('Número de vendas', dashNumero(resumo.qtd), zUiText('Somente vendas ativas'), true)}
-      ${dashCardKpi('VGV', dashMoney(resumo.vgv), zUiText('Valor geral de vendas'))}
-      ${dashCardKpi('Ticket médio', dashMoney(resumo.ticket), zUiText('VGV dividido por vendas'))}
-      ${dashCardKpi('Top corretor', topCorretor, zUiText('Maior VGV no período'))}
-      ${dashCardKpi('Top equipe', topEquipe, zUiText('Maior VGV no período'))}
-    </div>
-
-    <div class="dash-grid">
-      ${dashRanking('Corretores', 'Ranking por VGV', resumo.corretores, 'corretores')}
-      ${dashRanking('Equipes', 'Produção agrupada', resumo.equipes, 'equipes')}
-      ${dashRanking('Unidades', 'Visão por unidade', resumo.unidades, 'unidades')}
     </div>
   `;
 }
