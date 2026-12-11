@@ -316,11 +316,16 @@ function dashDestaque(rotulo, icone, item, totalVgv) {
 function dashRanking(titulo, subtitulo, icone, lista, tipo) {
   const totalVgv = lista.reduce((soma, item) => soma + item.vgv, 0);
   const maiorVgv = lista.length ? lista[0].vgv : 0;
+  // Corretores com 2 ou mais nomes ocupam a largura toda em duas colunas (1..k na esquerda, k+1..n na direita).
+  const duasColunas = tipo === 'corretores' && lista.length >= 2;
+  const porColuna = duasColunas ? Math.ceil(lista.length / 2) : lista.length;
   const linhas = lista.length ? lista.map((item, idx) => {
     const largura = maiorVgv ? Math.max(3, (item.vgv / maiorVgv) * 100) : 0;
     const pos = idx < 3 ? ` p${idx + 1}` : '';
+    const fimColuna = (idx === porColuna - 1 || idx === lista.length - 1) ? ' fim' : '';
+    const segundaColuna = duasColunas && idx >= porColuna ? ' col2' : '';
     return `
-      <div class="dbx-row${pos}">
+      <div class="dbx-row${pos}${fimColuna}${segundaColuna}">
         <div class="dbx-pos">${idx + 1}</div>
         ${tipo === 'corretores' ? `<div class="dbx-av">${dashIniciais(item.nome)}</div>` : ''}
         <div class="dbx-row-main">
@@ -353,7 +358,7 @@ function dashRanking(titulo, subtitulo, icone, lista, tipo) {
         </div>
         <span class="dbx-count">${dashNumero(lista.length)}</span>
       </div>
-      <div class="dbx-list">${linhas}</div>
+      <div class="dbx-list${duasColunas ? ' duas' : ''}"${duasColunas ? ` style="--dbx-linhas:${porColuna}"` : ''}>${linhas}</div>
     </section>
   `;
 }
@@ -506,13 +511,12 @@ function renderDashboard() {
         ${dashDestaque('Top equipe', 'pessoas', resumo.topEquipe, resumo.vgv)}
       </div>
 
-      <div class="dbx-grid">
-        ${dashRanking('Corretores', 'Ranking por VGV', 'trofeu', resumo.corretores, 'corretores')}
-        <div class="dbx-col">
-          ${dashRanking('Equipes', 'Produção por gerente', 'pessoas', resumo.equipes, 'equipes')}
-          ${dashRanking('Unidades', 'Visão por unidade', 'predio', resumo.unidades, 'unidades')}
-        </div>
+      <div class="dbx-pares">
+        ${dashRanking('Equipes', 'Produção por gerente', 'pessoas', resumo.equipes, 'equipes')}
+        ${dashRanking('Unidades', 'Visão por unidade', 'predio', resumo.unidades, 'unidades')}
       </div>
+
+      ${dashRanking('Corretores', 'Ranking por VGV', 'trofeu', resumo.corretores, 'corretores')}
     </div>
   `;
 }
