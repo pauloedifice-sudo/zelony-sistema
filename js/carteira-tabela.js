@@ -137,10 +137,7 @@ function renderCarteira() {
     return s + comissaoPerdida + carteiraMeuBonusNaoPago(v);
   }, 0);
   const rd = RD[role];
-  const saldoLabel = 'Total líquido da carteira ativa';
-  const saldoSub = zUiText(`${nota > 0 ? 'já recebido + nota gerada + em aberto' : 'já recebido + em aberto'} · ${rd.nome} · ${rd.role}`);
   const cols = getCols();
-  const headerMap = carteiraHeaderMap();
 
   if (role === 'dono' || role === 'fin') {
     const visiveis = aplicarFiltrosCarteira(lMinhas);
@@ -151,7 +148,6 @@ function renderCarteira() {
     const meses = carteiraOpcoes(lMinhas, 'mes');
     const unidades = carteiraOpcoes(lMinhas, 'unidade');
     const construtoras = carteiraOpcoes(lMinhas, 'construtora');
-    const rows = renderCarteiraTabelaRows(visiveis, cols);
     const filtrosAtivos = Object.values(carteiraFiltros).filter(v => v && v !== 'todos').length;
     const rankingBase = carteiraFiltros.situacao === 'distratos' ? visiveis.filter(v => v.distratada) : visiveis.filter(v => !v.distratada);
     const rankingGerentes = rankingCarteira(rankingBase, 'gerente', v => comZ(v));
@@ -265,247 +261,17 @@ function renderCarteira() {
       }
     ];
 
-    document.getElementById('carteira-content').innerHTML = `
-      <div class="cart-admin-hero">
-        <div class="cart-admin-main">
-          <div class="cart-admin-eyebrow">${zUiText(role === 'dono' ? 'Painel executivo' : 'Painel financeiro')}</div>
-          <div class="cart-admin-title">${zUiText(role === 'dono' ? 'Lucro líquido Zelony' : 'Comissão líquida total')}</div>
-          <div class="cart-admin-value">${fmtK(role === 'dono' ? dados.zelony : dados.cLiq)}</div>
-          <div class="cart-admin-sub">${zUiText(`${dados.ativas.length} venda${dados.ativas.length !== 1 ? 's' : ''} ativas no recorte`)} ${zUiText('•')} ${fmtK(dados.vgv)} ${zUiText('de VGV')}</div>
-          <div class="ch-badge"><div class="ch-dot"></div> ${carteiraTempoAtualizado()}</div>
-          <div class="cart-admin-signals">
-            <div class="cart-admin-signal">
-              <span>${zUiText('Margem Zelony')}</span>
-              <strong>${fmtPctCarteira(dados.margemZelony)}</strong>
-              <small>${zUiText('sobre a comissão líquida do recorte')}</small>
-            </div>
-            <div class="cart-admin-signal">
-              <span>${zUiText('Lucro x mês anterior')}</span>
-              <strong class="${comparativo.deltaZelony.possuiBase && comparativo.deltaZelony.delta < 0 ? 'down' : 'up'}">${fmtDeltaCarteira(comparativo.deltaZelony)}</strong>
-              <small>${comparativo.mesAtual ? `${zUiText(comparativo.mesAtual)}${comparativo.mesAnterior ? ` ${zUiText('vs')} ${zUiText(comparativo.mesAnterior)}` : ''}` : zUiText('Sem base mensal')} • ${fmtDeltaPctCarteira(comparativo.deltaZelony)}</small>
-            </div>
-            <div class="cart-admin-signal">
-              <span>${zUiText('VGV x mês anterior')}</span>
-              <strong class="${comparativo.deltaVgv.possuiBase && comparativo.deltaVgv.delta < 0 ? 'down' : 'up'}">${fmtDeltaCarteira(comparativo.deltaVgv)}</strong>
-              <small>${comparativo.mesAtual ? `${zUiText(comparativo.mesAtual)}${comparativo.mesAnterior ? ` ${zUiText('vs')} ${zUiText(comparativo.mesAnterior)}` : ''}` : zUiText('Sem base mensal')} • ${fmtDeltaPctCarteira(comparativo.deltaVgv)}</small>
-            </div>
-          </div>
-        </div>
-        <div class="cart-admin-meta">
-          <div class="cart-admin-meta-card">
-            <span>${zUiText('VGV total')}</span>
-            <strong>${fmtK(dados.vgv)}</strong>
-          </div>
-          <div class="cart-admin-meta-card">
-            <span>${zUiText('Com. líquida')}</span>
-            <strong>${fmtK(dados.cLiq)}</strong>
-          </div>
-          <div class="cart-admin-meta-card">
-            <span>${zUiText('Imposto retido')}</span>
-            <strong>${fmtK(dados.imposto)}</strong>
-          </div>
-          <div class="cart-admin-meta-card">
-            <span>${zUiText('Ticket médio')}</span>
-            <strong>${fmtK(dados.ticket)}</strong>
-          </div>
-          <div class="cart-admin-meta-card">
-            <span>${zUiText('% médio construtoras')}</span>
-            <strong>${fmtPctCarteira(dados.taxaConstrutoras)}</strong>
-          </div>
-          <div class="cart-admin-meta-card">
-            <span>${zUiText('% médio de imposto')}</span>
-            <strong>${fmtPctCarteira(dados.taxaImposto)}</strong>
-          </div>
-        </div>
-      </div>
-
-      <div class="cart-filterbar">
-        <div class="cart-filter-group">
-          <select onchange="setCarteiraFiltro('mes', this.value)">
-            <option value="">${zUiText('Todos os meses')}</option>
-            ${meses.map(m => `<option value="${m}" ${carteiraFiltros.mes === m ? 'selected' : ''}>${zUiText(m)}</option>`).join('')}
-          </select>
-          <select onchange="setCarteiraFiltro('unidade', this.value)">
-            <option value="">${zUiText('Todas as unidades')}</option>
-            ${unidades.map(u => `<option value="${u}" ${carteiraFiltros.unidade === u ? 'selected' : ''}>${zUiText(u)}</option>`).join('')}
-          </select>
-          <select onchange="setCarteiraFiltro('construtora', this.value)">
-            <option value="">${zUiText('Todas as construtoras')}</option>
-            ${construtoras.map(c => `<option value="${c}" ${carteiraFiltros.construtora === c ? 'selected' : ''}>${zUiText(c)}</option>`).join('')}
-          </select>
-        </div>
-        <div class="cart-filter-actions">
-          <span>${zUiText(`${visiveis.length} venda${visiveis.length !== 1 ? 's' : ''}`)}</span>
-          ${role === 'dono' && typeof ownerReportButtonHtml === 'function' ? ownerReportButtonHtml() : ''}
-          ${filtrosAtivos ? `<button type="button" onclick="resetCarteiraFiltros()">${zUiText('Limpar filtros')}</button>` : ''}
-        </div>
-      </div>
-
-      <div class="cart-quick-shell">
-        <div class="cart-quick-head">
-          <div class="cart-quick-head-copy">
-            <div class="cart-quick-kicker">${zUiText('Navegação da carteira')}</div>
-            <div class="cart-quick-current">${zUiText('Visão atual')}: <strong>${zUiText(labelSituacaoCarteira(carteiraFiltros.situacao))}</strong></div>
-            <div class="cart-quick-copy">${zUiText(descricaoSituacaoCarteira(carteiraFiltros.situacao))}</div>
-          </div>
-          <div class="cart-quick-badge">${zUiText(`${visiveis.length} venda${visiveis.length !== 1 ? 's' : ''}`)}</div>
-        </div>
-      <div class="cart-quick">
-        <button class="cart-quick-btn ${carteiraFiltros.situacao === 'todos' ? 'active' : ''}" onclick="setCarteiraSituacao('todos')">${zUiText('Todas')} <span>${baseSemSituacao.length}</span></button>
-        <button class="cart-quick-btn ${carteiraFiltros.situacao === 'ativas' ? 'active' : ''}" onclick="setCarteiraSituacao('ativas')">${zUiText('Ativas')} <span>${chips.ativas.length}</span></button>
-        <button class="cart-quick-btn ${carteiraFiltros.situacao === 'concluidas' ? 'active' : ''}" onclick="setCarteiraSituacao('concluidas')">${zUiText('Concluídas')} <span>${chips.concluidas.length}</span><small>${fmtPctCarteira(chips.taxaConclusao)}</small></button>
-        <button class="cart-quick-btn ${carteiraFiltros.situacao === 'andamento' ? 'active' : ''}" onclick="setCarteiraSituacao('andamento')">${zUiText('Em andamento')} <span>${chips.emAndamento.length}</span></button>
-        <button class="cart-quick-btn ${carteiraFiltros.situacao === 'distratos' ? 'active danger' : ''}" onclick="setCarteiraSituacao('distratos')">${zUiText('Distratos')} <span>${chips.distratadas.length}</span><small>${fmtPctCarteira(chips.taxaDistrato)}</small></button>
-      </div>
-      </div>
-
-      ${ativasBoard}
-      ${andamentoBoard}
-      ${concluidaBoard}
-      ${distratoBoard}
-
-      <div class="cart-insights">
-        ${leituraExecutiva.map(item => `
-          <div class="cart-insight">
-            <div class="cart-insight-tag">${zUiText(item.tag)}</div>
-            <div class="cart-insight-value">${zUiText(item.valor)}</div>
-            <div class="cart-insight-meta">${zUiText(item.meta)}</div>
-          </div>
-        `).join('')}
-      </div>
-
-      <div class="cart-ranking">
-        <div class="cart-ranking-card">
-          <div class="cart-ranking-head">
-            <div>
-              <div class="cart-ranking-tag">${zUiText('Ranking gerentes')}</div>
-              <div class="cart-ranking-title">${zUiText('Maior contribuição em lucro')}</div>
-            </div>
-            <span>${zUiText('lucro Zelony')}</span>
-          </div>
-          <div class="cart-ranking-list">
-            ${rankingGerentes.length ? rankingGerentes.map((item, idx) => `
-              <div class="cart-ranking-item">
-                <div class="cart-ranking-pos">${idx + 1}</div>
-                <div class="cart-ranking-main">
-                  <div class="cart-ranking-name">${zUiText(item.nome)}</div>
-                  <div class="cart-ranking-meta">${item.qtd} ${zUiText(`venda${item.qtd !== 1 ? 's' : ''}`)} • ${fmtK(item.vgv)} ${zUiText('de VGV')}</div>
-                </div>
-                <div class="cart-ranking-value">${fmtK(item.valor)}</div>
-              </div>
-            `).join('') : `<div class="cart-ranking-empty">${zUiText('Sem base para ranking de gerentes neste recorte.')}</div>`}
-          </div>
-        </div>
-
-        <div class="cart-ranking-card">
-          <div class="cart-ranking-head">
-            <div>
-              <div class="cart-ranking-tag">${zUiText('Ranking construtoras')}</div>
-              <div class="cart-ranking-title">${zUiText('Maior contribuição em lucro')}</div>
-            </div>
-            <span>${zUiText('lucro Zelony')}</span>
-          </div>
-          <div class="cart-ranking-list">
-            ${rankingConstrutoras.length ? rankingConstrutoras.map((item, idx) => `
-              <div class="cart-ranking-item">
-                <div class="cart-ranking-pos">${idx + 1}</div>
-                <div class="cart-ranking-main">
-                  <div class="cart-ranking-name">${zUiText(item.nome)}</div>
-                  <div class="cart-ranking-meta">${item.qtd} ${zUiText(`venda${item.qtd !== 1 ? 's' : ''}`)} • ${fmtK(item.vgv)} ${zUiText('de VGV')}</div>
-                </div>
-                <div class="cart-ranking-value">${fmtK(item.valor)}</div>
-              </div>
-            `).join('') : `<div class="cart-ranking-empty">${zUiText('Sem base para ranking de construtoras neste recorte.')}</div>`}
-          </div>
-        </div>
-      </div>
-
-      <div class="cart-dist-wrap">
-        <div class="ctbl-h">
-          <span class="ctbl-t">${zUiText('Distribuição da comissão líquida')}</span>
-          <span style="font-size:10px;color:var(--tm);">${zUiText('total por grupo e quebra por cargo, na mesma leitura')}</span>
-        </div>
-        <div class="cart-dist-grid">
-          ${distribuicao.map(bloco => `
-            <div class="cart-dist-card ${bloco.company ? 'company' : ''}">
-              <div class="cart-dist-card-head">
-                <div>
-                  <div class="cart-dist-title">${zUiText(bloco.grupo)}</div>
-                  <div class="cart-dist-copy">${zUiText(bloco.destaque)}</div>
-                </div>
-                <div class="cart-dist-headline">
-                  <strong>${fmtPctCarteira(bloco.pct)}</strong>
-                  <small>${fmtK(bloco.total)} ${zUiText('da com. líquida')}</small>
-                </div>
-              </div>
-              <div class="cart-share-track"><div class="cart-share-fill" style="width:${Math.max(6, Math.min(100, Number(bloco.pct || 0)))}%;"></div></div>
-              ${bloco.itens.map(item => {
-                const pct = dados.cLiq > 0 ? Math.round((item.valor / dados.cLiq) * 100) : 0;
-                return `
-                  <div class="cart-dist-row ${item.forte ? 'forte' : ''}">
-                    <div class="cart-dist-line">
-                      <span>${zUiText(item.label)}</span>
-                      <strong>${fmt(item.valor)}</strong>
-                    </div>
-                    <div class="cart-dist-track">
-                      <div class="cart-dist-fill" style="width:${pct}%;background:${item.cor};"></div>
-                    </div>
-                    <div class="cart-dist-pct">${pct}%</div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
-          `).join('')}
-        </div>
-        ${dados.bonus > 0 || dados.distratadas.length ? `
-          <div class="cart-dist-footer">
-            ${dados.bonus > 0 ? `<span class="good">${zUiText(`🎁 Bônus líquidos de construtoras: ${fmt(dados.bonus)}`)}</span>` : ''}
-            ${dados.distratadas.length ? `<span class="bad">${zUiText(`⚠ ${dados.distratadas.length} distrato${dados.distratadas.length > 1 ? 's' : ''} no recorte`)}${dados.impactoDistrato > 0 ? ` ${zUiText('• impacto Zelony')} ${fmt(dados.impactoDistrato)}` : ''}</span>` : ''}
-          </div>
-        ` : ''}
-      </div>
-
-      <div class="ctbl cart-detail-table cart-detail-table--${carteiraFiltros.situacao}">
-        <div class="ctbl-h cart-table-head">
-          <div class="cart-table-context">
-            <div class="cart-table-kicker">${zUiText(tabelaResumo.kicker)}</div>
-            <span class="ctbl-t cart-table-title">${zUiText(tabelaResumo.title)}</span>
-            <div class="cart-table-copy">${zUiText(tabelaResumo.copy)}</div>
-          </div>
-          <div class="cart-table-tools">
-            <div class="cart-table-pills">
-              ${tabelaResumo.pills.map(item => `
-                <span class="cart-table-pill">
-                  <small>${zUiText(item.label)}</small>
-                  <strong>${zUiText(item.value)}</strong>
-                </span>
-              `).join('')}
-            </div>
-            <span>${zUiText(labelSituacaoCarteira(carteiraFiltros.situacao))}</span>
-          </div>
-        </div>
-        <div class="cart-mobile-list">${renderCarteiraMobileCards(visiveis)}</div>
-        <div class="tscroll">
-          <table>
-            <thead><tr>${cols.map(c => `<th>${zUiText(headerMap[c] || c)}</th>`).join('')}</tr></thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-      </div>`;
+    document.getElementById('carteira-content').innerHTML = cxHtmlExecutivo({
+      dados, chips, comparativo, visiveis, baseSemSituacao, meses, unidades, construtoras, filtrosAtivos,
+      boards: `${ativasBoard}${andamentoBoard}${concluidaBoard}${distratoBoard}`,
+      leituraExecutiva, rankingGerentes, rankingConstrutoras, distribuicao, tabelaResumo, cols
+    });
     return;
   }
 
-  const rows = renderCarteiraTabelaRows(lMinhas, cols);
-  document.getElementById('carteira-content').innerHTML = `
-    <div class="ch"><div class="ch-lbl">${zUiText(saldoLabel)}</div><div class="ch-val">${fmtCarteiraValor(saldo)}</div><div class="ch-sub">${saldoSub}</div><div class="ch-badge"><div class="ch-dot"></div> ${carteiraTempoAtualizado()}</div></div>
-    <div class="c3">
-      <div class="cmc a"><div class="cmc-l">${zUiText('Minhas vendas')}</div><div class="cmc-v go">${lMinhas.filter(v => !v.distratada).length}</div><div class="cmc-s">${zUiText(`${lMinhas.filter(v => !v.distratada && v.etapa === ETAPAS.length - 1).length} concluídas`)}</div></div>
-      <div class="cmc g"><div class="cmc-l">${zUiText('Já recebido')}</div><div class="cmc-v gr">${fmtCarteiraValor(rec)}</div><div class="cmc-s">${zUiText('comissões recebidas + bônus pagos')}</div></div>
-      <div class="cmc n"><div class="cmc-l">${zUiText('Nota gerada')}</div><div class="cmc-v nt">${fmtCarteiraValor(nota)}</div><div class="cmc-s">${zUiText(nota > 0 ? 'bônus faturados aguardando pagamento' : 'sem bônus com nota gerada')}</div></div>
-      <div class="cmc r"><div class="cmc-l">${zUiText('A receber')}</div><div class="cmc-v" style="color:#C06030;">${fmtCarteiraValor(pend)}</div><div class="cmc-s">${zUiText('comissões pendentes + bônus sem nota')}</div></div>
-    </div>
-    ${perdido > 0 ? `<div style="background:rgba(185,74,58,0.14);border:1px solid rgba(185,74,58,0.34);border-radius:9px;padding:12px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px;"><div><div style="font-size:9px;text-transform:uppercase;letter-spacing:0.08em;color:#D88F83;font-weight:700;margin-bottom:2px;">${zUiText(`⚠ Perdido com distrato${distratas.length > 1 ? 's' : ''}`)}</div><div style="font-size:11px;color:#D88F83;opacity:0.8;">${zUiText(`${distratas.length} venda${distratas.length > 1 ? 's' : ''} distratada${distratas.length > 1 ? 's' : ''}`)}</div></div><div style="font-size:22px;font-weight:700;color:#D88F83;font-family:'Playfair Display',serif;">- ${fmtCarteiraValor(perdido)}</div></div>` : ''}
-    <div class="ctbl cart-detail-table"><div class="ctbl-h"><span class="ctbl-t">${zUiText('Detalhe por venda')}</span><span style="font-size:10px;color:var(--tm);">${zUiText(`${lMinhas.length} venda${lMinhas.length !== 1 ? 's' : ''}`)}</span></div><div class="cart-mobile-list">${renderCarteiraMobileCards(lMinhas)}</div><div class="tscroll"><table><thead><tr>${cols.map(c => `<th>${zUiText(headerMap[c] || c)}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  document.getElementById('carteira-content').innerHTML = cxHtmlPessoal({
+    lista: lMinhas, saldo, rec, nota, pend, perdido, rd, cols
+  });
 }
 
 zRegisterModule('carteira', {
