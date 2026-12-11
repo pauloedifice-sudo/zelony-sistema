@@ -20,6 +20,9 @@ type VendaRecord = {
   distratada?: boolean | null;
 };
 
+// Falha da Z-API pode ser tentada de novo (o site reenvia sozinho) até este limite.
+const MAX_TENTATIVAS = 3;
+
 type ProponenteAlvo = {
   papel: "proponente1" | "proponente2";
   nome: string;
@@ -154,12 +157,16 @@ Deno.serve(async (req) => {
 
       const { data: existing } = await supabase
         .from("venda_notificacoes_zapi")
-        .select("id,status")
+        .select("id,status,tentativas")
         .eq("dedupe_key", dedupeKey)
         .maybeSingle();
 
+      const tentativasAnteriores = existing?.status === "falha" ? Number(existing?.tentativas) || 0 : 0;
       if (existing && existing.status === "sem_telefone") {
         // Telefone cadastrado depois: libera o envio apagando o registro de "sem telefone".
+        await supabase.from("venda_notificacoes_zapi").delete().eq("id", existing.id);
+      } else if (existing && existing.status === "falha" && tentativasAnteriores < MAX_TENTATIVAS) {
+        // Falha anterior da Z-API: apaga o registro e tenta de novo (conta as tentativas).
         await supabase.from("venda_notificacoes_zapi").delete().eq("id", existing.id);
       } else if (existing) {
         summary.skipped += 1;
@@ -209,7 +216,7 @@ Deno.serve(async (req) => {
           telefone_e164: phone,
           mensagem: message,
           status: "falha",
-          tentativas: 1,
+          tentativas: tentativasAnteriores + 1,
           dedupe_key: dedupeKey,
           erro: errorText,
           zapi_instance_id: instanceId,
@@ -234,7 +241,7 @@ Deno.serve(async (req) => {
         telefone_e164: phone,
         mensagem: message,
         status: "enfileirada",
-        tentativas: 1,
+        tentativas: tentativasAnteriores + 1,
         dedupe_key: dedupeKey,
         zapi_instance_id: instanceId,
         zapi_zaap_id: responseBody?.zaapId ? String(responseBody.zaapId) : null,
@@ -259,6 +266,11 @@ Deno.serve(async (req) => {
       });
     }
 
+    // Só falhas da Z-API e nenhum envio: responde erro para o site guardar
+    // como pendente e reenviar depois (limitado por MAX_TENTATIVAS).
+    if (summary.failed > 0 && summary.sent === 0) {
+      return jsonResponse({ ...summary, ok: false, error: "Z-API recusou o envio." }, { status: 502 });
+    }
     return jsonResponse(summary);
   } catch (error) {
     console.error("zapi-venda-avaliacao-google", error);
