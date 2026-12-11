@@ -32,7 +32,7 @@ const FIN_DRE_LINHAS = {
 };
 
 // Plano padrao: igual ao que a migracao 20261211120000 grava no banco.
-// [tipo, chave, nome, grupo, dre, apelidos, ordem]
+// [tipo, chave, nome, grupo, dre, apelidos, ordem, ativo]
 const FIN_PLANO_PADRAO = [
   ['entrada', 'COMISSAO', 'Comissão', 'receitas', 'receita_operacional', [], 10],
   ['entrada', 'BONIFICACAO', 'Bonificação recebida', 'receitas', 'outras_receitas', [], 20],
@@ -67,7 +67,8 @@ const FIN_PLANO_PADRAO = [
   ['saida', 'DESPESAS BANCARIAS', 'Tarifas bancárias', 'financeiras', 'despesa_financeira', ['TAXA BANCARIA'], 10],
   ['saida', 'JUROS E MULTAS', 'Juros e multas', 'financeiras', 'despesa_financeira', [], 20],
   ['saida', 'REPASSE DE ATO', 'Repasse de ATO', 'clientes_ato', 'fora', [], 10],
-  ['saida', 'REEMBOLSO ATO', 'Reembolso de ATO', 'clientes_ato', 'fora', [], 20],
+  // Reembolso de ATO agora sai pela Conta de ATO: fica so para o historico (desativada).
+  ['saida', 'REEMBOLSO ATO', 'Reembolso de ATO', 'clientes_ato', 'fora', ['REEMBOLSO'], 20, false],
   ['saida', 'DOCUMENTACAO DE CLIENTE', 'Documentação de cliente', 'clientes_ato', 'comerciais', ['DOCUMENTAÇAO DO CLIENTE DA JULIA'], 30],
   ['saida', 'RETIRADA DE SOCIOS', 'Retirada de sócios', 'fora', 'fora', ['RETIRADA ZELONY', 'RETIRADA JAINE'], 10],
   ['saida', 'EMPRESTIMO', 'Pagamento de empréstimo', 'fora', 'fora', [], 20],
@@ -100,8 +101,8 @@ function finPlanoNorm(valor) {
 
 function finPlanoMapearItem(item, idx = 0) {
   if (Array.isArray(item)) {
-    const [tipo, chave, nome, grupo, dre, apelidos, ordem] = item;
-    return { id: `padrao-${idx}`, tipo, chave, nome, grupo, dre, apelidos: apelidos || [], ativo: true, ordem: ordem || 0 };
+    const [tipo, chave, nome, grupo, dre, apelidos, ordem, ativo] = item;
+    return { id: `padrao-${idx}`, tipo, chave, nome, grupo, dre, apelidos: apelidos || [], ativo: ativo !== false, ordem: ordem || 0 };
   }
   const apelidos = Array.isArray(item && item.apelidos) ? item.apelidos : [];
   return {

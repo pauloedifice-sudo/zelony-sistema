@@ -330,6 +330,10 @@ test('plano de contas resolve nomes antigos, alimenta o DRE e lista o que falta 
   vm.runInContext("finFiltroCategoria = 'RESERVA PARA IMPOSTOS'; finVisao = 'saidas';", ctx);
   assert.equal(ctx.finColetarMes(7, 2026).saidas.totalRealizado, 150);
   assert.ok(!ctx.finPlanoOpcoes('saida').some(c => c.chave === 'COMISSAO'));
+  // Reembolso de ATO agora sai pela Conta de ATO: so historico, fora da lista do lancamento.
+  assert.ok(!ctx.finPlanoOpcoes('saida').some(c => c.chave === 'REEMBOLSO ATO'));
+  assert.equal(ctx.finPlanoResolver('saida', 'REEMBOLSO').chave, 'REEMBOLSO ATO');
+  assert.equal(ctx.finCatRotulo('saida', 'REEMBOLSO ATO'), 'Reembolso de ATO');
 });
 
 test('lancamento so aceita categoria ativa do plano, mas edicao antiga pode manter o nome que ja tinha', async () => {
