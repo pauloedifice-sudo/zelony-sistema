@@ -1406,11 +1406,14 @@ function avisarResultadoAvaliacaoGoogle(resposta){
   const enviados=Number(resposta.sent)||0;
   const falhas=Number(resposta.failed)||0;
   const lista=Array.isArray(resposta.notifications)?resposta.notifications:[];
-  const duplicados=lista.filter(n=>n&&n.duplicate).length;
+  const duplicados=lista.filter(n=>n&&n.duplicate&&n.status!=='falha').length;
+  const falhasDefinitivas=lista.filter(n=>n&&n.duplicate&&n.status==='falha').length;
   if(enviados>0){
     showToast(zUiText('✅'),zUiText(`Pedido de avaliação Google enviado ao cliente (${enviados} ${enviados===1?'número':'números'}).`));
   }else if(falhas>0){
     showToast(zUiText('❌'),zUiText('A Z-API recusou o envio do pedido de avaliação Google. Verifique o telefone do cliente e a instância do WhatsApp.'));
+  }else if(falhasDefinitivas>0&&!duplicados){
+    showToast(zUiText('❌'),zUiText('O pedido de avaliação Google falhou nas 3 tentativas. Verifique o telefone do cliente e a instância do WhatsApp.'));
   }else if(duplicados>0){
     showToast(zUiText('ℹ️'),zUiText('O pedido de avaliação Google já tinha sido enviado para este cliente antes; não foi reenviado.'));
   }else{

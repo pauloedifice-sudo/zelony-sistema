@@ -23,8 +23,16 @@ type ProponenteAlvo = {
 
 const ETAPA_COMISSAO_RECEBIDA = 8;
 const DIAS_ESPERA = 3;
+// Só envia para vendas que entraram em "Comissão recebida" há no máximo
+// JANELA_MAX_DIAS dias. Evita mandar a mensagem meses depois quando alguém
+// cadastra o telefone de uma venda antiga.
+const JANELA_MAX_DIAS = 10;
+// Uma falha da Z-API (ex.: instância desconectada) é tentada de novo nas
+// próximas execuções do agendamento, até este limite de tentativas.
+const MAX_TENTATIVAS = 3;
 
-const INDIQUE_GANHE_IMAGE_URL = "https://zelonyimoveisapp.com.br/assets/indique-e-ganhe.png";
+const INDIQUE_GANHE_IMAGE_URL = Deno.env.get("INDIQUE_GANHE_IMAGE_URL") ||
+  "https://zelonyimoveisapp.com.br/assets/indique-e-ganhe.png";
 
 const INDIQUE_GANHE_CAPTION = `🥩 *Que tal ganhar um jantar por nossa conta?*
 
@@ -74,8 +82,21 @@ Deno.serve(async (req) => {
       // sem corpo JSON (ex.: invocação via cron) — segue fluxo normal
     }
 
+    // O modo de teste manda mensagem para qualquer número: só com a chave
+    // service_role (painel do Supabase), nunca com a chave pública do site.
+    if (testPhoneRaw) {
+      const authHeader = req.headers.get("Authorization") || "";
+      const bearer = authHeader.replace(/^Bearer\s+/i, "").trim();
+      const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
+      if (!serviceKey || bearer !== serviceKey) {
+        return jsonResponse({ error: "Modo de teste exige a chave service_role." }, { status: 403 });
+      }
+    }
+
     const limiteSuperior = new Date();
     limiteSuperior.setDate(limiteSuperior.getDate() - DIAS_ESPERA);
+    const limiteInferior = new Date();
+    limiteInferior.setDate(limiteInferior.getDate() - JANELA_MAX_DIAS);
 
     const { data: vendas, error: vendasError } = await supabase
       .from("vendas")
@@ -85,7 +106,8 @@ Deno.serve(async (req) => {
       .eq("etapa", ETAPA_COMISSAO_RECEBIDA)
       .eq("distratada", false)
       .not("comissao_recebida_em", "is", null)
-      .lte("comissao_recebida_em", limiteSuperior.toISOString());
+      .lte("comissao_recebida_em", limiteSuperior.toISOString())
+      .gte("comissao_recebida_em", limiteInferior.toISOString());
 
     if (vendasError) {
       throw new Error(`Falha ao buscar vendas: ${vendasError.message}`);
@@ -191,17 +213,36 @@ Deno.serve(async (req) => {
 
         const { data: existing } = await supabase
           .from("venda_notificacoes_zapi")
-          .select("id,status")
+          .select("id,status,tentativas")
           .eq("dedupe_key", dedupeKey)
           .maybeSingle();
 
-        if (existing) {
+        const tentativasAnteriores = Number(existing?.tentativas) || 0;
+        // Pode tentar de novo: sem registro, sem telefone (telefone cadastrado
+        // depois, dentro da janela) ou falha com tentativas abaixo do limite.
+        const podeTentar = !existing ||
+          existing.status === "sem_telefone" ||
+          (existing.status === "falha" && tentativasAnteriores < MAX_TENTATIVAS);
+        if (!podeTentar) {
           summary.skipped += 1;
           continue;
         }
 
+        // Grava no registro existente (update) ou cria um novo (insert).
+        // Não usa upsert: o índice único de dedupe_key é parcial e o upsert falha.
+        const gravar = async (registro: Record<string, unknown>) => {
+          const { error } = existing
+            ? await supabase.from("venda_notificacoes_zapi").update(registro).eq("id", existing.id)
+            : await supabase.from("venda_notificacoes_zapi").insert(registro);
+          if (error) console.error("zapi-venda-indique-ganhe gravar", dedupeKey, error);
+        };
+
         if (!phone) {
-          await supabase.from("venda_notificacoes_zapi").upsert(
+          if (existing) {
+            summary.skipped += 1;
+            continue;
+          }
+          await gravar(
             {
               venda_id: venda.id,
               venda_ref_local: venda.ref_local || null,
@@ -220,7 +261,6 @@ Deno.serve(async (req) => {
               erro: "Proponente sem telefone válido para envio na Z-API.",
               atualizado_em: new Date().toISOString(),
             },
-            { onConflict: "dedupe_key" },
           );
           summary.skipped += 1;
           continue;
@@ -253,7 +293,7 @@ Deno.serve(async (req) => {
           const errorText = responseBody && (responseBody.error || responseBody.message)
             ? String(responseBody.error || responseBody.message)
             : `Falha HTTP ${response.status} ao enviar para a Z-API.`;
-          await supabase.from("venda_notificacoes_zapi").insert({
+          await gravar({
             venda_id: venda.id,
             venda_ref_local: venda.ref_local || null,
             etapa_nova: ETAPA_COMISSAO_RECEBIDA,
@@ -266,7 +306,7 @@ Deno.serve(async (req) => {
             telefone_e164: phone,
             mensagem: INDIQUE_GANHE_CAPTION,
             status: "falha",
-            tentativas: 1,
+            tentativas: tentativasAnteriores + 1,
             dedupe_key: dedupeKey,
             erro: errorText,
             zapi_instance_id: instanceId,
@@ -284,7 +324,7 @@ Deno.serve(async (req) => {
           continue;
         }
 
-        await supabase.from("venda_notificacoes_zapi").insert({
+        await gravar({
           venda_id: venda.id,
           venda_ref_local: venda.ref_local || null,
           etapa_nova: ETAPA_COMISSAO_RECEBIDA,
@@ -297,7 +337,8 @@ Deno.serve(async (req) => {
           telefone_e164: phone,
           mensagem: INDIQUE_GANHE_CAPTION,
           status: "enfileirada",
-          tentativas: 1,
+          erro: null,
+          tentativas: tentativasAnteriores + 1,
           dedupe_key: dedupeKey,
           zapi_instance_id: instanceId,
           zapi_zaap_id: responseBody?.zaapId ? String(responseBody.zaapId) : null,
