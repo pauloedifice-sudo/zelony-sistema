@@ -279,7 +279,7 @@ test('painel financeiro renderiza conciliacao e distingue movimento mensal de sa
   assert.match(target.innerHTML, /Cadastrar saldo anterior/);
   vm.runInContext("finAba = 'calendario';", ctx);
   ctx.renderFinanceiro();
-  assert.match(target.innerHTML, /Movimento liquido/);
+  assert.match(target.innerHTML, /Resultado até agora/);
 });
 
 test('visao geral mostra saldo, resultado, fluxo de caixa e contas a pagar com nomes do plano de contas', () => {

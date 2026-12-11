@@ -178,7 +178,7 @@ function renderFinanceiro() {
   } else if (finAba === 'lancamentos') {
     conteudoPrincipalHtml = `${finVxFiltros(unidades, true)}${finVxLancamentos(movimentacoesVisiveis)}`;
   } else if (finAba === 'calendario') {
-    conteudoPrincipalHtml = `${finVxFiltros(unidades, false)}<div class="fcal-kpis">${kpisHtml}</div>${calendarioPainelHtml}`;
+    conteudoPrincipalHtml = `${finVxFiltros(unidades, false)}${finVxCalendario(atual, ano, mes)}`;
   } else if (finAba === 'conciliacao') {
     conteudoPrincipalHtml = finBuildConciliacaoBancaria(conciliacaoAba);
   } else if (finAba === 'plano') {

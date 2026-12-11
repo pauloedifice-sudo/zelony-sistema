@@ -397,3 +397,109 @@ function finVxLancamentos(movimentacoes) {
         <span>${zUiText('Saldo')} <b class="${entradas - saidas >= 0 ? 'grn' : 'red'}">${finFmtAssinadoMoeda(entradas - saidas)}</b></span></div>
     </div>`;
 }
+
+// ---------- calendario ----------
+
+let finCalDiaSelecionado = 0;
+
+function finCalSelecionarDia(dia) {
+  finCalDiaSelecionado = parseInt(dia, 10) || 0;
+  renderFinanceiro();
+}
+
+function finCalDiaPadrao(atual, ano, mes) {
+  const hoje = finHojeRef();
+  const diasNoMes = new Date(ano, mes + 1, 0).getDate();
+  if (finCalDiaSelecionado >= 1 && finCalDiaSelecionado <= diasNoMes) return finCalDiaSelecionado;
+  if (hoje.getFullYear() === ano && hoje.getMonth() === mes) return hoje.getDate();
+  for (let d = 1; d <= diasNoMes; d++) if (finItensDoDia(atual, d).length) return d;
+  return 1;
+}
+
+function finCalClasseEvento(item) {
+  const lado = item.natureza === 'saida' ? 'out' : 'in';
+  const estado = item.status === 'realizado' ? 'ok' : item.status === 'atrasado' ? 'late' : 'prev';
+  return `fx-ev ${lado} ${estado}`;
+}
+
+function finCalValorCurto(item) {
+  const v = finFmtValorCurto(item.valorBruto);
+  return item.natureza === 'saida' ? `− ${v}` : `+ ${v}`;
+}
+
+function finVxCalendarioResumo(atual) {
+  const e = atual.entradas;
+  const s = atual.saidas;
+  const saldo = e.totalRealizado - s.totalRealizado;
+  const previsto = (e.totalRealizado + e.totalPrevisto) - (s.totalRealizado + s.totalPrevisto);
+  const bloco = (rot, valor, sub, cls = '') => `<div class="fx-cal-res"><span>${zUiText(rot)}</span><b class="${cls}">${valor}</b><small>${zUiText(sub)}</small></div>`;
+  return `<div class="fx-cal-resumo">
+    ${bloco('Entradas recebidas', finFmtMoeda(e.totalRealizado), `+ ${finFmtMoeda(e.totalPrevisto)} previstas`, 'grn')}
+    ${bloco('Saídas pagas', finFmtMoeda(s.totalRealizado), `+ ${finFmtMoeda(s.totalPrevisto)} a pagar`)}
+    ${bloco('Resultado até agora', finFmtAssinadoMoeda(saldo), 'recebido menos pago', saldo >= 0 ? 'grn' : 'red')}
+    ${bloco('Previsão do mês', finFmtAssinadoMoeda(previsto), 'se tudo previsto acontecer', previsto >= 0 ? 'grn' : 'red')}
+  </div>`;
+}
+
+function finVxCalendario(atual, ano, mes) {
+  const hoje = finHojeRef();
+  const primeiroDia = new Date(ano, mes, 1).getDay();
+  const diasNoMes = new Date(ano, mes + 1, 0).getDate();
+  const selecionado = finCalDiaPadrao(atual, ano, mes);
+  const semana = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  let cells = '';
+  for (let i = 0; i < primeiroDia; i++) cells += '<div class="fx-cal-cel vazio"></div>';
+  for (let d = 1; d <= diasNoMes; d++) {
+    const data = new Date(ano, mes, d, 12);
+    const itens = finItensDoDia(atual, d);
+    const ehHoje = d === hoje.getDate() && mes === hoje.getMonth() && ano === hoje.getFullYear();
+    const fds = data.getDay() === 0 || data.getDay() === 6;
+    const liquido = itens.reduce((s, i) => s + (i.natureza === 'saida' ? -i.valorBruto : i.valorBruto), 0);
+    const temVencido = itens.some(i => i.status === 'atrasado');
+    const visiveis = itens.slice(0, 3);
+    const extra = itens.length - visiveis.length;
+    cells += `<div class="fx-cal-cel${ehHoje ? ' hoje' : ''}${fds ? ' fds' : ''}${d === selecionado ? ' sel' : ''}${temVencido ? ' venc' : ''}" onclick="finCalSelecionarDia(${d})">
+      <div class="fx-cal-top"><span class="fx-cal-num">${d}</span>${itens.length ? `<span class="fx-cal-liq ${liquido >= 0 ? 'grn' : 'red'}">${liquido >= 0 ? '+' : '−'} ${finFmtValorCurto(liquido)}</span>` : ''}</div>
+      <div class="fx-cal-evs">${visiveis.map(item => `<div class="${finCalClasseEvento(item)}" title="${finEscapeAttr(`${finNomeItem(item)} · ${finFmtMoeda(item.valorBruto)}`)}"><i></i><span>${zEscapeHtmlSafe(finNomeItem(item))}</span><b>${finCalValorCurto(item)}</b></div>`).join('')}
+      ${extra > 0 ? `<div class="fx-ev-mais">+ ${extra} ${extra === 1 ? 'lançamento' : 'lançamentos'}</div>` : ''}</div>
+      ${itens.length ? `<div class="fx-cal-pontos">${itens.slice(0, 5).map(item => `<i class="${finCalClasseEvento(item)}"></i>`).join('')}</div>` : ''}
+    </div>`;
+  }
+  const resto = (7 - ((primeiroDia + diasNoMes) % 7)) % 7;
+  for (let i = 0; i < resto; i++) cells += '<div class="fx-cal-cel vazio"></div>';
+
+  const itensDia = finItensDoDia(atual, selecionado);
+  const meses = finMeses();
+  const diaSemana = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][new Date(ano, mes, selecionado).getDay()];
+  const totalEnt = itensDia.filter(i => i.natureza !== 'saida').reduce((s, i) => s + i.valorBruto, 0);
+  const totalSai = itensDia.filter(i => i.natureza === 'saida').reduce((s, i) => s + i.valorBruto, 0);
+  const linhaDia = item => `<div class="fx-dia-it fx-click" ${finAcaoItem(item)}>
+      <i class="${finCalClasseEvento(item)}"></i>
+      <div class="fx-dia-tx"><div class="nm">${zEscapeHtmlSafe(finNomeItem(item))}</div><div class="sb">${zEscapeHtmlSafe(finCatRotulo(item.natureza, item.categoria))}${item.unidade ? ` · ${zEscapeHtmlSafe(item.unidade)}` : ''}</div>
+        <div class="fx-dia-acoes">${finSituacaoChip(item)}${finPodeBaixaRapida(item) ? `<button type="button" class="fx-btn xs" onclick="event.stopPropagation();finAbrirBaixaLancamento('${finEscapeAttr(finChaveItem(item))}')">${zUiText(item.natureza === 'saida' ? 'Dar baixa' : 'Recebido')}</button>` : ''}${item.raw && finTemComprovante(item) ? `<button type="button" class="fx-ibtn" title="${finEscapeAttr(zUiText('Ver comprovante'))}" onclick="event.stopPropagation();finVerComprovanteLancamento('${finEscapeAttr(finChaveItem(item))}')">${finIcone('clipe')}</button>` : ''}</div></div>
+      <div class="fx-dia-vl">${finValorItemHtml(item)}</div>
+    </div>`;
+  const painelDia = `
+    <div class="fx-card fx-dia">
+      <div class="fx-hd"><div><div class="fx-kick">${zUiText(diaSemana)}</div><div class="t fx-dia-tit">${selecionado} de ${zUiText(meses[mes]).toLowerCase()}</div></div>
+        <button type="button" class="fx-btn sm" onclick="finAbrirModalLancamento('${finEscapeAttr(finTipoPadraoNovaAcao() || '')}')">${finIcone('mais')}${zUiText('Lançar')}</button></div>
+      ${itensDia.length ? `<div class="fx-dia-tot"><span>${zUiText('Entradas')} <b class="grn">${finFmtMoeda(totalEnt)}</b></span><span>${zUiText('Saídas')} <b>${finFmtMoeda(totalSai)}</b></span></div>
+        <div class="fx-dia-lista">${itensDia.map(linhaDia).join('')}</div>` : `<div class="fx-vazio">${zUiText('Nenhum lançamento neste dia.')}</div>`}
+    </div>`;
+  const vencidas = finVencidosAteHoje().slice(0, 5);
+  const painelVencidas = vencidas.length ? `
+    <div class="fx-card">
+      <div class="fx-hd"><div><div class="t">${zUiText('Vencidas')}</div><div class="s">${zUiText('Contas que já passaram do vencimento')}</div></div></div>
+      <div class="fx-dia-lista">${vencidas.map(linhaDia).join('')}</div>
+    </div>` : '';
+  return `
+    ${finVxCalendarioResumo(atual)}
+    <div class="fx-cal-layout">
+      <div class="fx-card fx-cal">
+        <div class="fx-cal-sem">${semana.map(s => `<div>${zUiText(s)}</div>`).join('')}</div>
+        <div class="fx-cal-grade">${cells}</div>
+        <div class="fx-cal-leg"><span><i class="fx-ev in ok"></i>${zUiText('Entrada recebida')}</span><span><i class="fx-ev in prev"></i>${zUiText('Entrada prevista')}</span><span><i class="fx-ev out ok"></i>${zUiText('Saída paga')}</span><span><i class="fx-ev out prev"></i>${zUiText('Saída a pagar')}</span><span><i class="fx-ev out late"></i>${zUiText('Vencida')}</span></div>
+      </div>
+      <div class="fx-cal-lado">${painelDia}${painelVencidas}</div>
+    </div>`;
+}

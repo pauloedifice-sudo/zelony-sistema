@@ -8104,3 +8104,80 @@ tr:hover td{
   .fx-modal .fx-row2{grid-template-columns:1fr;}
   #m-fin-lanc .fx-repetir{flex-direction:column;align-items:stretch;}
 }
+
+/* Financeiro - calendario (fx-cal) */
+#mod-financeiro .fx-cal-resumo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;}
+#mod-financeiro .fx-cal-res{background:var(--fx-card);border:1px solid var(--fx-bd2);border-radius:14px;padding:12px 16px;display:flex;flex-direction:column;gap:3px;min-width:0;}
+#mod-financeiro .fx-cal-res span{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--tm);font-weight:600;}
+#mod-financeiro .fx-cal-res b{font-size:19px;color:var(--tx);white-space:nowrap;}
+#mod-financeiro .fx-cal-res small{font-size:11px;color:var(--tm);}
+#mod-financeiro .fx-cal-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;align-items:start;}
+#mod-financeiro .fx-cal{padding:12px;}
+#mod-financeiro .fx-cal-sem{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-bottom:6px;}
+#mod-financeiro .fx-cal-sem div{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--tm);font-weight:700;text-align:left;padding:0 8px;}
+#mod-financeiro .fx-cal-grade{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;}
+#mod-financeiro .fx-cal-cel{background:#121212;border:1px solid var(--fx-bd2);border-radius:10px;min-height:112px;padding:7px 7px 6px;display:flex;flex-direction:column;gap:5px;cursor:pointer;min-width:0;transition:border-color .15s,background .15s;}
+#mod-financeiro .fx-cal-cel:hover{border-color:var(--gold-bd);}
+#mod-financeiro .fx-cal-cel.vazio{background:transparent;border-color:transparent;cursor:default;}
+#mod-financeiro .fx-cal-cel.fds{background:#101010;}
+#mod-financeiro .fx-cal-cel.sel{border-color:var(--gold);background:linear-gradient(180deg,rgba(201,154,46,.10),#121212);}
+#mod-financeiro .fx-cal-top{display:flex;align-items:center;justify-content:space-between;gap:4px;}
+#mod-financeiro .fx-cal-num{font-size:12.5px;font-weight:600;color:var(--ts);width:24px;height:24px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;}
+#mod-financeiro .fx-cal-cel.hoje .fx-cal-num{background:var(--gold);color:#1A1406;font-weight:700;}
+#mod-financeiro .fx-cal-cel.fds .fx-cal-num{color:var(--tm);}
+#mod-financeiro .fx-cal-liq{font-size:10.5px;font-weight:700;white-space:nowrap;}
+#mod-financeiro .fx-cal-evs{display:flex;flex-direction:column;gap:3px;min-width:0;}
+#mod-financeiro .fx-ev{display:flex;align-items:center;gap:5px;font-size:10.5px;color:var(--ts);min-width:0;padding:2px 4px;border-radius:5px;}
+#mod-financeiro .fx-ev i,#mod-financeiro i.fx-ev{width:7px;height:7px;border-radius:50%;flex-shrink:0;display:inline-block;padding:0;}
+#mod-financeiro .fx-ev span{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#mod-financeiro .fx-ev b{font-weight:700;white-space:nowrap;font-size:10px;}
+#mod-financeiro .fx-ev.in b{color:var(--fx-grn);}
+#mod-financeiro .fx-ev.out b{color:var(--tx);}
+#mod-financeiro .fx-ev.late{background:var(--fx-redbg);}
+#mod-financeiro .fx-ev.late b,#mod-financeiro .fx-ev.late span{color:var(--fx-red);}
+#mod-financeiro .fx-ev.in.ok i,#mod-financeiro i.fx-ev.in.ok{background:var(--fx-grn);}
+#mod-financeiro .fx-ev.in.prev i,#mod-financeiro i.fx-ev.in.prev{border:1.5px solid var(--fx-grn);background:transparent;}
+#mod-financeiro .fx-ev.out.ok i,#mod-financeiro i.fx-ev.out.ok{background:var(--gold);}
+#mod-financeiro .fx-ev.out.prev i,#mod-financeiro i.fx-ev.out.prev{border:1.5px solid var(--gold);background:transparent;}
+#mod-financeiro .fx-ev.late i,#mod-financeiro i.fx-ev.late{background:var(--fx-red) !important;border:none !important;}
+#mod-financeiro .fx-ev-mais{font-size:10px;color:var(--gold-l);padding:1px 4px;}
+#mod-financeiro .fx-cal-pontos{display:none;gap:3px;flex-wrap:wrap;margin-top:auto;}
+#mod-financeiro .fx-cal-leg{display:flex;gap:16px;flex-wrap:wrap;font-size:11px;color:var(--tm);padding:12px 4px 2px;}
+#mod-financeiro .fx-cal-leg span{display:inline-flex;align-items:center;gap:6px;}
+#mod-financeiro .fx-cal-leg .fx-ev{padding:0;}
+#mod-financeiro .fx-cal-lado{display:flex;flex-direction:column;gap:14px;}
+#mod-financeiro .fx-dia-tit{font-family:'Playfair Display',serif;font-size:20px !important;font-weight:700;}
+#mod-financeiro .fx-dia-tot{display:flex;gap:18px;padding:0 16px 10px;font-size:12px;color:var(--tm);}
+#mod-financeiro .fx-dia-tot b{margin-left:4px;color:var(--tx);}
+#mod-financeiro .fx-dia-it{display:flex;align-items:flex-start;gap:10px;padding:11px 16px;border-top:1px solid var(--fx-bd2);}
+#mod-financeiro .fx-dia-it:hover{background:rgba(201,154,46,.04);}
+#mod-financeiro .fx-dia-it > i.fx-ev{margin-top:5px;}
+#mod-financeiro .fx-dia-tx{flex:1;min-width:0;}
+#mod-financeiro .fx-dia-tx .nm{font-size:12.5px;font-weight:600;color:var(--tx);}
+#mod-financeiro .fx-dia-tx .sb{font-size:11px;color:var(--tm);margin-top:1px;}
+#mod-financeiro .fx-dia-acoes{display:flex;gap:6px;align-items:center;margin-top:6px;flex-wrap:wrap;}
+#mod-financeiro .fx-dia-acoes .fx-btn.xs{margin:0;}
+#mod-financeiro .fx-dia-acoes .fx-ibtn{width:26px;height:26px;}
+#mod-financeiro .fx-dia-vl{white-space:nowrap;font-size:12.5px;}
+@media (max-width:1180px){
+  #mod-financeiro .fx-cal-layout{grid-template-columns:minmax(0,1fr);}
+  #mod-financeiro .fx-cal-resumo{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-width:760px){
+  #mod-financeiro .fx-cal{padding:8px;}
+  #mod-financeiro .fx-cal-grade,#mod-financeiro .fx-cal-sem{gap:3px;}
+  #mod-financeiro .fx-cal-sem div{padding:0;text-align:center;font-size:9px;letter-spacing:.04em;}
+  #mod-financeiro .fx-cal-cel{min-height:54px;padding:4px;align-items:center;}
+  #mod-financeiro .fx-cal-top{justify-content:center;}
+  #mod-financeiro .fx-cal-liq,#mod-financeiro .fx-cal-evs{display:none;}
+  #mod-financeiro .fx-cal-pontos{display:flex;justify-content:center;}
+  #mod-financeiro .fx-cal-res b{font-size:16px;}
+}
+#mod-financeiro .fx-cal-layout{grid-template-columns:minmax(0,1fr) 300px;}
+#mod-financeiro .fx-cal-evs .fx-ev b{display:none;}
+#mod-financeiro .fx-cal-evs .fx-ev{font-size:11px;}
+@media (min-width:1700px){#mod-financeiro .fx-cal-evs .fx-ev b{display:inline;}}
+@media (max-width:1180px){#mod-financeiro .fx-cal-layout{grid-template-columns:minmax(0,1fr);}}
+#mod-financeiro .fx-dia-tot{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+#mod-financeiro .fx-dia-tot span{display:flex;flex-direction:column;gap:2px;font-size:10px;letter-spacing:.08em;text-transform:uppercase;}
+#mod-financeiro .fx-dia-tot b{margin-left:0;font-size:14px;letter-spacing:0;text-transform:none;}
