@@ -91,7 +91,7 @@ function uxHtmlLinha(u, idx) {
       ? `<span class="ux-tel ux-falta" title="${zUiText('Telefone inválido')}">${uxIcone('alert', 's')}${zUiHtml(u.tel)} ${zUiText('(inválido)')}</span>`
       : `<span class="ux-tel ux-falta">${uxIcone('alert', 's')}${zUiText('Sem telefone')}</span>`)
     + (u.recebeWhatsapp === false ? `<span class="ux-wppoff">${uxIcone('wppoff', 's')}${zUiText('WhatsApp desligado')}</span>` : '');
-  const qtdVendas = typeof usuarioQtdVendas === 'function' ? usuarioQtdVendas(u) : 0;
+
   const cls = status === 'Inativo' ? 'is-off' : status === 'Pendente' ? 'is-pend' : '';
   return `<div class="ux-row ${cls}">
     <div class="ux-c ux-c-pessoa">
@@ -113,7 +113,7 @@ function uxHtmlLinha(u, idx) {
       <button class="ux-btn" onclick="editarUsuario(${idx})">${uxIcone('edit', 's')}<span>${zUiText('Editar')}</span></button>
       ${podeAlternar ? `<button class="ux-btn ${status === 'Inativo' ? 'ux-btn-ok' : ''}" onclick="alternarStatusUsuario(${idx})" ${statusPendente ? 'disabled' : ''}>${uxIcone('power', 's')}<span>${zUiText(rotulo)}</span></button>` : ''}
       <button class="ux-btn ux-ic" title="${zUiText('Redefinir senha')}" aria-label="${zUiText('Redefinir senha')}" onclick="abrirResetSenhaUsuario(${idx})">${uxIcone('key', 's')}<span class="ux-lbl-cel">${zUiText('Senha')}</span></button>
-      <button class="ux-btn ux-ic ux-btn-del ${qtdVendas ? 'ux-trava' : ''}" title="${zUiText(qtdVendas ? `Tem ${qtdVendas} venda${qtdVendas !== 1 ? 's' : ''}: não pode excluir, use Inativar` : 'Excluir')}" aria-label="${zUiText('Excluir')}" onclick="excluirUsuario(${idx})">${uxIcone('trash', 's')}<span class="ux-lbl-cel">${zUiText('Excluir')}</span></button>
+      <button class="ux-btn ux-ic ux-btn-del" title="${zUiText('Excluir (bloqueado para quem tem venda)')}" aria-label="${zUiText('Excluir')}" onclick="excluirUsuario(${idx})">${uxIcone('trash', 's')}<span class="ux-lbl-cel">${zUiText('Excluir')}</span></button>
     </div>
   </div>`;
 }

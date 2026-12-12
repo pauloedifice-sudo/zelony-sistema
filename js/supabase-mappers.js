@@ -192,7 +192,8 @@ function mapUsuarioOut(u){
     cpf:u.cpf||'',nasc:u.nasc||'',cep:u.cep||'',
     endereco:u.end||'',cidade:u.cidade||'',estado:u.estado||'',
     rh_contratacao:!!u.rhContratacao,
-    recebe_whatsapp:u.recebeWhatsapp!==false,
+    // só envia quando o cadastro carregado trouxe o campo (evita religar quem desligou com um objeto antigo)
+    ...(u&&typeof u.recebeWhatsapp==='boolean'?{recebe_whatsapp:u.recebeWhatsapp}:{}),
     data_ativacao:normalizarDataUsuarioCampo(u.dataAtivacao||'')||null,
     data_inativacao:normalizarDataUsuarioCampo(u.dataInativacao||'')||null,
     historico_status:normalizarUsuarioHistoricoStatus(u.historicoStatus||[])

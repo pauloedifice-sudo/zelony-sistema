@@ -33,7 +33,7 @@ function contexto(extra = {}) {
 test('telefone valido exige DDD + 8 ou 9 digitos', () => {
   const c = contexto();
   ['(41) 99812-3344', '41998123344', '+55 41 99812-3344', '(41) 3333-4444'].forEach(t => assert.equal(c.usuarioTelefoneValido(t), true, t));
-  ['0', '', '99812-3344', '(041) 99812-3344', '12345', null].forEach(t => assert.equal(c.usuarioTelefoneValido(t), false, String(t)));
+  ['0', '', '99812-3344', '12345', '041 99812-3344', null].forEach(t => assert.equal(c.usuarioTelefoneValido(t), false, String(t)));
 });
 
 test('cadastro incompleto aponta telefone, conta e Pix', () => {
@@ -64,11 +64,17 @@ test('recebe_whatsapp: so grava false quando desligado e nao sobrescreve quando 
   assert.equal(ctx.mapUsuarioIn({ recebe_whatsapp: true }).recebeWhatsapp, true);
   assert.equal('recebeWhatsapp' in ctx.mapUsuarioIn({}), false);
   assert.equal(ctx.mapUsuarioOut({ recebeWhatsapp: false }).recebe_whatsapp, false);
-  assert.equal(ctx.mapUsuarioOut({}).recebe_whatsapp, true);
+  assert.equal('recebe_whatsapp' in ctx.mapUsuarioOut({}), false);
+  assert.equal(ctx.mapUsuarioOut({ recebeWhatsapp: true }).recebe_whatsapp, true);
 });
 
 test('zapi-venda-etapa nao envia para quem desligou o WhatsApp', () => {
   assert.match(etapaSource, /\.select\("\*"\)/);
   assert.equal((etapaSource.match(/whatsapp_desligado: \w+Usuario\.recebe_whatsapp === false/g) || []).length, 5);
   assert.match(etapaSource, /if \(!active \|\| whatsappDesligado\)/);
+});
+
+test('lista nao conta vendas por linha (render rapido)', () => {
+  const visual = fs.readFileSync(path.join(root, 'js/usuarios-visual.js'), 'utf8');
+  assert.doesNotMatch(sourceFunction(visual, 'uxHtmlLinha'), /usuarioQtdVendas/);
 });
