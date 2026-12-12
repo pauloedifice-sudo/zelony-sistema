@@ -49,7 +49,7 @@ const CONVITE_URL_PUBLICA = 'https://www.zelonyimoveisapp.com.br/';
 // novo domínio, ela pode responder com o link antigo do Netlify. Aceitamos
 // as duas origens aqui para o convite não quebrar durante a transição.
 const CONVITE_ORIGENS_ACEITAS = ['https://www.zelonyimoveisapp.com.br', 'https://zelony-sistema.netlify.app'];
-const CONVITE_CLIENT_VERSION = '20261212.2';
+const CONVITE_CLIENT_VERSION = '20261212.3';
 const CONVITES_PENDENTES = {};
 const EXCLUSOES_PENDENTES = {};
 const STATUS_PENDENTES_USUARIOS = {};
@@ -140,7 +140,7 @@ function montarPayloadEmailConvite({ nome, email, perfil, equipe, rhContratacao,
   };
 }
 
-// Telefone brasileiro: DDD + 8 ou 9 dígitos (aceita +55 na frente).
+// Telefone brasileiro: DDD + 8 ou 9 dígitos (aceita +55 na frente). Mesma regra do envio na Z-API (normalizePhoneToZapi).
 function usuarioTelefoneValido(tel) {
   let digitos = String(tel || '').replace(/\D/g, '');
   if (digitos.length >= 12 && digitos.startsWith('55')) digitos = digitos.slice(2);
