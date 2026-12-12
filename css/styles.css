@@ -8811,3 +8811,274 @@ tr:hover td{
   #mod-usuarios .ux-eu-grid{grid-template-columns:1fr;}
   #mod-usuarios .ux-aviso-acoes{width:100%;display:grid;grid-template-columns:1fr 1fr;}
 }
+
+/* ===================== FINANÇAS PESSOAIS (pf-*) ===================== */
+#mod-financas-pessoais{--pf-card:#161616;--pf-card2:#1C1C1C;--pf-card3:#262626;--pf-bd2:rgba(255,255,255,.06);--pf-red:#E0705A;--pf-redbg:rgba(224,112,90,.12);--pf-redbd:rgba(224,112,90,.38);--pf-amb:#E5B04A;--pf-ambbg:rgba(229,176,74,.12);--pf-ambbd:rgba(229,176,74,.36);--pf-grn:#4CC38A;--pf-grnbg:rgba(76,195,138,.12);--pf-grnbd:rgba(76,195,138,.34);--pf-blu:#7FA8F0;--pf-blubg:rgba(127,168,240,.10);--pf-blubd:rgba(127,168,240,.32);--pf-goldbg:rgba(201,154,46,.12);--pf-goldbd:rgba(201,154,46,.32);}
+#financas-pessoais-content{padding:18px 22px 40px !important;position:relative;}
+#mod-financas-pessoais .pf-wrap,#mod-financas-pessoais .pf-modal{font-size:13px;}
+#mod-financas-pessoais .pf-wrap{display:flex;flex-direction:column;gap:14px;font-family:'Inter',sans-serif;color:var(--tx);}
+#mod-financas-pessoais .pf-wrap > *{flex-shrink:0;}
+#mod-financas-pessoais .pf-i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;}
+#mod-financas-pessoais .grn{color:var(--pf-grn) !important;}
+#mod-financas-pessoais .red{color:var(--pf-red) !important;}
+#mod-financas-pessoais .amb{color:var(--pf-amb) !important;}
+#mod-financas-pessoais .gold{color:var(--gold-l) !important;}
+#mod-financas-pessoais .muted{color:var(--tm) !important;}
+#mod-financas-pessoais .r{text-align:right;}
+#mod-financas-pessoais b{font-weight:600;color:inherit;}
+#mod-financas-pessoais .pf-top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+#mod-financas-pessoais .pf-kick{font-size:10px;letter-spacing:.16em;color:var(--gold);font-weight:700;text-transform:uppercase;}
+#mod-financas-pessoais .pf-h1{font-family:'Playfair Display',serif;font-size:26px;font-weight:700;color:var(--tx);margin-top:2px;line-height:1.1;}
+#mod-financas-pessoais .pf-h1.sm{font-size:21px;}
+#mod-financas-pessoais .pf-top-acoes,#mod-financas-pessoais .pf-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+#mod-financas-pessoais .pf-row.end{justify-content:flex-end;}
+#mod-financas-pessoais .pf-row.between,#mod-financas-pessoais .pf-between{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+#mod-financas-pessoais .pf-between.end{align-items:flex-end;}
+#mod-financas-pessoais .pf-row-xs{display:flex;gap:4px;justify-content:flex-end;}
+#mod-financas-pessoais .pf-col{display:flex;flex-direction:column;gap:14px;min-width:0;}
+#mod-financas-pessoais .pf-mnav{display:inline-flex;align-items:center;background:#111;border:1px solid var(--bd);border-radius:10px;overflow:hidden;}
+#mod-financas-pessoais .pf-mnav button{background:transparent;border:none;color:var(--ts);padding:8px 11px;cursor:pointer;display:flex;align-items:center;}
+#mod-financas-pessoais .pf-mnav button:hover{color:var(--gold-l);}
+#mod-financas-pessoais .pf-mnav b{padding:8px 14px;border-left:1px solid var(--bd);border-right:1px solid var(--bd);font-size:12.5px;white-space:nowrap;}
+#mod-financas-pessoais .pf-btn{display:inline-flex;align-items:center;gap:7px;padding:10px 16px;border-radius:10px;font-weight:600;font-size:12.5px;border:1px solid var(--bd);background:var(--pf-card);color:var(--ts);cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;}
+#mod-financas-pessoais .pf-btn:hover{border-color:var(--pf-goldbd);color:var(--gold-l);}
+#mod-financas-pessoais .pf-btn:disabled{opacity:.55;cursor:default;}
+#mod-financas-pessoais .pf-btn.gold{background:linear-gradient(180deg,#D9AE48,#B98A25) !important;color:#1A1406 !important;border:none !important;box-shadow:0 6px 20px rgba(201,154,46,.25);}
+#mod-financas-pessoais .pf-btn.gold *{color:#1A1406 !important;}
+#mod-financas-pessoais .pf-btn.gold:hover{filter:brightness(1.06);color:#1A1406 !important;}
+#mod-financas-pessoais .pf-btn.red{color:var(--pf-red);border-color:var(--pf-redbd);}
+#mod-financas-pessoais .pf-btn.sm{padding:7px 12px;font-size:12px;border-radius:8px;}
+#mod-financas-pessoais .pf-btn.xs{padding:4px 10px;font-size:11px;border-radius:7px;}
+#mod-financas-pessoais .pf-ibtn{width:30px;height:30px;border-radius:8px;border:1px solid var(--bd);background:var(--pf-card);display:inline-flex;align-items:center;justify-content:center;color:var(--ts);cursor:pointer;flex-shrink:0;}
+#mod-financas-pessoais .pf-ibtn:hover{color:var(--gold-l);border-color:var(--pf-goldbd);}
+#mod-financas-pessoais .pf-ibtn .pf-i{width:14px;height:14px;}
+#mod-financas-pessoais .pf-privbar{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ts);background:var(--pf-blubg);border:1px solid var(--pf-blubd);border-radius:10px;padding:7px 12px;}
+#mod-financas-pessoais .pf-privbar .pf-i{color:var(--pf-blu);width:14px;height:14px;}
+#mod-financas-pessoais .pf-tabs{display:flex;gap:2px;border-bottom:1px solid var(--pf-bd2);overflow-x:auto;scrollbar-width:none;}
+#mod-financas-pessoais .pf-tabs button{background:transparent;border:none;border-bottom:2px solid transparent;padding:10px 14px;font-size:12.5px;color:var(--tm);font-weight:500;display:flex;gap:7px;align-items:center;cursor:pointer;white-space:nowrap;}
+#mod-financas-pessoais .pf-tabs button:hover{color:var(--ts);}
+#mod-financas-pessoais .pf-tabs button.on{color:var(--gold-l);border-bottom-color:var(--gold);}
+#mod-financas-pessoais .pf-tabs button.dir{margin-left:auto;}
+#mod-financas-pessoais .pf-tabs .pf-i{width:15px;height:15px;}
+#mod-financas-pessoais .pf-card{background:var(--pf-card);border:1px solid var(--pf-bd2);border-radius:14px;min-width:0;}
+#mod-financas-pessoais .pf-tbl-wrap{overflow:hidden;}
+#mod-financas-pessoais .pf-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px 8px;flex-wrap:wrap;}
+#mod-financas-pessoais .pf-hd .t{font-weight:600;font-size:13.5px;}
+#mod-financas-pessoais .pf-hd .s{font-size:11px;color:var(--tm);margin-top:2px;}
+#mod-financas-pessoais .pf-pad{padding:6px 16px 16px;}
+#mod-financas-pessoais .pf-vazio{padding:18px 16px;color:var(--tm);font-size:12.5px;line-height:1.5;}
+#mod-financas-pessoais .pf-grid2{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:14px;}
+#mod-financas-pessoais .pf-grid2.g15{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);}
+#mod-financas-pessoais .pf-grid2e{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;}
+#mod-financas-pessoais .pf-grid-contas{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(280px,1fr);gap:14px;align-items:start;}
+#mod-financas-pessoais .pf-grid-cal{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(280px,1fr);gap:14px;align-items:start;}
+#mod-financas-pessoais .pf-chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:600;border:1px solid var(--bd);color:var(--ts);background:var(--pf-card2);white-space:nowrap;}
+#mod-financas-pessoais .pf-chip .pf-i{width:12px;height:12px;}
+#mod-financas-pessoais .pf-chip.gold{color:var(--gold-l) !important;background:var(--pf-goldbg);border-color:var(--pf-goldbd);}
+#mod-financas-pessoais .pf-chip.grn{background:var(--pf-grnbg);border-color:var(--pf-grnbd);}
+#mod-financas-pessoais .pf-chip.red{background:var(--pf-redbg);border-color:var(--pf-redbd);}
+#mod-financas-pessoais .pf-chip.amb{color:var(--pf-amb);background:var(--pf-ambbg);border-color:var(--pf-ambbd);}
+#mod-financas-pessoais .pf-chip.blu{color:var(--pf-blu);background:var(--pf-blubg);border-color:var(--pf-blubd);}
+#mod-financas-pessoais .pf-dot{width:7px;height:7px;border-radius:50%;display:inline-block;margin-right:6px;}
+#mod-financas-pessoais .pf-kpis{display:grid;grid-template-columns:1.3fr repeat(3,minmax(0,1fr)) 1.15fr;gap:12px;}
+#mod-financas-pessoais .pf-kpis.k4{grid-template-columns:1.3fr repeat(3,minmax(0,1fr));}
+#mod-financas-pessoais .pf-kpi{background:var(--pf-card);border:1px solid var(--pf-bd2);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-width:0;}
+#mod-financas-pessoais .pf-kpi.acc{border-color:var(--pf-goldbd);background:linear-gradient(180deg,rgba(201,154,46,.10),var(--pf-card));}
+#mod-financas-pessoais .pf-kpi .l{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--tm);font-weight:600;}
+#mod-financas-pessoais .pf-kpi .v{font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#mod-financas-pessoais .pf-kpi.acc .v{font-size:23px;}
+#mod-financas-pessoais .pf-kpi .f{font-size:11px;color:var(--tm);line-height:1.4;}
+#mod-financas-pessoais .pf-prog{height:14px;border-radius:8px;background:var(--pf-card3);overflow:hidden;width:100%;}
+#mod-financas-pessoais .pf-prog.sm{height:7px;}
+#mod-financas-pessoais .pf-prog i{display:block;height:100%;background:linear-gradient(90deg,#B98A25,#E8C46A);border-radius:8px;}
+#mod-financas-pessoais .pf-marks{display:flex;justify-content:space-between;font-size:10.5px;color:var(--tm);margin-top:6px;}
+#mod-financas-pessoais .pf-marks span{color:var(--tm);}
+#mod-financas-pessoais .pf-mbar{display:flex;height:30px;border-radius:9px;overflow:hidden;margin:8px 0 10px;background:var(--pf-card3);}
+#mod-financas-pessoais .pf-mbar i{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:11px;font-weight:700;color:#121212;white-space:nowrap;overflow:hidden;}
+#mod-financas-pessoais .pf-mbar i.cl{color:#F8F3E7;}
+#mod-financas-pessoais .pf-mleg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+#mod-financas-pessoais .pf-mleg.c3{grid-template-columns:repeat(3,minmax(0,1fr));}
+#mod-financas-pessoais .pf-mleg > div{background:var(--pf-card2);border:1px solid var(--pf-bd2);border-radius:10px;padding:9px 11px;min-width:0;}
+#mod-financas-pessoais .pf-mleg small{display:flex;align-items:center;font-size:10.5px;color:var(--tm);text-transform:uppercase;letter-spacing:.06em;font-weight:600;}
+#mod-financas-pessoais .pf-mleg b{display:block;font-size:15px;margin-top:3px;}
+#mod-financas-pessoais .pf-mleg span{font-size:11px;color:var(--tm);}
+#mod-financas-pessoais .pf-tip{display:flex;gap:10px;align-items:flex-start;background:var(--pf-goldbg);border:1px solid var(--pf-goldbd);border-radius:10px;padding:10px 12px;font-size:12px;color:var(--ts);line-height:1.5;margin-top:12px;}
+#mod-financas-pessoais .pf-col > .pf-tip,#mod-financas-pessoais .pf-form .pf-tip,#mod-financas-pessoais .pf-modal > .pf-tip{margin-top:0;}
+#mod-financas-pessoais .pf-tip *{color:inherit;}
+#mod-financas-pessoais .pf-tip .pf-i{color:var(--gold-l);margin-top:1px;width:15px;height:15px;}
+#mod-financas-pessoais .pf-tip.red{background:var(--pf-redbg);border-color:var(--pf-redbd);}
+#mod-financas-pessoais .pf-tip.red .pf-i{color:var(--pf-red);}
+#mod-financas-pessoais .pf-tip .red{color:var(--pf-red) !important;}
+#mod-financas-pessoais .pf-hb{display:flex;flex-direction:column;gap:11px;}
+#mod-financas-pessoais .pf-hb .ln{display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px;gap:8px;}
+#mod-financas-pessoais .pf-hb .ln span{display:flex;align-items:center;gap:4px;}
+#mod-financas-pessoais .pf-hb .tr{height:8px;background:var(--pf-card3);border-radius:6px;overflow:hidden;}
+#mod-financas-pessoais .pf-hb .tr i{display:block;height:100%;border-radius:6px;background:var(--gold);}
+#mod-financas-pessoais .pf-hb .tr i.over{background:var(--pf-red);}
+#mod-financas-pessoais .pf-hb .tr i.ok{background:var(--pf-grn);}
+#mod-financas-pessoais .pf-ring{display:flex;gap:18px;align-items:center;}
+#mod-financas-pessoais .pf-ring-lg{display:flex;flex-direction:column;gap:8px;flex:1;min-width:0;}
+#mod-financas-pessoais .pf-ring-lg > div{display:flex;justify-content:space-between;font-size:12px;gap:10px;}
+#mod-financas-pessoais .pf-ring-lg > div.div{border-top:1px solid var(--pf-bd2);padding-top:8px;}
+#mod-financas-pessoais .pf-ring-lg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:7px;}
+#mod-financas-pessoais .pf-donut{flex-shrink:0;}
+#mod-financas-pessoais .pf-donut-s{fill:#9A958A;font-size:8.5px;font-family:'Inter',sans-serif;}
+#mod-financas-pessoais .pf-donut-v{fill:#F8F3E7;font-size:14px;font-weight:700;font-family:'Inter',sans-serif;}
+#mod-financas-pessoais .pf-legend{display:flex;gap:14px;font-size:11px;color:var(--tm);align-items:center;}
+#mod-financas-pessoais .pf-legend span{color:var(--tm);}
+#mod-financas-pessoais .pf-legend i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px;}
+#mod-financas-pessoais .pf-grade{stroke:rgba(255,255,255,.06);}
+#mod-financas-pessoais .pf-eixo{fill:#9A958A;font-size:10px;font-family:'Inter',sans-serif;}
+#mod-financas-pessoais .pf-eixo2{fill:#D9CDB4;font-size:10.5px;font-family:'Inter',sans-serif;}
+#mod-financas-pessoais .pf-eixo-gold{fill:#E8C46A;font-size:10.5px;font-family:'Inter',sans-serif;}
+#mod-financas-pessoais .pf-b-in{fill:#4CC38A;}
+#mod-financas-pessoais .pf-b-out{fill:#8C6D27;}
+#mod-financas-pessoais .pf-ag-it{display:flex;align-items:center;gap:11px;padding:10px 16px;border-top:1px solid var(--pf-bd2);}
+#mod-financas-pessoais .pf-ag-dt{width:42px;text-align:center;border-radius:8px;background:var(--pf-card2);padding:4px 0;border:1px solid var(--pf-bd2);flex-shrink:0;}
+#mod-financas-pessoais .pf-ag-dt b{display:block;font-size:14px;}
+#mod-financas-pessoais .pf-ag-dt small{font-size:9px;color:var(--tm);text-transform:uppercase;}
+#mod-financas-pessoais .pf-ag-dt.late{border-color:var(--pf-redbd);background:var(--pf-redbg);}
+#mod-financas-pessoais .pf-ag-dt.late b{color:var(--pf-red);}
+#mod-financas-pessoais .pf-ag-ic{width:34px;height:34px;border-radius:9px;background:var(--pf-card2);border:1px solid var(--pf-bd2);display:flex;align-items:center;justify-content:center;color:var(--pf-grn);flex-shrink:0;}
+#mod-financas-pessoais .pf-ag-tx{flex:1;min-width:0;cursor:pointer;}
+#mod-financas-pessoais .pf-ag-tx .nm{font-weight:600;font-size:12.5px;}
+#mod-financas-pessoais .pf-ag-tx .sb,#mod-financas-pessoais .pf-ag-vl .sb{font-size:11px;color:var(--tm);}
+#mod-financas-pessoais .pf-ag-vl{margin-left:auto;text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px;white-space:nowrap;}
+#mod-financas-pessoais .pf-seg{display:inline-flex;background:#111;border:1px solid var(--bd);border-radius:10px;padding:3px;gap:2px;}
+#mod-financas-pessoais .pf-seg.wrap{flex-wrap:wrap;}
+#mod-financas-pessoais .pf-seg.full{display:flex;}
+#mod-financas-pessoais .pf-seg.full button{flex:1;}
+#mod-financas-pessoais .pf-seg button{padding:7px 14px;border-radius:7px;font-size:12px;color:var(--tm);font-weight:500;background:transparent;border:1px solid transparent;cursor:pointer;white-space:nowrap;}
+#mod-financas-pessoais .pf-seg button.on{background:var(--pf-goldbg);color:var(--gold-l);border-color:var(--pf-goldbd);}
+#mod-financas-pessoais .pf-input{display:flex;align-items:center;gap:8px;background:#111;border:1px solid var(--bd);border-radius:10px;padding:0 12px;color:var(--tm);}
+#mod-financas-pessoais .pf-input input{background:transparent !important;border:none !important;box-shadow:none !important;outline:none;color:var(--tx);font-size:12.5px;padding:9px 0;width:100%;}
+#mod-financas-pessoais .pf-busca{width:280px;max-width:100%;}
+#mod-financas-pessoais .pf-tbl{width:100%;border-collapse:collapse;}
+#mod-financas-pessoais .pf-tbl th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);text-align:left;padding:10px;background:rgba(201,154,46,.05);font-weight:700;border:none;position:static;white-space:nowrap;}
+#mod-financas-pessoais .pf-tbl th.r{text-align:right;}
+#mod-financas-pessoais .pf-tbl td{padding:10px;border-top:1px solid var(--pf-bd2);font-size:12.5px;white-space:nowrap;background:transparent;}
+#mod-financas-pessoais .pf-tbl tr:hover td{background:rgba(255,255,255,.02);}
+#mod-financas-pessoais .pf-tbl tr.off td{opacity:.55;}
+#mod-financas-pessoais .pf-tbl .pf-grp td{background:rgba(255,255,255,.02);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);font-weight:700;padding-top:9px;padding-bottom:9px;}
+#mod-financas-pessoais .pf-tbl .pf-tot td{background:rgba(201,154,46,.05);}
+#mod-financas-pessoais .pf-tbl .pf-tot.sobra td{background:rgba(76,195,138,.06);}
+#mod-financas-pessoais .pf-desc{cursor:pointer;white-space:normal !important;min-width:160px;}
+#mod-financas-pessoais .pf-desc b{display:block;}
+#mod-financas-pessoais .pf-desc small{display:block;font-size:11px;color:var(--tm);margin-top:1px;}
+#mod-financas-pessoais .pf-cat{display:flex;flex-direction:column;line-height:1.2;}
+#mod-financas-pessoais .pf-cat small{font-size:10px;color:var(--tm);letter-spacing:.04em;text-transform:uppercase;}
+#mod-financas-pessoais .pf-acoes{display:flex;gap:5px;justify-content:flex-end;align-items:center;}
+#mod-financas-pessoais .pf-ck{width:19px;height:19px;border-radius:5px;border:1.5px solid var(--tm);display:inline-block;vertical-align:middle;background:transparent;cursor:pointer;position:relative;flex-shrink:0;padding:0;}
+#mod-financas-pessoais .pf-ck.on{background:var(--pf-grn);border-color:var(--pf-grn);}
+#mod-financas-pessoais .pf-ck.on:after{content:'';position:absolute;left:5px;top:1px;width:5px;height:10px;border:solid #0b0b0b;border-width:0 2px 2px 0;transform:rotate(45deg);}
+#mod-financas-pessoais .pf-resumo{display:flex;flex-direction:column;gap:9px;font-size:12.5px;}
+#mod-financas-pessoais .pf-resumo > div{display:flex;justify-content:space-between;gap:10px;}
+#mod-financas-pessoais .pf-resumo .sep{height:1px;background:var(--pf-bd2);}
+#mod-financas-pessoais .pf-resumo .big{font-size:15px;}
+#mod-financas-pessoais .pf-scroll{overflow-x:auto;}
+#mod-financas-pessoais .pf-rel td,#mod-financas-pessoais .pf-rel th{padding:8px 9px;font-size:12px;}
+#mod-financas-pessoais .pf-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;}
+#mod-financas-pessoais .pf-cal-h{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);font-weight:700;text-align:center;padding:6px 0;}
+#mod-financas-pessoais .pf-cal-d{min-height:84px;background:var(--pf-card2);border:1px solid var(--pf-bd2);border-radius:10px;padding:7px 8px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;cursor:pointer;text-align:left;font-family:'Inter',sans-serif;}
+#mod-financas-pessoais .pf-cal-d.vazio{background:transparent;border-color:transparent;cursor:default;}
+#mod-financas-pessoais .pf-cal-d:hover:not(.vazio){border-color:var(--pf-goldbd);}
+#mod-financas-pessoais .pf-cal-d.hoje{border-color:var(--gold);}
+#mod-financas-pessoais .pf-cal-d.sel{background:var(--pf-goldbg);border-color:var(--gold);}
+#mod-financas-pessoais .pf-cal-d.late{box-shadow:inset 0 -3px 0 var(--pf-red);}
+#mod-financas-pessoais .pf-cal-d .n{font-size:12px;font-weight:700;margin-bottom:2px;}
+#mod-financas-pessoais .pf-cal-d .e{font-size:10.5px;color:var(--pf-grn);font-weight:600;}
+#mod-financas-pessoais .pf-cal-d .s{font-size:10.5px;color:var(--ts);font-weight:600;}
+#mod-financas-pessoais .pf-cal-d .q{font-size:9.5px;color:var(--tm);margin-top:auto;}
+#mod-financas-pessoais .pf-res-main{padding:20px 22px;display:flex;flex-direction:column;gap:14px;border-color:var(--pf-goldbd);}
+#mod-financas-pessoais .pf-sec-t{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:700;}
+#mod-financas-pessoais .pf-big{font-size:30px;font-weight:700;}
+#mod-financas-pessoais .pf-big-s{font-size:16px;font-weight:500;}
+#mod-financas-pessoais .pf-txt{font-size:12.5px;color:var(--ts);line-height:1.55;}
+#mod-financas-pessoais .pf-txt b{color:var(--tx);}
+#mod-financas-pessoais .pf-cats{padding:0 16px 14px;display:flex;flex-direction:column;gap:12px;}
+#mod-financas-pessoais .pf-cat-gt{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);font-weight:700;margin-bottom:4px;}
+#mod-financas-pessoais .pf-cat-it{display:flex;align-items:center;gap:8px;padding:5px 0;border-top:1px solid var(--pf-bd2);font-size:12.5px;}
+#mod-financas-pessoais .pf-cat-it > span:first-child{flex:1;cursor:pointer;}
+#mod-financas-pessoais .pf-cat-it .pf-ibtn{width:26px;height:26px;}
+#mod-financas-pessoais .pf-bloq{display:flex;gap:12px;align-items:center;margin-top:20px;}
+#mod-financas-pessoais .pf-bloq .pf-i{width:22px;height:22px;color:var(--pf-blu);}
+#mod-financas-pessoais .pf-carregando{min-height:50vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;}
+#mod-financas-pessoais .pf-spinner{width:34px;height:34px;border-radius:50%;border:3px solid rgba(201,154,46,.2);border-top-color:var(--gold);animation:pfGira 0.8s linear infinite;}
+@keyframes pfGira{to{transform:rotate(360deg);}}
+#mod-financas-pessoais .pf-erro{display:flex;gap:12px;align-items:center;background:var(--pf-redbg);border:1px solid var(--pf-redbd);border-radius:12px;padding:14px 16px;}
+#mod-financas-pessoais .pf-erro .pf-i{color:var(--pf-red);width:20px;height:20px;}
+/* modais */
+#mod-financas-pessoais .pf-modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:center;justify-content:center;z-index:900;padding:16px;}
+#mod-financas-pessoais .pf-modal{width:100%;max-height:calc(100vh - 32px);overflow-y:auto;background:#141414;border:1px solid var(--pf-goldbd);border-radius:16px;padding:22px;display:flex;flex-direction:column;gap:15px;box-shadow:0 30px 80px rgba(0,0,0,.6);}
+#mod-financas-pessoais .pf-form{display:flex;flex-direction:column;gap:14px;}
+#mod-financas-pessoais .pf-fld{display:flex;flex-direction:column;gap:6px;min-width:0;}
+#mod-financas-pessoais .pf-fld > label{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--tm);font-weight:600;}
+#mod-financas-pessoais .pf-in{background:#111;border:1px solid var(--bd);border-radius:10px;padding:10px 12px;color:var(--tx);font-size:13px;font-family:'Inter',sans-serif;outline:none;width:100%;-webkit-appearance:none;appearance:none;min-height:40px;}
+#mod-financas-pessoais select.pf-in{background-image:linear-gradient(45deg,transparent 50%,#9A958A 50%),linear-gradient(135deg,#9A958A 50%,transparent 50%);background-position:calc(100% - 16px) 17px,calc(100% - 11px) 17px;background-size:5px 5px;background-repeat:no-repeat;padding-right:30px;}
+#mod-financas-pessoais .pf-in:focus{border-color:var(--gold);}
+#mod-financas-pessoais .pf-in.big{font-size:19px;font-weight:700;}
+#mod-financas-pessoais .pf-in option,#mod-financas-pessoais .pf-in optgroup{background:#161616;color:var(--tx);}
+#mod-financas-pessoais .pf-g2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+#mod-financas-pessoais .pf-g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+#mod-financas-pessoais .pf-typ{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+#mod-financas-pessoais .pf-typ button,#mod-financas-pessoais .pf-opt button{border:1px solid var(--bd);border-radius:11px;padding:10px 12px;background:var(--pf-card2);text-align:left;cursor:pointer;font-family:'Inter',sans-serif;}
+#mod-financas-pessoais .pf-typ b{display:block;font-size:13px;}
+#mod-financas-pessoais .pf-typ span{font-size:11px;color:var(--tm);}
+#mod-financas-pessoais .pf-typ button.on.red{border-color:var(--pf-redbd);background:var(--pf-redbg);}
+#mod-financas-pessoais .pf-typ button.on.grn{border-color:var(--pf-grnbd);background:var(--pf-grnbg);}
+#mod-financas-pessoais .pf-typ button.on.gold{border-color:var(--pf-goldbd);background:var(--pf-goldbg);}
+#mod-financas-pessoais .pf-opt{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;}
+#mod-financas-pessoais .pf-opt button{font-size:12px;color:var(--ts);}
+#mod-financas-pessoais .pf-opt button.on{border-color:var(--pf-goldbd);background:var(--pf-goldbg);color:var(--gold-l);}
+#mod-financas-pessoais .pf-opt small{display:block;color:var(--tm);font-size:10.5px;margin-top:2px;}
+#mod-financas-pessoais .pf-checks{display:flex;flex-direction:column;gap:6px;}
+#mod-financas-pessoais .pf-check{display:flex;align-items:center;gap:10px;background:transparent;border:none;text-align:left;cursor:pointer;padding:4px 0;font-size:12.5px;flex-wrap:wrap;}
+#mod-financas-pessoais .pf-check .pf-ck{pointer-events:none;}
+#mod-financas-pessoais .pf-saldos{display:flex;flex-direction:column;gap:8px;}
+#mod-financas-pessoais .pf-saldo-it{display:grid;grid-template-columns:1fr 160px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--pf-bd2);}
+#mod-financas-pessoais .pf-saldo-it small{display:block;font-size:11px;color:var(--tm);}
+#mod-financas-pessoais .pf-hist{max-height:50vh;overflow-y:auto;border-bottom:1px solid var(--pf-bd2);}
+#mod-financas-pessoais .pf-fab{display:none;}
+@media (max-width:1280px){
+  #mod-financas-pessoais .pf-kpis{grid-template-columns:repeat(3,minmax(0,1fr));}
+  #mod-financas-pessoais .pf-kpis .pf-kpi.acc{grid-column:span 3;}
+  #mod-financas-pessoais .pf-kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr));}
+  #mod-financas-pessoais .pf-kpis.k4 .pf-kpi.acc{grid-column:auto;}
+  #mod-financas-pessoais .pf-grid-contas,#mod-financas-pessoais .pf-grid-cal{grid-template-columns:1fr;}
+  #mod-financas-pessoais .pf-tbl-wrap{overflow-x:auto;}
+}
+@media (max-width:980px){
+  #mod-financas-pessoais .pf-grid2,#mod-financas-pessoais .pf-grid2.g15,#mod-financas-pessoais .pf-grid2e{grid-template-columns:1fr;}
+  #mod-financas-pessoais .pf-mleg{grid-template-columns:repeat(2,minmax(0,1fr));}
+}
+@media (max-width:640px){
+  #financas-pessoais-content{padding:14px 12px 90px !important;}
+  #mod-financas-pessoais .pf-h1{font-size:22px;}
+  #mod-financas-pessoais .pf-top-acoes .pf-btn.gold{display:none;}
+  #mod-financas-pessoais .pf-kpis,#mod-financas-pessoais .pf-kpis.k4{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;}
+  #mod-financas-pessoais .pf-kpis .pf-kpi.acc{grid-column:span 2;}
+  #mod-financas-pessoais .pf-mbar i{font-size:10px;}
+  #mod-financas-pessoais .pf-kpi .v{font-size:17px;}
+  #mod-financas-pessoais .pf-tabs button{padding:9px 10px;font-size:12px;}
+  #mod-financas-pessoais .pf-tabs button .pf-i{display:none;}
+  #mod-financas-pessoais .pf-tabs button.dir{margin-left:0;}
+  #mod-financas-pessoais .pf-ring{flex-direction:column;align-items:stretch;}
+  #mod-financas-pessoais .pf-ring .pf-donut{align-self:center;}
+  #mod-financas-pessoais .pf-mleg.c3{grid-template-columns:1fr;}
+  #mod-financas-pessoais .pf-g2,#mod-financas-pessoais .pf-g3,#mod-financas-pessoais .pf-typ,#mod-financas-pessoais .pf-opt{grid-template-columns:1fr;}
+  #mod-financas-pessoais .pf-cal{gap:3px;}
+  #mod-financas-pessoais .pf-cal-d{min-height:52px;padding:4px;}
+  #mod-financas-pessoais .pf-cal-d .q{display:none;}
+  #mod-financas-pessoais .pf-cal-d .e,#mod-financas-pessoais .pf-cal-d .s{font-size:9px;}
+  #mod-financas-pessoais .pf-big{font-size:24px;}
+  #mod-financas-pessoais .pf-modal{padding:16px;}
+  #mod-financas-pessoais .pf-saldo-it{grid-template-columns:1fr;}
+  #mod-financas-pessoais .pf-busca{width:100%;}
+  #mod-financas-pessoais .pf-fab{display:inline-flex;position:fixed;right:16px;bottom:18px;z-index:800;align-items:center;gap:7px;padding:14px 20px;border-radius:999px;border:none;font-weight:700;font-size:13px;background:linear-gradient(180deg,#D9AE48,#B98A25);color:#1A1406 !important;box-shadow:0 10px 26px rgba(0,0,0,.45);cursor:pointer;}
+  #mod-financas-pessoais .pf-fab *{color:#1A1406 !important;}
+}
+#mod-financas-pessoais .pf-ver-todas{display:block;width:100%;padding:10px 16px;border:none;border-top:1px solid var(--pf-bd2);background:transparent;color:var(--gold-l);font-size:12px;font-weight:600;cursor:pointer;text-align:center;}
+#mod-financas-pessoais .pf-cat-pills{display:flex;flex-wrap:wrap;gap:6px;}
+#mod-financas-pessoais .pf-cat-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;border:1px solid var(--bd);background:var(--pf-card2);font-size:12px;color:var(--ts);cursor:pointer;font-family:'Inter',sans-serif;}
+#mod-financas-pessoais .pf-cat-pill:hover{border-color:var(--pf-goldbd);color:var(--gold-l);}
+#mod-financas-pessoais .pf-cat-pill small{font-size:10.5px;color:var(--gold-l);font-weight:600;}

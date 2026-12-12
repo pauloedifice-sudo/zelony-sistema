@@ -337,6 +337,7 @@ function renderizarModulosBaseApp(){
   if(!document.getElementById('mod-reembolsos-ato')?.classList.contains('hidden')&&typeof renderReembolsosAto==='function') renderReembolsosAto();
   if(!document.getElementById('mod-folha-pagamento')?.classList.contains('hidden')&&typeof renderFolhaPagamento==='function') renderFolhaPagamento();
   if(typeof folhaPreCarregar==='function') folhaPreCarregar();
+  if(typeof pfVerificarAcesso==='function'&&!pfPodeAcessar()) pfVerificarAcesso();
   if(!document.getElementById('mod-conta-ato')?.classList.contains('hidden')&&typeof renderContaAto==='function') renderContaAto();
   if(!document.getElementById('mod-dashboard')?.classList.contains('hidden')&&typeof renderDashboard==='function') renderDashboard();
   if(!document.getElementById('mod-rh')?.classList.contains('hidden')&&typeof renderRhDashboard==='function') renderRhDashboard();
@@ -526,6 +527,7 @@ function usuarioSelfServiceLimparSessao(){
   if(typeof folhaResetarCargaProtegida==='function') folhaResetarCargaProtegida();
   if(typeof atoResetarCargaProtegida==='function') atoResetarCargaProtegida();
   if(typeof catoResetarCargaProtegida==='function') catoResetarCargaProtegida();
+  if(typeof pfLimpar==='function') pfLimpar();
 }
 
 async function usuarioSelfServiceEncerrarSessao(){
