@@ -1989,6 +1989,455 @@ async function getAtoAccountReceiptUrl(req: Request, body: Record<string, unknow
   return jsonResponse({ ok: true, url: data.signedUrl, nome: comprovante.nome || "Comprovante", expiresIn: 300 });
 }
 
+// ===================== FINANÇAS PESSOAIS (fp_*) =====================
+// Dados pessoais do dono. Só quem está em fp_acessos (por id do usuário)
+// enxerga; o perfil não basta. Nada aqui toca o Financeiro da empresa.
+
+const FP_LIMITE_PAGINA = 1000;
+const FP_MESES_PARA_TRAS = 12;
+
+type FpAuth = { supabase: ReturnType<typeof createServiceClient>; usuario: UsuarioRow };
+
+async function fpTemAcesso(supabase: ReturnType<typeof createServiceClient>, usuarioId: number) {
+  const { data, error } = await supabase.from("fp_acessos").select("usuario_id").eq("usuario_id", usuarioId).maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
+async function authorizeFp(req: Request): Promise<FpAuth | { response: Response }> {
+  const supabase = createServiceClient();
+  const auth = await requireAuthenticatedUsuario(req, supabase);
+  if ("response" in auth) return auth;
+  if (!(await fpTemAcesso(supabase, Number(auth.usuario.id)))) {
+    return { response: jsonResponse({ error: "Você não tem acesso às Finanças pessoais." }, { status: 403 }) };
+  }
+  return auth as FpAuth;
+}
+
+function fpHojeSp() {
+  const agora = new Date(Date.now() - 3 * 60 * 60 * 1000);
+  return agora.toISOString().slice(0, 10);
+}
+
+function fpData(valor: unknown): string | null {
+  const texto = String(valor || "").trim().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(texto)) return null;
+  const d = new Date(texto + "T12:00:00Z");
+  return Number.isNaN(d.getTime()) ? null : texto;
+}
+
+function fpValor(valor: unknown): number {
+  const n = Math.round(Number(valor) * 100) / 100;
+  return Number.isFinite(n) ? n : NaN;
+}
+
+function fpId(valor: unknown): number | null {
+  const n = Number(valor || 0);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+function fpMesInicio(data: string) {
+  return data.slice(0, 7) + "-01";
+}
+
+function fpSomarMeses(mes: string, qtd: number) {
+  const ano = Number(mes.slice(0, 4));
+  const m = Number(mes.slice(5, 7)) - 1 + qtd;
+  const d = new Date(Date.UTC(ano, m, 1));
+  return d.toISOString().slice(0, 10);
+}
+
+function fpDiaNoMes(mes: string, dia: number) {
+  const ano = Number(mes.slice(0, 4));
+  const m = Number(mes.slice(5, 7));
+  const ultimo = new Date(Date.UTC(ano, m, 0)).getUTCDate();
+  return mes.slice(0, 8) + String(Math.min(Math.max(dia, 1), ultimo)).padStart(2, "0");
+}
+
+async function fpBuscarTudo(supabase: ReturnType<typeof createServiceClient>, tabela: string, ordem: string) {
+  const linhas: Record<string, unknown>[] = [];
+  for (let inicio = 0; ; inicio += FP_LIMITE_PAGINA) {
+    const { data, error } = await supabase.from(tabela).select("*").order(ordem).order("id").range(inicio, inicio + FP_LIMITE_PAGINA - 1);
+    if (error) throw error;
+    linhas.push(...((data || []) as Record<string, unknown>[]));
+    if (!data || data.length < FP_LIMITE_PAGINA) break;
+  }
+  return linhas;
+}
+
+// Cria os lançamentos previstos das contas fixas que ainda não existem,
+// do início da conta (até 12 meses para trás) até o mês que vem.
+async function fpGerarRecorrencias(supabase: ReturnType<typeof createServiceClient>, somenteId: number | null = null) {
+  let consulta = supabase.from("fp_recorrencias").select("*").eq("ativa", true);
+  if (somenteId) consulta = consulta.eq("id", somenteId);
+  const { data: recorrencias, error } = await consulta;
+  if (error) throw error;
+  const hoje = fpHojeSp();
+  const limite = fpSomarMeses(fpMesInicio(hoje), 1);
+  const piso = fpSomarMeses(fpMesInicio(hoje), -FP_MESES_PARA_TRAS);
+  const novos: Record<string, unknown>[] = [];
+  for (const r of recorrencias || []) {
+    let mes = fpMesInicio(String(r.inicio));
+    if (mes < piso) mes = piso;
+    const fim = r.fim ? fpMesInicio(String(r.fim)) : null;
+    for (; mes <= limite && (!fim || mes <= fim); mes = fpSomarMeses(mes, 1)) {
+      novos.push({
+        tipo: r.tipo,
+        descricao: r.descricao,
+        valor: r.valor,
+        data: fpDiaNoMes(mes, Number(r.dia)),
+        situacao: "previsto",
+        categoria_id: r.categoria_id,
+        conta_id: r.conta_id,
+        recorrencia_id: r.id,
+        recorrencia_mes: mes,
+        origem: "manual",
+      });
+    }
+  }
+  for (let i = 0; i < novos.length; i += 500) {
+    const { error: insErro } = await supabase
+      .from("fp_lancamentos")
+      .upsert(novos.slice(i, i + 500), { onConflict: "recorrencia_id,recorrencia_mes", ignoreDuplicates: true });
+    if (insErro) throw insErro;
+  }
+}
+
+async function fpAcesso(req: Request) {
+  const supabase = createServiceClient();
+  const auth = await requireAuthenticatedUsuario(req, supabase);
+  if ("response" in auth) return jsonResponse({ ok: true, permitido: false });
+  return jsonResponse({ ok: true, permitido: await fpTemAcesso(supabase, Number(auth.usuario.id)) });
+}
+
+async function fpCarregar(req: Request) {
+  const auth = await authorizeFp(req);
+  if ("response" in auth) return auth.response;
+  const sb = auth.supabase;
+  await fpGerarRecorrencias(sb);
+  const [categorias, contas, recorrencias, lancamentos, ativos, movimentos, regras, config] = await Promise.all([
+    fpBuscarTudo(sb, "fp_categorias", "ordem"),
+    fpBuscarTudo(sb, "fp_contas", "nome"),
+    fpBuscarTudo(sb, "fp_recorrencias", "descricao"),
+    fpBuscarTudo(sb, "fp_lancamentos", "data"),
+    fpBuscarTudo(sb, "fp_ativos", "nome"),
+    fpBuscarTudo(sb, "fp_ativo_movimentos", "data"),
+    fpBuscarTudo(sb, "fp_regras", "contem"),
+    fpBuscarTudo(sb, "fp_config", "chave"),
+  ]);
+  const cfg: Record<string, unknown> = {};
+  for (const linha of config) cfg[String(linha.chave)] = linha.valor;
+  return jsonResponse({ ok: true, hoje: fpHojeSp(), categorias, contas, recorrencias, lancamentos, ativos, movimentos, regras, config: cfg });
+}
+
+function fpDadosLancamento(entrada: Record<string, unknown>) {
+  const tipo = entrada.tipo === "entrada" ? "entrada" : entrada.tipo === "saida" ? "saida" : "";
+  const descricao = normalizeText(entrada.descricao, 160);
+  const valor = fpValor(entrada.valor);
+  const data = fpData(entrada.data);
+  const situacao = ["previsto", "pago", "a_revisar"].includes(String(entrada.situacao)) ? String(entrada.situacao) : "previsto";
+  const pagoEm = situacao === "pago" ? (fpData(entrada.pago_em) || data) : null;
+  if (!tipo || !descricao || !(valor > 0) || !data) return null;
+  return {
+    tipo,
+    descricao,
+    valor,
+    data,
+    situacao,
+    pago_em: pagoEm,
+    categoria_id: fpId(entrada.categoria_id),
+    conta_id: fpId(entrada.conta_id),
+    observacao: normalizeText(entrada.observacao, 500) || null,
+  };
+}
+
+async function fpSalvarLancamento(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeFp(req);
+  if ("response" in auth) return auth.response;
+  const sb = auth.supabase;
+  const dados = fpDadosLancamento((body.lancamento || {}) as Record<string, unknown>);
+  if (!dados) return jsonResponse({ error: "Informe tipo, descrição, valor maior que zero e data." }, { status: 400 });
+  const id = fpId(body.id);
+  const agora = new Date().toISOString();
+
+  if (id) {
+    const { error } = await sb.from("fp_lancamentos").update({ ...dados, atualizado_em: agora }).eq("id", id);
+    if (error) throw error;
+    return jsonResponse({ ok: true });
+  }
+
+  const frequencia = String(body.frequencia || "unica");
+  if (frequencia === "mensal") {
+    const mes = fpMesInicio(dados.data);
+    const { data: rec, error } = await sb.from("fp_recorrencias").insert({
+      tipo: dados.tipo,
+      descricao: dados.descricao,
+      valor: dados.valor,
+      dia: Number(dados.data.slice(8, 10)),
+      categoria_id: dados.categoria_id,
+      conta_id: dados.conta_id,
+      inicio: mes,
+    }).select("id").single();
+    if (error) throw error;
+    await fpGerarRecorrencias(sb, Number(rec.id));
+    const { error: upErro } = await sb.from("fp_lancamentos")
+      .update({ situacao: dados.situacao, pago_em: dados.pago_em, observacao: dados.observacao, data: dados.data, atualizado_em: agora })
+      .eq("recorrencia_id", rec.id).eq("recorrencia_mes", mes);
+    if (upErro) throw upErro;
+    return jsonResponse({ ok: true, recorrencia_id: rec.id });
+  }
+
+  if (frequencia === "parcelado") {
+    const total = Math.min(Math.max(Number(body.parcelas || 0), 2), 120);
+    if (!Number.isInteger(total)) return jsonResponse({ error: "Número de parcelas inválido." }, { status: 400 });
+    const grupo = crypto.randomUUID();
+    const mes = fpMesInicio(dados.data);
+    const dia = Number(dados.data.slice(8, 10));
+    const linhas = [];
+    for (let i = 0; i < total; i++) {
+      const primeira = i === 0;
+      linhas.push({
+        ...dados,
+        data: fpDiaNoMes(fpSomarMeses(mes, i), dia),
+        situacao: primeira ? dados.situacao : "previsto",
+        pago_em: primeira ? dados.pago_em : null,
+        parcela_grupo: grupo,
+        parcela_num: i + 1,
+        parcela_total: total,
+        criado_por_id: auth.usuario.id,
+      });
+    }
+    const { error } = await sb.from("fp_lancamentos").insert(linhas);
+    if (error) throw error;
+    return jsonResponse({ ok: true });
+  }
+
+  const { error } = await sb.from("fp_lancamentos").insert({ ...dados, criado_por_id: auth.usuario.id });
+  if (error) throw error;
+  return jsonResponse({ ok: true });
+}
+
+async function fpBaixarLancamento(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeFp(req);
+  if ("response" in auth) return auth.response;
+  const id = fpId(body.id);
+  if (!id) return jsonResponse({ error: "Lançamento inválido." }, { status: 400 });
+  const pago = body.pago !== false;
+  const update: Record<string, unknown> = {
+    situacao: pago ? "pago" : "previsto",
+    pago_em: pago ? (fpData(body.pago_em) || fpHojeSp()) : null,
+    atualizado_em: new Date().toISOString(),
+  };
+  if (body.valor !== undefined && body.valor !== null && body.valor !== "") {
+    const valor = fpValor(body.valor);
+    if (!(valor > 0)) return jsonResponse({ error: "Valor inválido." }, { status: 400 });
+    update.valor = valor;
+  }
+  const { error } = await auth.supabase.from("fp_lancamentos").update(update).eq("id", id);
+  if (error) throw error;
+  return jsonResponse({ ok: true });
+}
+
+// Exclui um lançamento. Mês de conta fixa vira "cancelado" (para não ser
+// recriado). Com proximos=true encerra a conta fixa (ou o parcelamento) a
+// partir dele, apagando os meses previstos seguintes.
+async function fpExcluirLancamento(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeFp(req);
+  if ("response" in auth) return auth.response;
+  const sb = auth.supabase;
+  const id = fpId(body.id);
+  if (!id) return jsonResponse({ error: "Lançamento inválido." }, { status: 400 });
+  const { data: lanc, error } = await sb.from("fp_lancamentos").select("*").eq("id", id).maybeSingle();
+  if (error) throw error;
+  if (!lanc) return jsonResponse({ error: "Lançamento não encontrado." }, { status: 404 });
+  const proximos = body.proximos === true;
+
+  if (lanc.recorrencia_id) {
+    if (proximos) {
+      const mes = String(lanc.recorrencia_mes);
+      const { data: rec, error: eR } = await sb.from("fp_recorrencias").select("inicio").eq("id", lanc.recorrencia_id).maybeSingle();
+      if (eR) throw eR;
+      const anterior = fpSomarMeses(mes, -1);
+      const { error: e1 } = await sb.from("fp_recorrencias")
+        .update({ fim: rec && anterior >= String(rec.inicio) ? anterior : null, ativa: false, atualizado_em: new Date().toISOString() })
+        .eq("id", lanc.recorrencia_id);
+      if (e1) throw e1;
+      const { error: e2 } = await sb.from("fp_lancamentos").delete()
+        .eq("recorrencia_id", lanc.recorrencia_id).gte("recorrencia_mes", mes).neq("situacao", "pago");
+      if (e2) throw e2;
+    } else {
+      const { error: e3 } = await sb.from("fp_lancamentos")
+        .update({ situacao: "cancelado", pago_em: null, atualizado_em: new Date().toISOString() }).eq("id", id);
+      if (e3) throw e3;
+    }
+    return jsonResponse({ ok: true });
+  }
+
+  if (proximos && lanc.parcela_grupo) {
+    const { error: e4 } = await sb.from("fp_lancamentos").delete()
+      .eq("parcela_grupo", lanc.parcela_grupo).gte("parcela_num", lanc.parcela_num).neq("situacao", "pago");
+    if (e4) throw e4;
+    return jsonResponse({ ok: true });
+  }
+
+  const { error: e5 } = await sb.from("fp_lancamentos").delete().eq("id", id);
+  if (e5) throw e5;
+  return jsonResponse({ ok: true });
+}
+
+// Edita uma conta fixa e atualiza os meses ainda não pagos a partir do atual.
+async function fpSalvarRecorrencia(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeFp(req);
+  if ("response" in auth) return auth.response;
+  const sb = auth.supabase;
+  const id = fpId(body.id);
+  const r = (body.recorrencia || {}) as Record<string, unknown>;
+  const descricao = normalizeText(r.descricao, 160);
+  const valor = fpValor(r.valor);
+  const dia = Number(r.dia);
+  const tipo = r.tipo === "entrada" ? "entrada" : "saida";
+  if (!descricao || !(valor > 0) || !Number.isInteger(dia) || dia < 1 || dia > 31) {
+    return jsonResponse({ error: "Informe descrição, valor e dia do vencimento (1 a 31)." }, { status: 400 });
+  }
+  const fim = fpData(r.fim);
+  const dados = {
+    tipo,
+    descricao,
+    valor,
+    dia,
+    categoria_id: fpId(r.categoria_id),
+    conta_id: fpId(r.conta_id),
+    fim: fim ? fpMesInicio(fim) : null,
+    ativa: r.ativa !== false,
+    atualizado_em: new Date().toISOString(),
+  };
+  const mesAtual = fpMesInicio(fpHojeSp());
+  let recId = id;
+  if (id) {
+    const { error } = await sb.from("fp_recorrencias").update(dados).eq("id", id);
+    if (error) throw error;
+  } else {
+    const inicio = fpData(r.inicio) ? fpMesInicio(String(r.inicio)) : mesAtual;
+    const { data, error } = await sb.from("fp_recorrencias").insert({ ...dados, inicio }).select("id").single();
+    if (error) throw error;
+    recId = Number(data.id);
+  }
+  if (id) {
+    const { data: futuros, error: eF } = await sb.from("fp_lancamentos").select("id,recorrencia_mes")
+      .eq("recorrencia_id", id).eq("situacao", "previsto").gte("recorrencia_mes", mesAtual);
+    if (eF) throw eF;
+    for (const f of futuros || []) {
+      const mes = String(f.recorrencia_mes);
+      if (!dados.ativa || (dados.fim && mes > dados.fim)) {
+        const { error: eD } = await sb.from("fp_lancamentos").delete().eq("id", f.id);
+        if (eD) throw eD;
+        continue;
+      }
+      const { error: eU } = await sb.from("fp_lancamentos").update({
+        tipo, descricao, valor, data: fpDiaNoMes(mes, dia), categoria_id: dados.categoria_id, conta_id: dados.conta_id,
+        atualizado_em: dados.atualizado_em,
+      }).eq("id", f.id);
+      if (eU) throw eU;
+    }
+  }
+  if (dados.ativa && recId) await fpGerarRecorrencias(sb, recId);
+  return jsonResponse({ ok: true, id: recId });
+}
+
+function fpDadosCadastro(tabela: string, d: Record<string, unknown>): Record<string, unknown> | null {
+  if (tabela === "fp_categorias") {
+    const tipo = d.tipo === "entrada" ? "entrada" : "saida";
+    const grupo = normalizeText(d.grupo, 60);
+    const nome = normalizeText(d.nome, 80);
+    if (!grupo || !nome) return null;
+    const orc = d.orcamento === "" || d.orcamento === null || d.orcamento === undefined ? null : fpValor(d.orcamento);
+    return { tipo, grupo, nome, orcamento: orc !== null && orc >= 0 ? orc : null, ativa: d.ativa !== false, ordem: Number(d.ordem) || 0 };
+  }
+  if (tabela === "fp_contas") {
+    const nome = normalizeText(d.nome, 80);
+    const tipo = ["corrente", "poupanca", "cartao", "dinheiro"].includes(String(d.tipo)) ? String(d.tipo) : "corrente";
+    if (!nome) return null;
+    const saldo = fpValor(d.saldo_inicial || 0);
+    return { nome, tipo, instituicao: normalizeText(d.instituicao, 80) || null, saldo_inicial: Number.isFinite(saldo) ? saldo : 0, saldo_inicial_em: fpData(d.saldo_inicial_em), ativa: d.ativa !== false };
+  }
+  if (tabela === "fp_ativos") {
+    const classe = ["investimento", "reserva", "bem", "divida"].includes(String(d.classe)) ? String(d.classe) : "";
+    const nome = normalizeText(d.nome, 120);
+    if (!classe || !nome) return null;
+    return { classe, nome, tipo: normalizeText(d.tipo, 60) || null, instituicao: normalizeText(d.instituicao, 80) || null, liquidez: normalizeText(d.liquidez, 60) || null, ativo: d.ativo !== false };
+  }
+  if (tabela === "fp_ativo_movimentos") {
+    const ativoId = fpId(d.ativo_id);
+    const tipo = ["aporte", "resgate", "saldo"].includes(String(d.tipo)) ? String(d.tipo) : "";
+    const data = fpData(d.data);
+    const valor = fpValor(d.valor);
+    if (!ativoId || !tipo || !data || !(valor >= 0)) return null;
+    return { ativo_id: ativoId, tipo, data, valor, observacao: normalizeText(d.observacao, 300) || null };
+  }
+  if (tabela === "fp_regras") {
+    const contem = normalizeText(d.contem, 80).toUpperCase();
+    const categoriaId = fpId(d.categoria_id);
+    if (!contem || !categoriaId) return null;
+    return { contem, categoria_id: categoriaId };
+  }
+  return null;
+}
+
+const FP_TABELAS_CADASTRO = ["fp_categorias", "fp_contas", "fp_ativos", "fp_ativo_movimentos", "fp_regras"];
+
+async function fpSalvarCadastro(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeFp(req);
+  if ("response" in auth) return auth.response;
+  const tabela = String(body.tabela || "");
+  if (!FP_TABELAS_CADASTRO.includes(tabela)) return jsonResponse({ error: "Cadastro inválido." }, { status: 400 });
+  const dados = fpDadosCadastro(tabela, (body.dados || {}) as Record<string, unknown>);
+  if (!dados) return jsonResponse({ error: "Preencha os campos obrigatórios." }, { status: 400 });
+  const id = fpId(body.id);
+  const temAtualizado = tabela !== "fp_ativo_movimentos" && tabela !== "fp_regras";
+  if (id) {
+    const { error } = await auth.supabase.from(tabela).update(temAtualizado ? { ...dados, atualizado_em: new Date().toISOString() } : dados).eq("id", id);
+    if (error) throw error;
+    return jsonResponse({ ok: true, id });
+  }
+  const { data, error } = await auth.supabase.from(tabela).insert(dados).select("id").single();
+  if (error) throw error;
+  return jsonResponse({ ok: true, id: data.id });
+}
+
+async function fpExcluirCadastro(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeFp(req);
+  if ("response" in auth) return auth.response;
+  const tabela = String(body.tabela || "");
+  const id = fpId(body.id);
+  if (!FP_TABELAS_CADASTRO.includes(tabela) || !id) return jsonResponse({ error: "Cadastro inválido." }, { status: 400 });
+  // Categoria e conta usadas em lançamentos só são desativadas, para não perder o histórico.
+  if (tabela === "fp_categorias" || tabela === "fp_contas") {
+    const coluna = tabela === "fp_categorias" ? "categoria_id" : "conta_id";
+    const { count, error: eC } = await auth.supabase.from("fp_lancamentos").select("id", { count: "exact", head: true }).eq(coluna, id);
+    if (eC) throw eC;
+    if ((count || 0) > 0) {
+      const { error } = await auth.supabase.from(tabela).update({ ativa: false, atualizado_em: new Date().toISOString() }).eq("id", id);
+      if (error) throw error;
+      return jsonResponse({ ok: true, desativado: true });
+    }
+  }
+  const { error } = await auth.supabase.from(tabela).delete().eq("id", id);
+  if (error) throw error;
+  return jsonResponse({ ok: true });
+}
+
+async function fpSalvarConfig(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeFp(req);
+  if ("response" in auth) return auth.response;
+  const chave = String(body.chave || "");
+  if (chave !== "meta_reserva_meses") return jsonResponse({ error: "Configuração inválida." }, { status: 400 });
+  const meses = Number(body.valor);
+  if (!Number.isInteger(meses) || meses < 1 || meses > 36) return jsonResponse({ error: "Meta deve ser de 1 a 36 meses." }, { status: 400 });
+  const { error } = await auth.supabase.from("fp_config").upsert({ chave, valor: meses, atualizado_em: new Date().toISOString() });
+  if (error) throw error;
+  return jsonResponse({ ok: true });
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -2001,6 +2450,42 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const action = String(body?.action || "").trim().toLowerCase();
+
+    if (action === "fp_acesso") {
+      return await fpAcesso(req);
+    }
+
+    if (action === "fp_carregar") {
+      return await fpCarregar(req);
+    }
+
+    if (action === "fp_salvar_lancamento") {
+      return await fpSalvarLancamento(req, body);
+    }
+
+    if (action === "fp_baixar_lancamento") {
+      return await fpBaixarLancamento(req, body);
+    }
+
+    if (action === "fp_excluir_lancamento") {
+      return await fpExcluirLancamento(req, body);
+    }
+
+    if (action === "fp_salvar_recorrencia") {
+      return await fpSalvarRecorrencia(req, body);
+    }
+
+    if (action === "fp_salvar_cadastro") {
+      return await fpSalvarCadastro(req, body);
+    }
+
+    if (action === "fp_excluir_cadastro") {
+      return await fpExcluirCadastro(req, body);
+    }
+
+    if (action === "fp_salvar_config") {
+      return await fpSalvarConfig(req, body);
+    }
 
     if (action === "change_password") {
       return await changePassword(req, body);
