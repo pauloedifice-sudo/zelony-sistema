@@ -2057,7 +2057,10 @@ function fpDiaNoMes(mes: string, dia: number) {
 async function fpBuscarTudo(supabase: ReturnType<typeof createServiceClient>, tabela: string, ordem: string) {
   const linhas: Record<string, unknown>[] = [];
   for (let inicio = 0; ; inicio += FP_LIMITE_PAGINA) {
-    const { data, error } = await supabase.from(tabela).select("*").order(ordem).order("id").range(inicio, inicio + FP_LIMITE_PAGINA - 1);
+    // fp_config não tem coluna id (a chave é a própria "chave").
+    let consulta = supabase.from(tabela).select("*").order(ordem);
+    if (tabela !== "fp_config") consulta = consulta.order("id");
+    const { data, error } = await consulta.range(inicio, inicio + FP_LIMITE_PAGINA - 1);
     if (error) throw error;
     linhas.push(...((data || []) as Record<string, unknown>[]));
     if (!data || data.length < FP_LIMITE_PAGINA) break;
