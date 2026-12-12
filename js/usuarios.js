@@ -10,6 +10,7 @@ const USUARIO_ATIVACAO_LEGADO_BASE_ISO = '2026-07-01';
 const PERFIL_TAG  = { Dono:'tag-dono', Corretor:'tag-cor', Capitao:'tag-cap', Capitão:'tag-cap', Gerente:'tag-ger', Diretor:'tag-dir', Financeiro:'tag-fin', RH:'tag-rh' };
 const PERFIL_ICON = { Dono:'👑', Corretor:'👤', Capitao:'⭐', Capitão:'⭐', Gerente:'🏆', Diretor:'💼', Financeiro:'💰', RH:'🤝' };
 let uBusca = '', uFiltroUnidade = '', uFiltroEquipe = '', uFiltroPerfil = '', uFiltroStatus = '';
+let uFiltroIncompleto = false;
 // Contratos de parceria (Corretor PJ) aguardando assinatura no Clicksign.
 // Enquanto o corretor não assina, não existe linha em USUARIOS para ele
 // (só é criada pelo webhook, ao concluir a assinatura) -- por isso esses
@@ -48,7 +49,7 @@ const CONVITE_URL_PUBLICA = 'https://www.zelonyimoveisapp.com.br/';
 // novo domínio, ela pode responder com o link antigo do Netlify. Aceitamos
 // as duas origens aqui para o convite não quebrar durante a transição.
 const CONVITE_ORIGENS_ACEITAS = ['https://www.zelonyimoveisapp.com.br', 'https://zelony-sistema.netlify.app'];
-const CONVITE_CLIENT_VERSION = '20261211.6';
+const CONVITE_CLIENT_VERSION = '20261212.2';
 const CONVITES_PENDENTES = {};
 const EXCLUSOES_PENDENTES = {};
 const STATUS_PENDENTES_USUARIOS = {};
@@ -139,78 +140,72 @@ function montarPayloadEmailConvite({ nome, email, perfil, equipe, rhContratacao,
   };
 }
 
-function _buildUserCard(u, idx) {
-  const perfilMeta = PERFIL_META[perfilRoleUsuario(u)] || PERFIL_META.cor;
-  const avatarColor = perfilMeta.color;
-  const statusAtual = typeof usuarioStatusNormalizado === 'function'
-    ? usuarioStatusNormalizado(u)
-    : zUiText(u.status || 'Ativo');
-  const emailKey = zUiText(u.email).toLowerCase();
-  const statusPendente = STATUS_PENDENTES_USUARIOS[emailKey] || '';
-  const podeAlternarStatus = statusAtual === 'Ativo' || statusAtual === 'Inativo';
-  const rotuloStatus = statusAtual === 'Ativo' ? 'Inativar' : 'Reativar';
-  const rotuloStatusLoading = statusPendente === 'Inativo'
-    ? 'Inativando...'
-    : statusPendente === 'Ativo'
-      ? 'Reativando...'
-      : rotuloStatus;
-  const unidBadge  = u.unidade ? `<span class="badge-unid ${u.unidade==='Centro'?'badge-centro':u.unidade==='Cristo Rei'?'badge-cristo':'badge-ambas'}">${zUiText('📍')} ${zUiHtml(u.unidade)}</span>` : '';
-  const equipeBadge = u.equipe ? `<span class="user-team-badge">${zUiText('👥')} ${zUiHtml(u.equipe)}</span>` : '';
-  const pixCopyArg = encodeURIComponent(String(u.pix || ''));
-  const bancoLabel = u.banco
-    ? `${zUiHtml(u.banco)} ${zUiText('·')} ${zUiHtml(u.tipoConta || 'Conta não informada')}`
-    : zUiText('Dados bancários não informados');
-  const pixLabel = u.pixTipo
-    ? `${zUiText('Pix')} ${zUiHtml(u.pixTipo)}: ${zUiHtml(u.pix)}`
-    : zUiText('Chave Pix não informada');
-  return `<div class="user-card">
-    <div class="user-card-top">
-      <div class="user-card-top-main">
-        <div class="user-av" style="background:${avatarColor};">${iniUser(u.nome)}</div>
-        <div class="user-head-copy">
-          <div class="user-name">${zUiHtml(u.nome)}</div>
-          <div class="user-chip-row">
-            <span class="user-role-tag ${perfilMeta.tag}">${zUiText(perfilMeta.icon)} ${zUiText(perfilMeta.label)}</span>
-            ${unidBadge}
-            ${equipeBadge}
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="user-card-body">
-      <div class="user-info-item">
-        <div class="user-info-label"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="12" height="9" rx="1"/><path d="M2 5l6 5 6-5"/></svg><span>${zUiText('E-mail')}</span></div>
-        <div class="user-info-value">${zUiHtml(u.email)}</div>
-      </div>
-      <div class="user-info-item">
-        <div class="user-info-label"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3a1 1 0 011-1h2l1 3-1.5 1a8 8 0 004.5 4.5L11 9l3 1v2a1 1 0 01-1 1A12 12 0 013 3z"/></svg><span>${zUiText('Telefone')}</span></div>
-        <div class="user-info-value">${zUiHtml(u.tel||'Não informado')}</div>
-      </div>
-      <div class="user-info-item">
-        <div class="user-info-label"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="4" width="14" height="10" rx="1.5"/><path d="M9 9a1 1 0 110 2 1 1 0 010-2z" fill="currentColor" stroke="none"/><path d="M4 4V3a2 2 0 014 0v1"/></svg><span>${zUiText('Conta')}</span></div>
-        <div class="user-info-value">${bancoLabel}</div>
-      </div>
-      <div class="user-info-item user-info-item--pix">
-        <div class="user-info-label"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v12M5 5h4.5a2.5 2.5 0 010 5H5m0-5V2m0 8v4"/></svg><span>${zUiText('Pix')}</span></div>
-        <div class="user-info-value-wrap">
-          <div class="user-info-value">${pixLabel}</div>
-          ${u.pix?`<button class="copy-chip-btn" type="button" onmousedown="event.preventDefault()" onclick="event.preventDefault();event.stopPropagation();copiarTexto(decodeURIComponent('${pixCopyArg}'),'Chave Pix');return false;">${zUiText('📋')} ${zUiText('Copiar')}</button>`:''}
-        </div>
-      </div>
-    </div>
-    <div class="user-card-foot">
-      <div class="user-status">
-        <div class="user-status-dot ${statusAtual==='Ativo'?'':statusAtual==='Pendente'?'pendente':'inativo'}"></div>
-        <span style="color:${statusAtual==='Ativo'?'#2E9E6E':statusAtual==='Pendente'?'#C08020':'#C05030'}">${zUiText(statusAtual)}</span>
-      </div>
-      <div class="user-actions">
-        ${podeAlternarStatus ? `<button class="btn-user-status ${statusAtual === 'Inativo' ? 'reactivate' : ''}" onclick="alternarStatusUsuario(${idx})" ${statusPendente ? 'disabled' : ''}>${zUiText(rotuloStatusLoading)}</button>` : ''}
-        <button class="btn-user-edit" onclick="editarUsuario(${idx})">${zUiText('✏️ Editar')}</button>
-        <button class="btn-user-edit" onclick="abrirResetSenhaUsuario(${idx})">${zUiText('🔑 Redefinir senha')}</button>
-        <button class="btn-user-del"  onclick="excluirUsuario(${idx})">${zUiText('🗑 Excluir')}</button>
-      </div>
-    </div>
-  </div>`;
+// Telefone brasileiro: DDD + 8 ou 9 dígitos (aceita +55 na frente).
+function usuarioTelefoneValido(tel) {
+  let digitos = String(tel || '').replace(/\D/g, '');
+  if (digitos.length >= 12 && digitos.startsWith('55')) digitos = digitos.slice(2);
+  if (digitos.length !== 10 && digitos.length !== 11) return false;
+  if (digitos[0] === '0') return false;
+  return true;
+}
+
+// A chave "Recebe WhatsApp" só aparece depois que a coluna existir no banco.
+function usuarioCampoWhatsappDisponivel() {
+  return !(typeof colunaAusenteSupabaseRegistrada === 'function' && colunaAusenteSupabaseRegistrada('usuarios', 'recebe_whatsapp'));
+}
+
+function usuarioCadastroPendencias(u) {
+  if (!u) return [];
+  const faltas = [];
+  if (!usuarioTelefoneValido(u.tel)) faltas.push('telefone');
+  if (!String(u.banco || '').trim() || !String(u.conta || '').trim()) faltas.push('conta');
+  if (!String(u.pix || '').trim() || !String(u.pixTipo || '').trim()) faltas.push('Pix');
+  return faltas;
+}
+
+function usuarioCadastroIncompleto(u) {
+  return usuarioCadastroPendencias(u).length > 0;
+}
+
+// Quantas vendas (inclusive distratadas) citam esta pessoa em qualquer papel.
+function usuarioQtdVendas(u) {
+  if (!u || typeof VENDAS === 'undefined' || !Array.isArray(VENDAS)) return 0;
+  let qtd = 0;
+  VENDAS.forEach(venda => {
+    if (!venda) return;
+    let bate = false;
+    if (typeof getUsuarioCorretorDaVenda === 'function' && u.id != null) {
+      const usuarioVenda = getUsuarioCorretorDaVenda(venda, { permitirAproximado: true });
+      if (usuarioVenda && String(usuarioVenda.id) === String(u.id)) bate = true;
+    }
+    if (!bate && typeof campoVendaBatePessoa === 'function') {
+      bate = ['corretor', 'capitao', 'gerente', 'diretor', 'diretor2'].some(campo => campoVendaBatePessoa(venda[campo], u));
+    }
+    if (bate) qtd += 1;
+  });
+  return qtd;
+}
+
+// Linha do tempo de ativação/inativação mostrada no modal de edição.
+function usuarioRenderHistoricoModal(u) {
+  const box = document.getElementById('mu-historico');
+  if (!box) return;
+  if (!u || modalUsuarioModo === 'self') { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const eventos = usuarioHistoricoStatusLista(u.historicoStatus).filter(e => e.statusNovo || /ativ/i.test(e.tipo));
+  const linhas = eventos.slice(-6).reverse().map(e => {
+    const novo = zUiText(e.statusNovo || (/inativ/i.test(e.tipo) ? 'Inativo' : 'Ativo'));
+    const cls = novo === 'Inativo' ? 'off' : novo === 'Pendente' ? 'pend' : 'ok';
+    return `<div class="mu-hist-item"><i class="${cls}"></i><b>${zUiHtml(novo)}</b><span>${zUiHtml(e.data || '')}${e.por ? ` ${zUiText('por')} ${zUiHtml(e.por)}` : ''}</span></div>`;
+  });
+  if (!linhas.length) {
+    const ativ = u.dataAtivacao ? usuarioDataIsoParaBr(u.dataAtivacao) : '';
+    const inat = u.dataInativacao ? usuarioDataIsoParaBr(u.dataInativacao) : '';
+    if (inat) linhas.push(`<div class="mu-hist-item"><i class="off"></i><b>${zUiText('Inativo')}</b><span>${zUiHtml(inat)}</span></div>`);
+    if (ativ) linhas.push(`<div class="mu-hist-item"><i class="ok"></i><b>${zUiText('Ativo')}</b><span>${zUiHtml(ativ)}</span></div>`);
+  }
+  if (!linhas.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="mu-hist-t">${zUiText('Histórico de status')}</div>${linhas.join('')}`;
+  box.style.display = 'block';
 }
 
 function usuarioPodeGerirEquipe() {
@@ -669,6 +664,10 @@ function atualizarModoModalUsuario() {
   });
 
   if (rhField) rhField.style.display = autoAtendimento ? 'none' : 'block';
+  const wppField = document.getElementById('mu-wpp-field');
+  if (wppField) wppField.style.display = (autoAtendimento || !usuarioCampoWhatsappDisponivel()) ? 'none' : 'block';
+  const historico = document.getElementById('mu-historico');
+  if (historico && autoAtendimento) historico.style.display = 'none';
 }
 
 function preencherFormularioUsuario(u) {
@@ -682,6 +681,7 @@ function preencherFormularioUsuario(u) {
   document.getElementById('mu-conta').value      = u.conta || '';
   document.getElementById('mu-tipo-conta').value = u.tipoConta || '';
   document.getElementById('mu-rh').checked       = u.rhContratacao || false;
+  document.getElementById('mu-wpp').checked      = u.recebeWhatsapp !== false;
   document.getElementById('mu-unidade').value    = u.unidade || '';
   document.getElementById('mu-equipe').value     = u.equipe || '';
   pixSel = u.pixTipo || '';
@@ -691,69 +691,7 @@ function preencherFormularioUsuario(u) {
     b.classList.toggle('sel', zUiText(b.textContent.trim()) === zUiText(pixSel));
   });
   toggleRHField();
-}
-
-function _buildMeuCadastroCard(u) {
-  const perfilMeta = PERFIL_META[perfilRoleUsuario(u)] || PERFIL_META.cor;
-  const avatarColor = perfilMeta.color;
-  const statusAtual = typeof usuarioStatusNormalizado === 'function'
-    ? usuarioStatusNormalizado(u)
-    : zUiText(u.status || 'Ativo');
-  const unidBadge  = u.unidade ? `<span class="badge-unid ${u.unidade==='Centro'?'badge-centro':u.unidade==='Cristo Rei'?'badge-cristo':'badge-ambas'}">${zUiText('📍')} ${zUiHtml(u.unidade)}</span>` : '';
-  const equipeBadge = u.equipe ? `<span class="user-team-badge">${zUiText('👥')} ${zUiHtml(u.equipe)}</span>` : '';
-  const pixCopyArg = encodeURIComponent(String(u.pix || ''));
-  const bancoLabel = u.banco
-    ? `${zUiHtml(u.banco)} ${zUiText('·')} ${zUiHtml(u.tipoConta || 'Conta não informada')}`
-    : zUiText('Dados bancários não informados');
-  const pixLabel = u.pixTipo
-    ? `${zUiText('Pix')} ${zUiHtml(u.pixTipo)}: ${zUiHtml(u.pix)}`
-    : zUiText('Chave Pix não informada');
-
-  return `<div class="user-card">
-    <div class="user-card-top">
-      <div class="user-card-top-main">
-        <div class="user-av" style="background:${avatarColor};">${iniUser(u.nome)}</div>
-        <div class="user-head-copy">
-          <div class="user-name">${zUiHtml(u.nome)}</div>
-          <div class="user-chip-row">
-            <span class="user-role-tag ${perfilMeta.tag}">${zUiText(perfilMeta.icon)} ${zUiText(perfilMeta.label)}</span>
-            ${unidBadge}
-            ${equipeBadge}
-          </div>
-        </div>
-      </div>
-    </div>
-    <div class="user-card-body">
-      <div class="user-info-item">
-        <div class="user-info-label"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="4" width="12" height="9" rx="1"/><path d="M2 5l6 5 6-5"/></svg><span>${zUiText('E-mail')}</span></div>
-        <div class="user-info-value">${zUiHtml(u.email)}</div>
-      </div>
-      <div class="user-info-item">
-        <div class="user-info-label"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 3a1 1 0 011-1h2l1 3-1.5 1a8 8 0 004.5 4.5L11 9l3 1v2a1 1 0 01-1 1A12 12 0 013 3z"/></svg><span>${zUiText('Telefone')}</span></div>
-        <div class="user-info-value">${zUiHtml(u.tel || 'Não informado')}</div>
-      </div>
-      <div class="user-info-item">
-        <div class="user-info-label"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="4" width="14" height="10" rx="1.5"/><path d="M9 9a1 1 0 110 2 1 1 0 010-2z" fill="currentColor" stroke="none"/><path d="M4 4V3a2 2 0 014 0v1"/></svg><span>${zUiText('Conta')}</span></div>
-        <div class="user-info-value">${bancoLabel}</div>
-      </div>
-      <div class="user-info-item user-info-item--pix">
-        <div class="user-info-label"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 2v12M5 5h4.5a2.5 2.5 0 010 5H5m0-5V2m0 8v4"/></svg><span>${zUiText('Pix')}</span></div>
-        <div class="user-info-value-wrap">
-          <div class="user-info-value">${pixLabel}</div>
-          ${u.pix ? `<button class="copy-chip-btn" type="button" onmousedown="event.preventDefault()" onclick="event.preventDefault();event.stopPropagation();copiarTexto(decodeURIComponent('${pixCopyArg}'),'Chave Pix');return false;">${zUiText('📋')} ${zUiText('Copiar')}</button>` : ''}
-        </div>
-      </div>
-    </div>
-    <div class="user-card-foot">
-      <div class="user-status">
-        <div class="user-status-dot ${statusAtual==='Ativo'?'':statusAtual==='Pendente'?'pendente':'inativo'}"></div>
-        <span style="color:${statusAtual==='Ativo'?'#2E9E6E':statusAtual==='Pendente'?'#C08020':'#C05030'}">${zUiText(statusAtual)}</span>
-      </div>
-      <div class="user-actions">
-        <button class="btn-user-edit" onclick="abrirMeuCadastroUsuario()">${zUiText('✏️ Atualizar meus dados')}</button>
-      </div>
-    </div>
-  </div>`;
+  usuarioRenderHistoricoModal(u);
 }
 
 function renderMeuCadastroUsuario() {
@@ -765,17 +703,7 @@ function renderMeuCadastroUsuario() {
     return;
   }
 
-  cont.innerHTML = `<div class="usuarios-wrap">
-    <div class="usuarios-top">
-      <div style="font-family:'Playfair Display',serif;font-size:16px;font-weight:500;">${zUiText('Meus dados')}</div>
-    </div>
-    <div style="font-size:12px;color:var(--tm);margin:-2px 0 18px;">
-      ${zUiText('Aqui você pode manter seu telefone, seus dados bancários e sua chave Pix sempre atualizados para recebimento.')}
-    </div>
-    <div class="users-grid" style="grid-template-columns:minmax(0,1fr);max-width:880px;">
-      ${_buildMeuCadastroCard(usuario)}
-    </div>
-  </div>`;
+  cont.innerHTML = uxHtmlMeusDados(usuario);
 }
 
 function renderUsuarios() {
@@ -800,92 +728,12 @@ function renderUsuarios() {
   const inativos = USUARIOS.filter(u => typeof usuarioStatusNormalizado === 'function'
     ? usuarioStatusNormalizado(u) === 'Inativo'
     : zUiText(u.status || 'Ativo') === 'Inativo').length;
-  const cards   = lista.map(u => _buildUserCard(u, USUARIOS.indexOf(u))).join('');
   const emailsPendentes = usuariosComEmailPendenteNormalizacao();
 
-  cont.innerHTML = `<div class="usuarios-wrap">
-    <div class="usuarios-top">
-      <div style="font-family:'Playfair Display',serif;font-size:16px;font-weight:500;">${zUiText('UsuÃ¡rios do Sistema')}</div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;">
-        ${emailsPendentes.length ? `<button class="btn-add-trein" style="background:#FEF6EC;border:1px solid #F0D2A8;color:#A05010;" onclick="corrigirEmailsUsuarios()" id="btn-corrigir-emails">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3v5l3 2"/><circle cx="8" cy="8" r="6.5"/></svg>
-          ${zUiText(`🔧 Corrigir e-mail (${emailsPendentes.length})`)}
-        </button>` : ''}
-        <button class="btn-add-trein" style="background:var(--bg);border:1px solid var(--gold-bd);color:var(--gold);" onclick="abrirConvite()">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 8.5V13a1 1 0 01-1 1H3a1 1 0 01-1-1V3a1 1 0 011-1h4.5"/><path d="M9 1h6v6"/><path d="M15 1L8 8"/></svg>
-          ${zUiText('Convidar usuÃ¡rio')}
-        </button>
-        <button class="btn-add-trein" onclick="abrirModalUser()">
-          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="8" y1="2" x2="8" y2="14"/><line x1="2" y1="8" x2="14" y2="8"/></svg>
-          ${zUiText('Novo usuÃ¡rio')}
-        </button>
-      </div>
-    </div>
-    <div class="u-search-bar">
-      <div class="u-search-wrap">
-        <span class="u-search-icon">${zUiText('🔍')}</span>
-        <input type="text" id="user-search-input" placeholder="${zUiText('Buscar por nome, e-mail ou equipe...')}"
-          value="${zUiHtml(uBusca)}" oninput="uBusca=this.value;filtrarUsuarios()">
-      </div>
-      <select class="u-filter-sel" onchange="uFiltroPerfil=this.value;renderUsuarios()">
-        <option value="">${zUiText('Todos os perfis')}</option>
-        <option value="dono" ${uFiltroPerfil==='dono'?'selected':''}>${zUiText('👑 Dono')}</option>
-        <option value="dir"  ${uFiltroPerfil==='dir'?'selected':''}>${zUiText('💼 Diretor')}</option>
-        <option value="ger"  ${uFiltroPerfil==='ger'?'selected':''}>${zUiText('🏆 Gerente')}</option>
-        <option value="cap"  ${uFiltroPerfil==='cap'?'selected':''}>${zUiText('⭐ Capitão')}</option>
-        <option value="cor"  ${uFiltroPerfil==='cor'?'selected':''}>${zUiText('👤 Corretor')}</option>
-        <option value="fin"  ${uFiltroPerfil==='fin'?'selected':''}>${zUiText('💰 Financeiro')}</option>
-        <option value="rh"   ${uFiltroPerfil==='rh'?'selected':''}>${zUiText('🤝 RH')}</option>
-      </select>
-      <select class="u-filter-sel" onchange="uFiltroStatus=this.value;renderUsuarios()">
-        <option value="">${zUiText('Todos os status')}</option>
-        <option value="Ativo" ${uFiltroStatus==='Ativo'?'selected':''}>${zUiText('🟢 Ativos')}</option>
-        <option value="Pendente" ${uFiltroStatus==='Pendente'?'selected':''}>${zUiText('🟡 Pendentes')}</option>
-        <option value="Inativo" ${uFiltroStatus==='Inativo'?'selected':''}>${zUiText('🔴 Inativos')}</option>
-      </select>
-      <select class="u-filter-sel" onchange="uFiltroUnidade=this.value;renderUsuarios()">
-        <option value="">${zUiText('Todas as unidades')}</option>
-        <option value="Centro"    ${uFiltroUnidade==='Centro'?'selected':''}>${zUiText('🟠 Centro')}</option>
-        <option value="Cristo Rei"${uFiltroUnidade==='Cristo Rei'?'selected':''}>${zUiText('🟢 Cristo Rei')}</option>
-      </select>
-      <select class="u-filter-sel" onchange="uFiltroEquipe=this.value;renderUsuarios()">
-        <option value="">${zUiText('Todas as equipes')}</option>
-        <option value="__sem_equipe__" ${uFiltroEquipe==='__sem_equipe__'?'selected':''}>${zUiText('Sem equipe')}</option>
-        ${equipes.map(e=>`<option value="${e}" ${uFiltroEquipe===e?'selected':''}>${zUiText(e)}</option>`).join('')}
-      </select>
-      <span class="u-count">${lista.length} ${zUiText('de')} ${total} ${zUiText(`usuÃ¡rio${total!==1?'s':''}`)}</span>
-      ${(uBusca||uFiltroUnidade||uFiltroEquipe||uFiltroPerfil||uFiltroStatus) ?
-        `<button onclick="uBusca='';uFiltroUnidade='';uFiltroEquipe='';uFiltroPerfil='';uFiltroStatus='';renderUsuarios();"
-          style="font-size:10px;background:none;border:1px solid var(--bd);border-radius:5px;padding:4px 8px;cursor:pointer;color:var(--tm);font-family:'Inter',sans-serif;">${zUiText('✕ Limpar')}</button>` : ''}
-    </div>
-    <div class="usuarios-stats">
-      <div class="mc a"><div class="mc-l">${zUiText('Total cadastrados')}</div><div class="mc-v" style="color:var(--gold);">${total}</div></div>
-      <div class="mc" style="border-top-color:#2E9E6E;"><div class="mc-l">${zUiText('Ativos')}</div><div class="mc-v" style="color:#2E9E6E;">${ativos}</div></div>
-      <div class="mc" style="border-top-color:#C08020;"><div class="mc-l">${zUiText('Pendentes')}</div><div class="mc-v" style="color:#C08020;">${pendentes}</div></div>
-      <div class="mc" style="border-top-color:#C06030;"><div class="mc-l">${zUiText('Inativos')}</div><div class="mc-v" style="color:#C06030;">${inativos}</div></div>
-      <div class="mc"><div class="mc-l">${zUiText('Mostrando')}</div><div class="mc-v" id="u-mostrando">${lista.length}</div></div>
-    </div>
-    ${CONTRATOS_PENDENTES_CLICKSIGN.length ? `<div style="background:#FEF6EC;border:1px solid #F0D2A8;border-radius:10px;padding:14px 16px;margin-bottom:16px;">
-      <div style="font-size:12px;font-weight:600;color:#A05010;margin-bottom:10px;">${zUiText(`📄 Contratos aguardando assinatura (${CONTRATOS_PENDENTES_CLICKSIGN.length})`)}</div>
-      <div style="font-size:10px;color:#A05010;margin-bottom:10px;">${zUiText('Esses convites de Corretor ainda não têm cadastro em Usuários porque o corretor ainda não assinou o contrato. Cancele aqui antes de enviar um novo convite para o mesmo e-mail.')}</div>
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        ${CONTRATOS_PENDENTES_CLICKSIGN.map(c => `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:10px 12px;flex-wrap:wrap;">
-          <div>
-            <div style="font-size:12px;font-weight:600;color:var(--tx);">${zUiHtml(c.nome)}</div>
-            <div style="font-size:10px;color:var(--tm);">${zUiHtml(c.email)}${c.unidade?` ${zUiText('·')} ${zUiHtml(c.unidade)}`:''}${c.equipe?` ${zUiText('·')} ${zUiHtml(c.equipe)}`:''}</div>
-            <div style="font-size:10px;color:var(--tm);">${zUiText('Enviado em')} ${zUiHtml(formatarDataLocal(c.criado_em, {comAno:true, comHora:true}))}${c.criado_por?` ${zUiText('por')} ${zUiHtml(c.criado_por)}`:''}</div>
-          </div>
-          <div style="display:flex;gap:6px;">
-            <button class="btn-user-edit" onclick="reenviarContratoPendente(${c.id})" id="btn-reenviar-contrato-${c.id}">${zUiText('✉️ Reenviar')}</button>
-            <button class="btn-user-del" onclick="cancelarContratoPendente(${c.id})" id="btn-cancelar-contrato-${c.id}">${zUiText('✕ Cancelar')}</button>
-          </div>
-        </div>`).join('')}
-      </div>
-    </div>` : ''}
-    <div class="user-grid" id="u-cards-grid">
-      ${cards || `<div style="grid-column:1/-1;padding:40px;text-align:center;color:var(--tm);"><div style="font-size:28px;margin-bottom:8px;">${zUiText('🔍')}</div><div style="font-size:13px;">${zUiText('Nenhum usuário encontrado.')}</div></div>`}
-    </div>
-  </div>`;
+  cont.innerHTML = uxHtmlLista({
+    equipes, lista, total, ativos, pendentes, inativos,
+    emailsPendentes: emailsPendentes.length
+  });
 }
 
 function _filtrarUsuarios() {
@@ -899,7 +747,8 @@ function _filtrarUsuarios() {
       && (!uFiltroUnidade || u.unidade===uFiltroUnidade || u.unidade==='Ambas')
       && (!uFiltroEquipe  || (uFiltroEquipe === '__sem_equipe__' ? !equipeAtual : equipeAtual===uFiltroEquipe))
       && (!uFiltroPerfil  || perfilRoleUsuario(u)===uFiltroPerfil)
-      && (!uFiltroStatus  || statusAtual===uFiltroStatus);
+      && (!uFiltroStatus  || statusAtual===uFiltroStatus)
+      && (!uFiltroIncompleto || usuarioCadastroIncompleto(u));
   });
 }
 
@@ -909,8 +758,7 @@ function filtrarUsuarios() {
   if (!grid) return;
   const lista = _filtrarUsuarios();
   if (mostrando) mostrando.textContent = lista.length;
-  grid.innerHTML = lista.map(u => _buildUserCard(u, USUARIOS.indexOf(u))).join('')
-    || `<div style="grid-column:1/-1;padding:40px;text-align:center;color:var(--tm);">${zUiText('Nenhum usuÃ¡rio encontrado.')}</div>`;
+  grid.innerHTML = uxHtmlLinhas(lista);
 }
 
 function toggleRHField() {
@@ -943,6 +791,8 @@ function abrirModalUser() {
   document.getElementById('mu-status').value    = 'Ativo';
   document.getElementById('mu-tipo-conta').value = '';
   document.getElementById('mu-rh').checked      = false;
+  document.getElementById('mu-wpp').checked     = true;
+  usuarioRenderHistoricoModal(null);
   document.getElementById('mu-unidade').value   = '';
   document.getElementById('mu-equipe').value    = '';
   document.querySelectorAll('.pix-type').forEach(b => b.classList.remove('sel'));
@@ -1062,6 +912,11 @@ async function excluirUsuario(idx) {
   if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({mensagem:'Sem conexão com o Supabase. Os usuários estão em modo consulta.'})) return;
   const u = USUARIOS[idx];
   const emailKey = (u.email || '').toLowerCase();
+  const qtdVendas = usuarioQtdVendas(u);
+  if (qtdVendas > 0) {
+    showToast(zUiText('🔒'), zUiText(`${u.nome} aparece em ${qtdVendas} venda${qtdVendas !== 1 ? 's' : ''} e não pode ser excluído. Use Inativar.`));
+    return;
+  }
   if (!confirm(zUiText(`Excluir o usuÃ¡rio "${u.nome}"? Esta aÃ§Ã£o nÃ£o pode ser desfeita.`))) return;
   if (EXCLUSOES_PENDENTES[emailKey]) {
     showToast(zUiText('⚠️'), zUiText('A exclusão deste usuário ainda está em processamento.'));
@@ -1138,8 +993,21 @@ async function salvarUsuario() {
   const rhContr   = document.getElementById('mu-rh').checked;
   const unidade   = document.getElementById('mu-unidade').value;
   const equipe    = document.getElementById('mu-equipe').value.trim();
+  const wppEl     = document.getElementById('mu-wpp');
+  const recebeWhatsapp = wppEl ? !!wppEl.checked : true;
 
   if (!tel)                  { document.getElementById('mu-tel').focus();   showToast(zUiText('⚠️'),zUiText('Informe o telefone.')); return; }
+  {
+    const baseTel = autoAtendimento
+      ? (USUARIOS[obterIndiceUsuarioLogado()] || {}).tel
+      : (editUserIdx >= 0 && USUARIOS[editUserIdx] ? USUARIOS[editUserIdx].tel : '');
+    // só valida quando o telefone foi digitado/alterado agora (não trava cadastros antigos)
+    if (String(baseTel || '').trim() !== tel && !usuarioTelefoneValido(tel)) {
+      document.getElementById('mu-tel').focus();
+      showToast(zUiText('⚠️'), zUiText('Telefone inválido. Use DDD + número, ex: (41) 99999-9999.'));
+      return;
+    }
+  }
   if (!banco)                { document.getElementById('mu-banco').focus(); showToast(zUiText('⚠️'),zUiText('Informe o banco.')); return; }
   if (!conta)                { document.getElementById('mu-conta').focus(); showToast(zUiText('⚠️'),zUiText('Informe a conta bancária.')); return; }
   if (!tipoConta)            { showToast(zUiText('⚠️'),zUiText('Selecione o tipo de conta.')); return; }
@@ -1199,6 +1067,7 @@ async function salvarUsuario() {
         pixTipo: pixSel,
         pix,
         rhContratacao: rhContr,
+        ...(usuarioCampoWhatsappDisponivel() ? { recebeWhatsapp } : {}),
         unidade,
         equipe
       };
@@ -1841,6 +1710,7 @@ async function concluirCadastro() {
 
   if (!nome)     { erro('Informe seu nome completo.'); return; }
   if (!tel)      { erro('Informe seu telefone.'); return; }
+  if (!usuarioTelefoneValido(tel)) { erro('Telefone inválido. Use DDD + número, ex: (41) 99999-9999.'); return; }
   if (!nasc)     { erro('Informe sua data de nascimento.'); return; }
   if (!cpf)      { erro('Informe seu CPF.'); return; }
   if (typeof folhaCpfValido === 'function' && !folhaCpfValido(cpf)) { erro('Informe um CPF válido.'); return; }
