@@ -2609,8 +2609,10 @@ async function fpPluggySincronizar(sb: ReturnType<typeof createServiceClient>) {
       totalContas++;
 
       const linhas: Record<string, unknown>[] = [];
-      for (let pagina = 1; pagina <= 20; pagina++) {
-        const tx = await fpPluggyGet(apiKey, "/transactions?accountId=" + encodeURIComponent(String(acc.id)) + "&from=" + desde + "&pageSize=500&page=" + pagina);
+      // /v2/transactions pagina por cursor: "next" é a query pronta da próxima página.
+      let caminho: string | null = "/v2/transactions?accountId=" + encodeURIComponent(String(acc.id)) + "&dateFrom=" + desde;
+      for (let pagina = 1; caminho && pagina <= 40; pagina++) {
+        const tx = await fpPluggyGet(apiKey, caminho);
         const lista = Array.isArray(tx.results) ? tx.results : [];
         for (const t of lista) {
           if (t.status && t.status !== "POSTED") continue;
@@ -2638,7 +2640,10 @@ async function fpPluggySincronizar(sb: ReturnType<typeof createServiceClient>) {
             observacao: fatura ? "Pagamento de fatura: as compras já contam pelo cartão" : (normalizeText(t.category || "", 80) + parcela) || null,
           });
         }
-        if (!tx.totalPages || pagina >= Number(tx.totalPages)) break;
+        const proximo = tx.next ? String(tx.next).replace(/^https?:\/\/[^/]+/, "") : "";
+        caminho = !proximo ? null
+          : proximo.startsWith("/") ? proximo
+          : "/v2/transactions" + (proximo.startsWith("?") ? proximo : "?" + proximo);
       }
       for (let i = 0; i < linhas.length; i += 500) {
         const { data: inseridos, error: eL } = await sb.from("fp_lancamentos")
