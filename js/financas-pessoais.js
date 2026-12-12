@@ -21,6 +21,9 @@ let pfDiaSel = '';
 let pfAnoRel = 0;
 let pfModal = null;
 let pfDados = pfDadosVazios();
+let pfSincronizando = false;
+let pfSincAutoTentada = false;
+const PF_SINC_AUTO_APOS_MS = 6 * 60 * 60 * 1000;
 const PF_ATUALIZAR_APOS_MS = 60000;
 const PF_PERFIS_QUE_CONSULTAM = ['dono', 'dir'];
 
@@ -230,6 +233,7 @@ async function pfCarregar(opcoes = {}) {
     pfErro = '';
     if (!pfMes) pfMes = pfMesAtual();
     if (!pfAnoRel) pfAnoRel = Number(pfMesAtual().slice(0, 4));
+    pfSincronizarSeAntigo();
   } catch (erro) {
     console.error('Falha ao carregar finanças pessoais:', erro);
     if (!silencioso || !pfCarregado) pfErro = String(erro && erro.message || erro || 'Não foi possível carregar.');
@@ -266,6 +270,78 @@ async function pfExecutar(action, payload, sucesso) {
     pfSalvando = false;
     if (pfModuloVisivel()) renderFinancasPessoais();
   }
+}
+
+// ---------- Open Finance (MeuPluggy) ----------
+function pfPluggyItens() {
+  const v = pfDados.config && pfDados.config.pluggy_itens;
+  return Array.isArray(v) ? v.filter(i => i && i.id) : [];
+}
+
+function pfPluggyUltimaSync() {
+  const v = pfDados.config && pfDados.config.pluggy_ultima_sync;
+  return v ? String(v) : '';
+}
+
+function pfPluggyErro() {
+  const v = pfDados.config && pfDados.config.pluggy_ultimo_erro;
+  return v && v.mensagem ? String(v.mensagem) : '';
+}
+
+// Ao abrir, busca o que chegou no banco se a última busca tem mais de 6 horas.
+function pfSincronizarSeAntigo() {
+  if (pfSincAutoTentada || pfSincronizando || !pfPluggyItens().length) return;
+  const ultima = Date.parse(pfPluggyUltimaSync());
+  if (ultima && Date.now() - ultima < PF_SINC_AUTO_APOS_MS) return;
+  pfSincAutoTentada = true;
+  setTimeout(() => pfSincronizarBancos({ silencioso: true }), 0);
+}
+
+async function pfSincronizarBancos(opcoes = {}) {
+  if (pfSincronizando || !pfPodeAcessar()) return;
+  pfSincronizando = true;
+  if (pfModuloVisivel()) renderFinancasPessoais();
+  try {
+    const r = await pfInvocar('fp_pluggy_sincronizar');
+    if (!opcoes.silencioso || r.novos) {
+      const partes = [`${r.novos || 0} lançamento${r.novos === 1 ? '' : 's'} novo${r.novos === 1 ? '' : 's'}`];
+      if (r.baixas) partes.push(`${r.baixas} conta${r.baixas === 1 ? '' : 's'} fixa${r.baixas === 1 ? '' : 's'} com baixa automática`);
+      if (typeof showToast === 'function') showToast('✓', 'Bancos sincronizados: ' + partes.join(', ') + '.');
+    }
+  } catch (erro) {
+    console.error('Finanças pessoais: sincronização', erro);
+    if (!opcoes.silencioso && typeof showToast === 'function') showToast('⚠️', String(erro && erro.message || 'Não foi possível sincronizar os bancos.'));
+  } finally {
+    pfSincronizando = false;
+    await pfCarregar({ silencioso: true });
+  }
+}
+
+function pfAbrirConexao() {
+  pfModal = { tipo: 'pluggy', itemId: '' };
+  renderFinancasPessoais();
+}
+
+async function pfSalvarConexao(evento) {
+  if (evento) evento.preventDefault();
+  const itemId = pfLerCampo('pf-p-item').trim();
+  if (!itemId) { showToast('⚠️', 'Cole o Item ID da conexão.'); return; }
+  const ok = await pfExecutar('fp_pluggy_item', { item_id: itemId }, 'Conexão adicionada. Buscando os lançamentos…');
+  if (ok) pfSincronizarBancos();
+}
+
+async function pfRemoverConexao(itemId) {
+  if (typeof confirm === 'function' && !confirm('Parar de buscar os lançamentos desta conexão? O que já chegou continua aqui.')) return;
+  await pfExecutar('fp_pluggy_item', { item_id: itemId, remover: true }, 'Conexão removida.');
+}
+
+function pfSemCategoriaDoBanco(mes) {
+  return pfDoMes(mes).filter(l => l.origem === 'banco' && !l.categoria_id);
+}
+
+function pfCategorizarProximo() {
+  const l = pfSemCategoriaDoBanco(pfMes)[0];
+  if (l) pfEditarLancamento(l.id);
 }
 
 // ---------- cálculos ----------
@@ -329,6 +405,8 @@ function pfAtivosAtivos(classe) {
 }
 
 function pfSaldoContaEm(conta, data) {
+  // Conta ligada ao banco: hoje vale o saldo que o banco informou.
+  if (conta.saldo_banco !== null && conta.saldo_banco !== undefined && conta.saldo_banco !== '' && data >= pfHoje()) return pfNum(conta.saldo_banco);
   let saldo = pfNum(conta.saldo_inicial);
   const desde = conta.saldo_inicial_em || '';
   for (const l of pfLancamentosValidos()) {
@@ -465,7 +543,7 @@ function pfAbrirNovoLancamento(tipo = 'saida', data = '') {
 function pfEditarLancamento(id) {
   const l = pfDados.lancamentos.find(x => Number(x.id) === Number(id));
   if (!l) return;
-  pfModal = { tipo: 'lanc', id: l.id, lanc: { ...l }, frequencia: 'unica', parcelas: 2 };
+  pfModal = { tipo: 'lanc', id: l.id, lanc: { ...l }, frequencia: 'unica', parcelas: 2, lembrar: l.origem === 'banco' && !l.categoria_id };
   renderFinancasPessoais();
 }
 
@@ -487,6 +565,8 @@ function pfCapturarFormLanc() {
   if (p) pfModal.parcelas = Number(p.value) || 2;
   const a = document.getElementById('pf-l-ativo');
   if (a) pfModal.ativoId = a.value;
+  const lem = document.getElementById('pf-l-lembrar');
+  if (lem) pfModal.lembrar = lem.checked;
 }
 
 function pfSetCampoModal(campo, valor) {
@@ -513,6 +593,11 @@ async function pfSalvarLancamento(evento) {
     return;
   }
   if (!String(l.descricao || '').trim() || !(valor > 0) || !l.data) { showToast('⚠️', 'Preencha descrição, valor e data.'); return; }
+  // Lançamento do banco: guarda a regra antes, para valer também para os iguais.
+  if (pfModal.id && l.origem === 'banco' && pfModal.lembrar && l.categoria_id) {
+    try { await pfInvocar('fp_salvar_cadastro', { tabela: 'fp_regras', dados: { contem: String(l.descricao).trim().slice(0, 80), categoria_id: l.categoria_id } }); }
+    catch (erro) { console.error('Finanças pessoais: regra', erro); }
+  }
   await pfExecutar('fp_salvar_lancamento', {
     id: pfModal.id || null,
     frequencia: pfModal.id ? 'unica' : pfModal.frequencia,

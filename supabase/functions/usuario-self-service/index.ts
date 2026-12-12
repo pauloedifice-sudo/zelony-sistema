@@ -2255,6 +2255,14 @@ async function fpExcluirLancamento(req: Request, body: Record<string, unknown>) 
   if (!lanc) return jsonResponse({ error: "Lançamento não encontrado." }, { status: 404 });
   const proximos = body.proximos === true;
 
+  // Veio do banco: só esconde (se apagar, a próxima sincronização traz de volta).
+  if (lanc.origem === "banco") {
+    const { error: eB } = await sb.from("fp_lancamentos")
+      .update({ situacao: "cancelado", atualizado_em: new Date().toISOString() }).eq("id", id);
+    if (eB) throw eB;
+    return jsonResponse({ ok: true });
+  }
+
   if (lanc.recorrencia_id) {
     if (proximos) {
       const mes = String(lanc.recorrencia_mes);
@@ -2402,6 +2410,20 @@ async function fpSalvarCadastro(req: Request, body: Record<string, unknown>) {
     if (error) throw error;
     return jsonResponse({ ok: true, id });
   }
+  if (tabela === "fp_regras") {
+    // Mesma frase de novo só troca a categoria da regra existente.
+    const { data: existente, error: eE } = await auth.supabase.from("fp_regras").select("id").ilike("contem", String(dados.contem)).maybeSingle();
+    if (eE) throw eE;
+    if (existente) {
+      const { error: eU } = await auth.supabase.from("fp_regras").update({ categoria_id: dados.categoria_id }).eq("id", existente.id);
+      if (eU) throw eU;
+    } else {
+      const { error: eI } = await auth.supabase.from("fp_regras").insert(dados);
+      if (eI) throw eI;
+    }
+    const aplicados = await fpAplicarRegraNosSemCategoria(auth.supabase, String(dados.contem), Number(dados.categoria_id));
+    return jsonResponse({ ok: true, aplicados });
+  }
   const { data, error } = await auth.supabase.from(tabela).insert(dados).select("id").single();
   if (error) throw error;
   return jsonResponse({ ok: true, id: data.id });
@@ -2438,6 +2460,233 @@ async function fpSalvarConfig(req: Request, body: Record<string, unknown>) {
   if (!Number.isInteger(meses) || meses < 1 || meses > 36) return jsonResponse({ error: "Meta deve ser de 1 a 36 meses." }, { status: 400 });
   const { error } = await auth.supabase.from("fp_config").upsert({ chave, valor: meses, atualizado_em: new Date().toISOString() });
   if (error) throw error;
+  return jsonResponse({ ok: true });
+}
+
+
+// ---------- Open Finance (Pluggy / MeuPluggy) ----------
+// As chaves ficam nos Secrets da Edge Function (PLUGGY_CLIENT_ID e
+// PLUGGY_CLIENT_SECRET). Os ids das conexões (itens) ficam em fp_config
+// (chave pluggy_itens). Cada transação vira um lançamento pago com
+// origem "banco" e externo_id "pluggy:<id>", o que evita duplicar.
+
+const PLUGGY_API = "https://api.pluggy.ai";
+const FP_PLUGGY_DIAS_PRIMEIRA = 90;
+const FP_PLUGGY_DIAS_SOBREPOSICAO = 10;
+const FP_PAGAMENTO_FATURA = /credit card payment|pagamento de fatura|pagamento da fatura|pagto fatura|pgto fatura|pag fatura|pagamento cart[aã]o|pagto cart|fatura cart/i;
+
+async function fpConfigLer(sb: ReturnType<typeof createServiceClient>, chave: string) {
+  const { data, error } = await sb.from("fp_config").select("valor").eq("chave", chave).maybeSingle();
+  if (error) throw error;
+  return data ? data.valor : null;
+}
+
+async function fpConfigGravar(sb: ReturnType<typeof createServiceClient>, chave: string, valor: unknown) {
+  const { error } = await sb.from("fp_config").upsert({ chave, valor, atualizado_em: new Date().toISOString() });
+  if (error) throw error;
+}
+
+async function fpPluggyChave() {
+  const clientId = Deno.env.get("PLUGGY_CLIENT_ID") || "";
+  const clientSecret = Deno.env.get("PLUGGY_CLIENT_SECRET") || "";
+  if (!clientId || !clientSecret) throw new Error("As chaves da Pluggy ainda não foram cadastradas no Supabase (PLUGGY_CLIENT_ID e PLUGGY_CLIENT_SECRET).");
+  const resp = await fetch(PLUGGY_API + "/auth", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ clientId, clientSecret }),
+  });
+  const json = await resp.json().catch(() => ({}));
+  if (!resp.ok || !json.apiKey) throw new Error("A Pluggy recusou as chaves (" + resp.status + "). Confira o Client ID e o Client Secret.");
+  return String(json.apiKey);
+}
+
+async function fpPluggyGet(apiKey: string, caminho: string) {
+  const resp = await fetch(PLUGGY_API + caminho, { headers: { "X-API-KEY": apiKey } });
+  const json = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error("Pluggy " + resp.status + " em " + caminho.split("?")[0] + ": " + normalizeText(json.message || json.error || "", 200));
+  return json;
+}
+
+function fpPluggyItens(valor: unknown): { id: string; nome: string }[] {
+  if (!Array.isArray(valor)) return [];
+  return valor
+    .map((v) => (typeof v === "string" ? { id: v, nome: "" } : { id: String((v as Record<string, unknown>)?.id || ""), nome: String((v as Record<string, unknown>)?.nome || "") }))
+    .filter((v) => /^[0-9a-f-]{36}$/i.test(v.id));
+}
+
+function fpDataSp(iso: unknown) {
+  const d = new Date(String(iso || ""));
+  if (Number.isNaN(d.getTime())) return null;
+  return new Date(d.getTime() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function fpSomarDias(data: string, dias: number) {
+  const d = new Date(data + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+async function fpAplicarRegraNosSemCategoria(sb: ReturnType<typeof createServiceClient>, contem: string, categoriaId: number) {
+  const { data: cat, error: eC } = await sb.from("fp_categorias").select("tipo").eq("id", categoriaId).maybeSingle();
+  if (eC) throw eC;
+  if (!cat) return 0;
+  const termo = contem.replace(/[%_]/g, "");
+  const { data, error } = await sb.from("fp_lancamentos").update({ categoria_id: categoriaId, atualizado_em: new Date().toISOString() })
+    .is("categoria_id", null).eq("origem", "banco").eq("tipo", cat.tipo).ilike("descricao", "%" + termo + "%").select("id");
+  if (error) throw error;
+  return (data || []).length;
+}
+
+// Se uma transação do banco bate com uma conta fixa prevista do mesmo mês
+// (mesmo tipo, valor com diferença de até 1% e data até 7 dias de distância),
+// a conta fixa recebe a baixa e a transação fica escondida, para não contar duas vezes.
+async function fpBaixarFixasPeloBanco(sb: ReturnType<typeof createServiceClient>, novos: Record<string, unknown>[]) {
+  if (!novos.length) return 0;
+  const datas = novos.map((n) => String(n.data)).sort();
+  const { data: previstos, error } = await sb.from("fp_lancamentos").select("id,tipo,valor,data,conta_id")
+    .eq("situacao", "previsto").not("recorrencia_id", "is", null)
+    .gte("data", fpSomarDias(datas[0], -7)).lte("data", fpSomarDias(datas[datas.length - 1], 7));
+  if (error) throw error;
+  const livres = [...(previstos || [])];
+  let baixas = 0;
+  for (const n of novos) {
+    if (n.situacao !== "pago") continue;
+    const valor = Number(n.valor);
+    const idx = livres.findIndex((p) => p.tipo === n.tipo
+      && Math.abs(Number(p.valor) - valor) <= Math.max(0.01, valor * 0.01)
+      && Math.abs((new Date(String(p.data)).getTime() - new Date(String(n.data)).getTime()) / 86400000) <= 7);
+    if (idx < 0) continue;
+    const p = livres.splice(idx, 1)[0];
+    const { error: e1 } = await sb.from("fp_lancamentos").update({ situacao: "pago", pago_em: n.data, valor, conta_id: p.conta_id || n.conta_id, atualizado_em: new Date().toISOString() }).eq("id", p.id);
+    if (e1) throw e1;
+    const { error: e2 } = await sb.from("fp_lancamentos").update({ situacao: "cancelado", observacao: "Deu baixa na conta fixa (lançamento #" + p.id + ")" }).eq("externo_id", n.externo_id);
+    if (e2) throw e2;
+    baixas++;
+  }
+  return baixas;
+}
+
+async function fpPluggySincronizar(sb: ReturnType<typeof createServiceClient>) {
+  const itens = fpPluggyItens(await fpConfigLer(sb, "pluggy_itens"));
+  if (!itens.length) return { contas: 0, novos: 0, baixas: 0 };
+  const ultima = await fpConfigLer(sb, "pluggy_ultima_sync");
+  const hoje = fpHojeSp();
+  const desde = ultima ? fpSomarDias(String(ultima).slice(0, 10), -FP_PLUGGY_DIAS_SOBREPOSICAO) : fpSomarDias(hoje, -FP_PLUGGY_DIAS_PRIMEIRA);
+  const apiKey = await fpPluggyChave();
+  const regras = await fpBuscarTudo(sb, "fp_regras", "contem");
+  const categorias = await fpBuscarTudo(sb, "fp_categorias", "ordem");
+  const tipoCat = new Map(categorias.map((c) => [Number(c.id), String(c.tipo)]));
+  let totalContas = 0;
+  let totalNovos = 0;
+  let totalBaixas = 0;
+  const agora = new Date().toISOString();
+
+  for (const item of itens) {
+    const contasResp = await fpPluggyGet(apiKey, "/accounts?itemId=" + encodeURIComponent(item.id));
+    const contas = Array.isArray(contasResp.results) ? contasResp.results : [];
+    for (const acc of contas) {
+      const cartao = acc.type === "CREDIT" || acc.subtype === "CREDIT_CARD";
+      const tipo = cartao ? "cartao" : acc.subtype === "SAVINGS_ACCOUNT" ? "poupanca" : "corrente";
+      const final = String(acc.number || "").replace(/\D/g, "").slice(-4);
+      const nome = normalizeText([acc.marketingName || acc.name || "Conta", final ? "final " + final : ""].filter(Boolean).join(" · "), 80);
+      const { data: existente, error: eE } = await sb.from("fp_contas").select("id").eq("pluggy_account_id", String(acc.id)).maybeSingle();
+      if (eE) throw eE;
+      let contaId: number;
+      const saldo = Number(acc.balance);
+      const dadosSaldo = { saldo_banco: Number.isFinite(saldo) ? Math.round(saldo * 100) / 100 : null, saldo_banco_em: agora };
+      if (existente) {
+        contaId = Number(existente.id);
+        const { error: eU } = await sb.from("fp_contas").update({ ...dadosSaldo, atualizado_em: agora }).eq("id", contaId);
+        if (eU) throw eU;
+      } else {
+        const { data: nova, error: eI } = await sb.from("fp_contas").insert({
+          nome, tipo, instituicao: normalizeText(acc.name || item.nome || "Open Finance", 80), saldo_inicial: 0,
+          pluggy_item_id: item.id, pluggy_account_id: String(acc.id), ...dadosSaldo,
+        }).select("id").single();
+        if (eI) throw eI;
+        contaId = Number(nova.id);
+      }
+      totalContas++;
+
+      const linhas: Record<string, unknown>[] = [];
+      for (let pagina = 1; pagina <= 20; pagina++) {
+        const tx = await fpPluggyGet(apiKey, "/transactions?accountId=" + encodeURIComponent(String(acc.id)) + "&from=" + desde + "&pageSize=500&page=" + pagina);
+        const lista = Array.isArray(tx.results) ? tx.results : [];
+        for (const t of lista) {
+          if (t.status && t.status !== "POSTED") continue;
+          const valor = Math.round(Math.abs(Number(t.amount)) * 100) / 100;
+          const data = fpDataSp(t.date);
+          if (!(valor > 0) || !data) continue;
+          const tipoTx = t.type === "CREDIT" ? "entrada" : "saida";
+          const descricao = normalizeText(t.description || t.descriptionRaw || "Transação", 160);
+          const texto = (descricao + " " + String(t.category || "")).toUpperCase();
+          const regra = regras.find((r) => texto.includes(String(r.contem).toUpperCase()) && tipoCat.get(Number(r.categoria_id)) === tipoTx);
+          const fatura = FP_PAGAMENTO_FATURA.test(descricao + " " + String(t.category || ""));
+          const parcela = t.creditCardMetadata && Number(t.creditCardMetadata.totalInstallments) > 1
+            ? " · parcela " + t.creditCardMetadata.installmentNumber + "/" + t.creditCardMetadata.totalInstallments : "";
+          linhas.push({
+            tipo: tipoTx,
+            descricao,
+            valor,
+            data,
+            situacao: fatura ? "cancelado" : "pago",
+            pago_em: data,
+            categoria_id: regra ? Number(regra.categoria_id) : null,
+            conta_id: contaId,
+            origem: "banco",
+            externo_id: "pluggy:" + t.id,
+            observacao: fatura ? "Pagamento de fatura: as compras já contam pelo cartão" : (normalizeText(t.category || "", 80) + parcela) || null,
+          });
+        }
+        if (!tx.totalPages || pagina >= Number(tx.totalPages)) break;
+      }
+      for (let i = 0; i < linhas.length; i += 500) {
+        const { data: inseridos, error: eL } = await sb.from("fp_lancamentos")
+          .upsert(linhas.slice(i, i + 500), { onConflict: "externo_id", ignoreDuplicates: true }).select("externo_id,tipo,valor,data,situacao,conta_id");
+        if (eL) throw eL;
+        totalNovos += (inseridos || []).length;
+        totalBaixas += await fpBaixarFixasPeloBanco(sb, (inseridos || []) as Record<string, unknown>[]);
+      }
+    }
+  }
+  await fpConfigGravar(sb, "pluggy_ultima_sync", agora);
+  await fpConfigGravar(sb, "pluggy_ultimo_erro", null);
+  return { contas: totalContas, novos: totalNovos, baixas: totalBaixas };
+}
+
+async function fpPluggyAcaoSincronizar(req: Request) {
+  const auth = await authorizeFp(req);
+  if ("response" in auth) return auth.response;
+  try {
+    const r = await fpPluggySincronizar(auth.supabase);
+    return jsonResponse({ ok: true, ...r });
+  } catch (erro) {
+    const msg = normalizeErrorMessage(erro);
+    await fpConfigGravar(auth.supabase, "pluggy_ultimo_erro", { mensagem: msg, em: new Date().toISOString() }).catch(() => {});
+    return jsonResponse({ error: msg }, { status: 502 });
+  }
+}
+
+async function fpPluggyAcaoItem(req: Request, body: Record<string, unknown>) {
+  const auth = await authorizeFp(req);
+  if ("response" in auth) return auth.response;
+  const sb = auth.supabase;
+  const id = String(body.item_id || "").trim().toLowerCase();
+  if (!/^[0-9a-f-]{36}$/.test(id)) return jsonResponse({ error: "Código da conexão inválido. Copie o Item ID no painel da Pluggy." }, { status: 400 });
+  let itens = fpPluggyItens(await fpConfigLer(sb, "pluggy_itens"));
+  if (body.remover === true) {
+    itens = itens.filter((i) => i.id !== id);
+    await fpConfigGravar(sb, "pluggy_itens", itens);
+    // As contas do banco ficam, só param de atualizar.
+    const { error } = await sb.from("fp_contas").update({ pluggy_item_id: null, atualizado_em: new Date().toISOString() }).eq("pluggy_item_id", id);
+    if (error) throw error;
+    return jsonResponse({ ok: true });
+  }
+  if (itens.some((i) => i.id === id)) return jsonResponse({ ok: true, ja: true });
+  const apiKey = await fpPluggyChave();
+  const item = await fpPluggyGet(apiKey, "/items/" + id);
+  itens.push({ id, nome: normalizeText(item?.connector?.name || "Conexão", 80) });
+  await fpConfigGravar(sb, "pluggy_itens", itens);
   return jsonResponse({ ok: true });
 }
 
@@ -2488,6 +2737,14 @@ Deno.serve(async (req) => {
 
     if (action === "fp_salvar_config") {
       return await fpSalvarConfig(req, body);
+    }
+
+    if (action === "fp_pluggy_sincronizar") {
+      return await fpPluggyAcaoSincronizar(req);
+    }
+
+    if (action === "fp_pluggy_item") {
+      return await fpPluggyAcaoItem(req, body);
     }
 
     if (action === "change_password") {

@@ -18,6 +18,7 @@ function pfCatHtml(l) {
 }
 
 function pfTipoChip(l) {
+  if (l.origem === 'banco') return `<span class="pf-chip">${pfIcone('banco')}Banco</span>`;
   if (l.recorrencia_id) return `<span class="pf-chip gold">${pfIcone('repeat')}Fixa</span>`;
   if (l.parcela_total) return `<span class="pf-chip blu">Parcela ${l.parcela_num}/${l.parcela_total}</span>`;
   return '<span class="pf-chip">Variável</span>';
@@ -44,7 +45,7 @@ function pfTopoHtml() {
     <div class="pf-top-acoes">
       ${mostraMes ? `<div class="pf-mnav"><button type="button" onclick="pfMudarMes(-1)" title="Mês anterior">${pfIcone('voltar')}</button><b>${pfEsc(pfNomeMes(pfMes, true))}</b><button type="button" onclick="pfMudarMes(1)" title="Próximo mês">${pfIcone('seta')}</button></div>
       ${pfMes !== pfMesAtual() ? '<button type="button" class="pf-btn sm" onclick="pfMudarMes(0)">Hoje</button>' : ''}` : ''}
-      <button type="button" class="pf-btn sm" onclick="pfCarregar()" title="Atualizar">${pfIcone('atualizar')}</button>
+      <button type="button" class="pf-btn sm ${pfSincronizando ? 'pf-girando' : ''}" onclick="${pfPluggyItens().length ? 'pfSincronizarBancos()' : 'pfCarregar()'}" title="${pfPluggyItens().length ? 'Buscar lançamentos novos nos bancos' : 'Atualizar'}" ${pfSincronizando ? 'disabled' : ''}>${pfIcone('atualizar')}</button>
       <button type="button" class="pf-btn" onclick="pfAbrirExcel()">${pfIcone('xls')}Exportar Excel</button>
       <button type="button" class="pf-btn gold" onclick="pfAbrirNovoLancamento()">${pfIcone('mais')}Novo lançamento</button>
     </div>
@@ -211,7 +212,9 @@ function pfContasHtml() {
   }).sort((a, b) => b.gasto / b.lim - a.gasto / a.lim);
   const estourados = orcs.filter(o => o.gasto > o.lim);
   const filtros = [['tudo', 'Tudo'], ['entradas', 'Entradas'], ['fixas', 'Contas fixas'], ['variaveis', 'Variáveis'], ['apagar', 'A pagar']];
+  const semCat = pfSemCategoriaDoBanco(pfMes);
   return `
+  ${semCat.length ? `<div class="pf-tip pf-tip-acao">${pfIcone('banco')}<div><b>${semCat.length} lançamento${semCat.length === 1 ? '' : 's'} do banco sem categoria.</b> Escolha a categoria uma vez e os próximos iguais já chegam certos.</div><button type="button" class="pf-btn gold xs" onclick="pfCategorizarProximo()">Categorizar</button></div>` : ''}
   <div class="pf-between">
     <div class="pf-seg">${filtros.map(([id, n]) => `<button type="button" class="${pfFiltro === id ? 'on' : ''}" onclick="pfSetFiltro('${id}')">${n}</button>`).join('')}</div>
     <label class="pf-input pf-busca">${pfIcone('busca')}<input id="pf-busca" type="text" placeholder="Buscar conta ou categoria…" value="${pfEsc(pfBusca)}" oninput="pfSetBusca(this.value)"></label>
@@ -459,10 +462,37 @@ function pfConfigHtml() {
     <div class="pf-card"><div class="pf-hd"><div><div class="t">Categorias e limites</div><div class="s">Clique numa categoria para mudar o nome ou o limite do mês</div></div><div class="pf-row"><button type="button" class="pf-btn xs" onclick="pfAbrirCategoria(null,'entrada')">${pfIcone('mais')}Entrada</button><button type="button" class="pf-btn xs" onclick="pfAbrirCategoria(null,'saida')">${pfIcone('mais')}Saída</button></div></div>
       <div class="pf-cats">${grupos.map(k => { const [tipo, g] = k.split('|'); return `<div class="pf-cat-g"><div class="pf-cat-gt">${pfEsc(g)} <span class="muted">· ${tipo === 'entrada' ? 'entrada' : 'saída'}</span></div><div class="pf-cat-pills">${cats.filter(c => c.tipo === tipo && c.grupo === g).map(c => `<button type="button" class="pf-cat-pill" onclick="pfAbrirCategoria(${c.id})" title="Editar">${pfEsc(c.nome)}${c.orcamento > 0 ? `<small>até ${pfMoeda(c.orcamento, { inteiro: true })}</small>` : ''}</button>`).join('')}</div></div>`; }).join('')}</div></div>
     <div class="pf-card"><div class="pf-hd"><div><div class="t">Contas bancárias e cartões</div><div class="s">Para saber de onde saiu e o saldo de cada conta</div></div><button type="button" class="pf-btn xs" onclick="pfAbrirConta()">${pfIcone('mais')}Conta</button></div>
-      ${contas.length ? contas.map(c => `<div class="pf-ag-it"><div class="pf-ag-ic">${pfIcone('banco')}</div><div class="pf-ag-tx" onclick="pfAbrirConta(${c.id})"><div class="nm">${pfEsc(c.nome)}</div><div class="sb">${pfEsc([PF_TIPOS_CONTA[c.tipo], c.instituicao].filter(Boolean).join(' · '))}</div></div><div class="pf-ag-vl">${c.tipo === 'cartao' ? '<div class="sb">cartão</div>' : `<b>${pfMoeda(pfSaldoContaEm(c, pfHoje()))}</b><div class="sb">saldo no sistema</div>`}</div><button type="button" class="pf-ibtn" onclick="pfExcluirConta(${c.id})" title="Remover">${pfIcone('lixo')}</button></div>`).join('') : pfVazio('Nenhuma conta cadastrada. É opcional: serve para ver o saldo de cada banco.')}
-      <div class="pf-pad"><div class="pf-tip">${pfIcone('banco')}<div><b>Em breve:</b> conexão com os bancos pelo Open Finance (MeuPluggy), para os lançamentos chegarem sozinhos.</div></div></div>
+      ${contas.length ? contas.map(c => `<div class="pf-ag-it"><div class="pf-ag-ic">${pfIcone('banco')}</div><div class="pf-ag-tx" onclick="pfAbrirConta(${c.id})"><div class="nm">${pfEsc(c.nome)}</div><div class="sb">${pfEsc([PF_TIPOS_CONTA[c.tipo], c.instituicao, c.pluggy_account_id ? 'Open Finance' : ''].filter(Boolean).join(' · '))}</div></div><div class="pf-ag-vl">${pfSaldoContaHtml(c)}</div><button type="button" class="pf-ibtn" onclick="pfExcluirConta(${c.id})" title="Remover">${pfIcone('lixo')}</button></div>`).join('') : pfVazio('Nenhuma conta cadastrada. É opcional: serve para ver o saldo de cada banco.')}
+      ${pfOpenFinanceHtml()}
     </div>
   </div>`;
+}
+
+function pfSaldoContaHtml(c) {
+  const doBanco = c.saldo_banco !== null && c.saldo_banco !== undefined && c.saldo_banco !== '';
+  if (c.tipo === 'cartao') return doBanco ? `<b>${pfMoeda(c.saldo_banco)}</b><div class="sb">fatura no banco</div>` : '<div class="sb">cartão</div>';
+  return `<b>${pfMoeda(pfSaldoContaEm(c, pfHoje()))}</b><div class="sb">${doBanco ? 'saldo no banco' : 'saldo no sistema'}</div>`;
+}
+
+function pfOpenFinanceHtml() {
+  const itens = pfPluggyItens();
+  const ultima = pfPluggyUltimaSync();
+  const erro = pfPluggyErro();
+  const quando = ultima ? new Date(ultima).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+  return `<div class="pf-pad pf-of">
+    <div class="pf-between"><div><b>Open Finance (MeuPluggy)</b><div class="muted">${itens.length ? `Os lançamentos dos bancos chegam sozinhos${quando ? ` · última busca ${pfEsc(quando)}` : ''}` : 'Conecte os bancos no MeuPluggy e cole aqui o código da conexão.'}</div></div>
+      <div class="pf-row">${itens.length ? `<button type="button" class="pf-btn xs" onclick="pfSincronizarBancos()" ${pfSincronizando ? 'disabled' : ''}>${pfIcone('atualizar')}${pfSincronizando ? 'Buscando…' : 'Buscar agora'}</button>` : ''}<button type="button" class="pf-btn xs" onclick="pfAbrirConexao()">${pfIcone('mais')}Conexão</button></div></div>
+    ${itens.map(i => `<div class="pf-of-it"><span>${pfIcone('banco')}${pfEsc(i.nome || 'Conexão')} <small class="muted">${pfEsc(String(i.id).slice(0, 8))}…</small></span><button type="button" class="pf-ibtn" onclick="pfRemoverConexao('${pfEsc(i.id)}')" title="Parar de buscar">${pfIcone('lixo')}</button></div>`).join('')}
+    ${erro ? `<div class="pf-tip">${pfIcone('alerta')}<div><b>A última busca falhou:</b> ${pfEsc(erro)}</div></div>` : ''}
+  </div>`;
+}
+
+function pfModalConexaoHtml() {
+  return pfModalBase('Nova conexão de banco', 'Open Finance', `<form class="pf-form" onsubmit="pfSalvarConexao(event)">
+    <div class="pf-txt">No painel da Pluggy, abra a aplicação <b>Demo</b>, conecte pelo conector <b>Meu Pluggy</b> e copie o <b>Item ID</b> que aparece em cima da conexão.</div>
+    <div class="pf-fld"><label>Item ID</label><input id="pf-p-item" class="pf-in" maxlength="40" placeholder="ex.: 1e704a8d-99c5-4c97-81ee-54b78118b488" autocomplete="off"></div>
+    <div class="pf-txt muted">Na primeira busca chegam os últimos 90 dias. Pagamentos de fatura do cartão ficam escondidos, porque as compras já contam pelo cartão.</div>
+    <div class="pf-row end"><button type="button" class="pf-btn" onclick="pfFecharModal()">Cancelar</button><button type="submit" class="pf-btn gold" ${pfSalvando ? 'disabled' : ''}>Conectar</button></div></form>`, 520);
 }
 
 // ---------- modais ----------
@@ -494,7 +524,11 @@ function pfModalLancHtml() {
     <button type="button" class="${m.frequencia === 'mensal' ? 'on' : ''}" onclick="pfSetCampoModal('frequencia','mensal')">Todo mês<small>Vira conta fixa${l.data ? ', dia ' + Number(String(l.data).slice(8, 10)) : ''}</small></button>
     <button type="button" class="${m.frequencia === 'parcelado' ? 'on' : ''}" onclick="pfSetCampoModal('frequencia','parcelado')">Parcelado<small>Em quantas vezes?</small></button></div>
     ${m.frequencia === 'parcelado' ? `<div class="pf-row"><input id="pf-l-parcelas" class="pf-in" type="number" min="2" max="120" value="${m.parcelas || 2}" style="width:90px"><span class="muted">parcelas, uma por mês. O valor acima é o de <b>cada parcela</b>.</span></div>` : ''}</div>`;
-  const dica = editando
+  const doBanco = editando && l.origem === 'banco';
+  const dica = doBanco
+    ? `<label class="pf-check"><input id="pf-l-lembrar" type="checkbox" ${m.lembrar ? 'checked' : ''}> Usar esta categoria sempre que aparecer "${pfEsc(String(l.descricao || '').slice(0, 60))}"</label>
+      <div class="pf-tip">${pfIcone('banco')}<div>Veio do banco pelo Open Finance. Ao excluir, ele só some daqui; não volta na próxima busca.</div></div>`
+    : editando
     ? (l.recorrencia_id ? `<div class="pf-tip">${pfIcone('repeat')}<div>Isto muda só este mês. Para mudar o valor de todos os meses, edite a conta fixa em <b>Categorias e contas fixas</b>.</div></div>` : '')
     : m.frequencia === 'mensal' && !investi ? `<div class="pf-tip">${pfIcone('repeat')}<div>Como é <b>todo mês</b>, vai aparecer sozinha nos meses seguintes com o mesmo valor. Se o valor mudar, é só editar o mês.</div></div>` : '';
   const corpo = investi ? `
@@ -612,7 +646,7 @@ function pfModalExcelHtml() {
 
 function pfModalHtml() {
   if (!pfModal) return '';
-  const mapa = { lanc: pfModalLancHtml, ativo: pfModalAtivoHtml, mov: pfModalMovHtml, hist: pfModalHistHtml, saldos: pfModalSaldosHtml, conta: pfModalContaHtml, cat: pfModalCategoriaHtml, rec: pfModalRecHtml, excel: pfModalExcelHtml };
+  const mapa = { pluggy: pfModalConexaoHtml, lanc: pfModalLancHtml, ativo: pfModalAtivoHtml, mov: pfModalMovHtml, hist: pfModalHistHtml, saldos: pfModalSaldosHtml, conta: pfModalContaHtml, cat: pfModalCategoriaHtml, rec: pfModalRecHtml, excel: pfModalExcelHtml };
   return mapa[pfModal.tipo] ? mapa[pfModal.tipo]() : '';
 }
 
