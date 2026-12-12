@@ -10,6 +10,7 @@ const USUARIO_ATIVACAO_LEGADO_BASE_ISO = '2026-07-01';
 const PERFIL_TAG  = { Dono:'tag-dono', Corretor:'tag-cor', Capitao:'tag-cap', Capitão:'tag-cap', Gerente:'tag-ger', Diretor:'tag-dir', Financeiro:'tag-fin', RH:'tag-rh' };
 const PERFIL_ICON = { Dono:'👑', Corretor:'👤', Capitao:'⭐', Capitão:'⭐', Gerente:'🏆', Diretor:'💼', Financeiro:'💰', RH:'🤝' };
 let uBusca = '', uFiltroUnidade = '', uFiltroEquipe = '', uFiltroPerfil = '', uFiltroStatus = '';
+let uFiltroIncompleto = false;
 // Contratos de parceria (Corretor PJ) aguardando assinatura no Clicksign.
 // Enquanto o corretor não assina, não existe linha em USUARIOS para ele
 // (só é criada pelo webhook, ao concluir a assinatura) -- por isso esses
@@ -48,7 +49,7 @@ const CONVITE_URL_PUBLICA = 'https://www.zelonyimoveisapp.com.br/';
 // novo domínio, ela pode responder com o link antigo do Netlify. Aceitamos
 // as duas origens aqui para o convite não quebrar durante a transição.
 const CONVITE_ORIGENS_ACEITAS = ['https://www.zelonyimoveisapp.com.br', 'https://zelony-sistema.netlify.app'];
-const CONVITE_CLIENT_VERSION = '20261212.1';
+const CONVITE_CLIENT_VERSION = '20261212.2';
 const CONVITES_PENDENTES = {};
 const EXCLUSOES_PENDENTES = {};
 const STATUS_PENDENTES_USUARIOS = {};
@@ -137,6 +138,74 @@ function montarPayloadEmailConvite({ nome, email, perfil, equipe, rhContratacao,
     subject: 'Convite para acesso ao sistema Zelony',
     mensagem
   };
+}
+
+// Telefone brasileiro: DDD + 8 ou 9 dígitos (aceita +55 na frente).
+function usuarioTelefoneValido(tel) {
+  let digitos = String(tel || '').replace(/\D/g, '');
+  if (digitos.length >= 12 && digitos.startsWith('55')) digitos = digitos.slice(2);
+  if (digitos.length !== 10 && digitos.length !== 11) return false;
+  if (digitos[0] === '0') return false;
+  return true;
+}
+
+// A chave "Recebe WhatsApp" só aparece depois que a coluna existir no banco.
+function usuarioCampoWhatsappDisponivel() {
+  return !(typeof colunaAusenteSupabaseRegistrada === 'function' && colunaAusenteSupabaseRegistrada('usuarios', 'recebe_whatsapp'));
+}
+
+function usuarioCadastroPendencias(u) {
+  if (!u) return [];
+  const faltas = [];
+  if (!usuarioTelefoneValido(u.tel)) faltas.push('telefone');
+  if (!String(u.banco || '').trim() || !String(u.conta || '').trim()) faltas.push('conta');
+  if (!String(u.pix || '').trim() || !String(u.pixTipo || '').trim()) faltas.push('Pix');
+  return faltas;
+}
+
+function usuarioCadastroIncompleto(u) {
+  return usuarioCadastroPendencias(u).length > 0;
+}
+
+// Quantas vendas (inclusive distratadas) citam esta pessoa em qualquer papel.
+function usuarioQtdVendas(u) {
+  if (!u || typeof VENDAS === 'undefined' || !Array.isArray(VENDAS)) return 0;
+  let qtd = 0;
+  VENDAS.forEach(venda => {
+    if (!venda) return;
+    let bate = false;
+    if (typeof getUsuarioCorretorDaVenda === 'function' && u.id != null) {
+      const usuarioVenda = getUsuarioCorretorDaVenda(venda, { permitirAproximado: true });
+      if (usuarioVenda && String(usuarioVenda.id) === String(u.id)) bate = true;
+    }
+    if (!bate && typeof campoVendaBatePessoa === 'function') {
+      bate = ['corretor', 'capitao', 'gerente', 'diretor', 'diretor2'].some(campo => campoVendaBatePessoa(venda[campo], u));
+    }
+    if (bate) qtd += 1;
+  });
+  return qtd;
+}
+
+// Linha do tempo de ativação/inativação mostrada no modal de edição.
+function usuarioRenderHistoricoModal(u) {
+  const box = document.getElementById('mu-historico');
+  if (!box) return;
+  if (!u || modalUsuarioModo === 'self') { box.style.display = 'none'; box.innerHTML = ''; return; }
+  const eventos = usuarioHistoricoStatusLista(u.historicoStatus).filter(e => e.statusNovo || /ativ/i.test(e.tipo));
+  const linhas = eventos.slice(-6).reverse().map(e => {
+    const novo = zUiText(e.statusNovo || (/inativ/i.test(e.tipo) ? 'Inativo' : 'Ativo'));
+    const cls = novo === 'Inativo' ? 'off' : novo === 'Pendente' ? 'pend' : 'ok';
+    return `<div class="mu-hist-item"><i class="${cls}"></i><b>${zUiHtml(novo)}</b><span>${zUiHtml(e.data || '')}${e.por ? ` ${zUiText('por')} ${zUiHtml(e.por)}` : ''}</span></div>`;
+  });
+  if (!linhas.length) {
+    const ativ = u.dataAtivacao ? usuarioDataIsoParaBr(u.dataAtivacao) : '';
+    const inat = u.dataInativacao ? usuarioDataIsoParaBr(u.dataInativacao) : '';
+    if (inat) linhas.push(`<div class="mu-hist-item"><i class="off"></i><b>${zUiText('Inativo')}</b><span>${zUiHtml(inat)}</span></div>`);
+    if (ativ) linhas.push(`<div class="mu-hist-item"><i class="ok"></i><b>${zUiText('Ativo')}</b><span>${zUiHtml(ativ)}</span></div>`);
+  }
+  if (!linhas.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.innerHTML = `<div class="mu-hist-t">${zUiText('Histórico de status')}</div>${linhas.join('')}`;
+  box.style.display = 'block';
 }
 
 function usuarioPodeGerirEquipe() {
@@ -595,6 +664,10 @@ function atualizarModoModalUsuario() {
   });
 
   if (rhField) rhField.style.display = autoAtendimento ? 'none' : 'block';
+  const wppField = document.getElementById('mu-wpp-field');
+  if (wppField) wppField.style.display = (autoAtendimento || !usuarioCampoWhatsappDisponivel()) ? 'none' : 'block';
+  const historico = document.getElementById('mu-historico');
+  if (historico && autoAtendimento) historico.style.display = 'none';
 }
 
 function preencherFormularioUsuario(u) {
@@ -608,6 +681,7 @@ function preencherFormularioUsuario(u) {
   document.getElementById('mu-conta').value      = u.conta || '';
   document.getElementById('mu-tipo-conta').value = u.tipoConta || '';
   document.getElementById('mu-rh').checked       = u.rhContratacao || false;
+  document.getElementById('mu-wpp').checked      = u.recebeWhatsapp !== false;
   document.getElementById('mu-unidade').value    = u.unidade || '';
   document.getElementById('mu-equipe').value     = u.equipe || '';
   pixSel = u.pixTipo || '';
@@ -617,6 +691,7 @@ function preencherFormularioUsuario(u) {
     b.classList.toggle('sel', zUiText(b.textContent.trim()) === zUiText(pixSel));
   });
   toggleRHField();
+  usuarioRenderHistoricoModal(u);
 }
 
 function renderMeuCadastroUsuario() {
@@ -672,7 +747,8 @@ function _filtrarUsuarios() {
       && (!uFiltroUnidade || u.unidade===uFiltroUnidade || u.unidade==='Ambas')
       && (!uFiltroEquipe  || (uFiltroEquipe === '__sem_equipe__' ? !equipeAtual : equipeAtual===uFiltroEquipe))
       && (!uFiltroPerfil  || perfilRoleUsuario(u)===uFiltroPerfil)
-      && (!uFiltroStatus  || statusAtual===uFiltroStatus);
+      && (!uFiltroStatus  || statusAtual===uFiltroStatus)
+      && (!uFiltroIncompleto || usuarioCadastroIncompleto(u));
   });
 }
 
@@ -715,6 +791,8 @@ function abrirModalUser() {
   document.getElementById('mu-status').value    = 'Ativo';
   document.getElementById('mu-tipo-conta').value = '';
   document.getElementById('mu-rh').checked      = false;
+  document.getElementById('mu-wpp').checked     = true;
+  usuarioRenderHistoricoModal(null);
   document.getElementById('mu-unidade').value   = '';
   document.getElementById('mu-equipe').value    = '';
   document.querySelectorAll('.pix-type').forEach(b => b.classList.remove('sel'));
@@ -834,6 +912,11 @@ async function excluirUsuario(idx) {
   if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({mensagem:'Sem conexão com o Supabase. Os usuários estão em modo consulta.'})) return;
   const u = USUARIOS[idx];
   const emailKey = (u.email || '').toLowerCase();
+  const qtdVendas = usuarioQtdVendas(u);
+  if (qtdVendas > 0) {
+    showToast(zUiText('🔒'), zUiText(`${u.nome} aparece em ${qtdVendas} venda${qtdVendas !== 1 ? 's' : ''} e não pode ser excluído. Use Inativar.`));
+    return;
+  }
   if (!confirm(zUiText(`Excluir o usuÃ¡rio "${u.nome}"? Esta aÃ§Ã£o nÃ£o pode ser desfeita.`))) return;
   if (EXCLUSOES_PENDENTES[emailKey]) {
     showToast(zUiText('⚠️'), zUiText('A exclusão deste usuário ainda está em processamento.'));
@@ -910,8 +993,21 @@ async function salvarUsuario() {
   const rhContr   = document.getElementById('mu-rh').checked;
   const unidade   = document.getElementById('mu-unidade').value;
   const equipe    = document.getElementById('mu-equipe').value.trim();
+  const wppEl     = document.getElementById('mu-wpp');
+  const recebeWhatsapp = wppEl ? !!wppEl.checked : true;
 
   if (!tel)                  { document.getElementById('mu-tel').focus();   showToast(zUiText('⚠️'),zUiText('Informe o telefone.')); return; }
+  {
+    const baseTel = autoAtendimento
+      ? (USUARIOS[obterIndiceUsuarioLogado()] || {}).tel
+      : (editUserIdx >= 0 && USUARIOS[editUserIdx] ? USUARIOS[editUserIdx].tel : '');
+    // só valida quando o telefone foi digitado/alterado agora (não trava cadastros antigos)
+    if (String(baseTel || '').trim() !== tel && !usuarioTelefoneValido(tel)) {
+      document.getElementById('mu-tel').focus();
+      showToast(zUiText('⚠️'), zUiText('Telefone inválido. Use DDD + número, ex: (41) 99999-9999.'));
+      return;
+    }
+  }
   if (!banco)                { document.getElementById('mu-banco').focus(); showToast(zUiText('⚠️'),zUiText('Informe o banco.')); return; }
   if (!conta)                { document.getElementById('mu-conta').focus(); showToast(zUiText('⚠️'),zUiText('Informe a conta bancária.')); return; }
   if (!tipoConta)            { showToast(zUiText('⚠️'),zUiText('Selecione o tipo de conta.')); return; }
@@ -971,6 +1067,7 @@ async function salvarUsuario() {
         pixTipo: pixSel,
         pix,
         rhContratacao: rhContr,
+        ...(usuarioCampoWhatsappDisponivel() ? { recebeWhatsapp } : {}),
         unidade,
         equipe
       };
@@ -1613,6 +1710,7 @@ async function concluirCadastro() {
 
   if (!nome)     { erro('Informe seu nome completo.'); return; }
   if (!tel)      { erro('Informe seu telefone.'); return; }
+  if (!usuarioTelefoneValido(tel)) { erro('Telefone inválido. Use DDD + número, ex: (41) 99999-9999.'); return; }
   if (!nasc)     { erro('Informe sua data de nascimento.'); return; }
   if (!cpf)      { erro('Informe seu CPF.'); return; }
   if (typeof folhaCpfValido === 'function' && !folhaCpfValido(cpf)) { erro('Informe um CPF válido.'); return; }

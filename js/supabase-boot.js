@@ -820,7 +820,7 @@ async function carregarTabelaSupabase(tabela, order='id'){
   try{
     if(tabela==='usuarios'){
       const baseCols='id,nome,email,tel,perfil,status,unidade,equipe,banco,agencia,conta,tipo_conta,pix_tipo,pix,cpf,nasc,cep,endereco,cidade,estado,rh_contratacao';
-      let colunas=`${baseCols},data_ativacao,data_inativacao,historico_status`;
+      let colunas=`${baseCols},data_ativacao,data_inativacao,historico_status,recebe_whatsapp`;
       while(true){
         try{
           const q=sbLong.from(tabela).select(colunas);

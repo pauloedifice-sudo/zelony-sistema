@@ -45,6 +45,7 @@ type UsuarioRecord = {
   perfil?: string | null;
   status?: string | null;
   tel?: string | null;
+  recebe_whatsapp?: boolean | null;
 };
 
 type RecipientCandidate = {
@@ -54,6 +55,7 @@ type RecipientCandidate = {
   destinatario_perfil?: string | null;
   telefone_bruto?: string | null;
   status_usuario?: string | null;
+  whatsapp_desligado?: boolean;
 };
 
 const VENDA_SELECT_ATUAL =
@@ -130,6 +132,7 @@ function buildRecipientCandidates(venda: VendaRecord, users: UsuarioRecord[]) {
       destinatario_perfil: corretorUsuario.perfil || "",
       telefone_bruto: corretorUsuario.tel || "",
       status_usuario: corretorUsuario.status || "",
+      whatsapp_desligado: corretorUsuario.recebe_whatsapp === false,
     });
   }
 
@@ -142,6 +145,7 @@ function buildRecipientCandidates(venda: VendaRecord, users: UsuarioRecord[]) {
       destinatario_perfil: capitaoUsuario.perfil || "",
       telefone_bruto: capitaoUsuario.tel || "",
       status_usuario: capitaoUsuario.status || "",
+      whatsapp_desligado: capitaoUsuario.recebe_whatsapp === false,
     });
   }
 
@@ -154,6 +158,7 @@ function buildRecipientCandidates(venda: VendaRecord, users: UsuarioRecord[]) {
       destinatario_perfil: gerenteUsuario.perfil || "",
       telefone_bruto: gerenteUsuario.tel || "",
       status_usuario: gerenteUsuario.status || "",
+      whatsapp_desligado: gerenteUsuario.recebe_whatsapp === false,
     });
   }
 
@@ -166,6 +171,7 @@ function buildRecipientCandidates(venda: VendaRecord, users: UsuarioRecord[]) {
       destinatario_perfil: diretorUsuario.perfil || "",
       telefone_bruto: diretorUsuario.tel || "",
       status_usuario: diretorUsuario.status || "",
+      whatsapp_desligado: diretorUsuario.recebe_whatsapp === false,
     });
   }
 
@@ -178,6 +184,7 @@ function buildRecipientCandidates(venda: VendaRecord, users: UsuarioRecord[]) {
       destinatario_perfil: diretor2Usuario.perfil || "",
       telefone_bruto: diretor2Usuario.tel || "",
       status_usuario: diretor2Usuario.status || "",
+      whatsapp_desligado: diretor2Usuario.recebe_whatsapp === false,
     });
   }
 
@@ -253,7 +260,8 @@ Deno.serve(async (req) => {
 
     const { data: users, error: usersError } = await supabase
       .from("usuarios")
-      .select("id,nome,perfil,status,tel");
+      // "*" para funcionar antes e depois da coluna recebe_whatsapp existir
+      .select("*");
 
     if (usersError || !Array.isArray(users)) {
       throw new Error("Não foi possível carregar os usuários para a notificação.");
@@ -326,6 +334,7 @@ Deno.serve(async (req) => {
 
     for (const recipient of recipients) {
       const active = statusUsuarioAtivo(recipient.status_usuario);
+      const whatsappDesligado = recipient.whatsapp_desligado === true;
       const papelPrincipal = String(recipient.papeis?.[0] || recipient.papel || "responsavel");
       const dedupeKey = `venda:${venda.id}|evento:${tipoEvento}|etapa:${stageMeta.etapaNovaPersistida}|phone:${recipient.phone}`;
       const message = buildNotificationMessage({
@@ -337,7 +346,7 @@ Deno.serve(async (req) => {
         tipoEvento,
       });
 
-      if (!active) {
+      if (!active || whatsappDesligado) {
         await supabase.from("venda_notificacoes_zapi").upsert({
           venda_id: venda.id,
           venda_ref_local: venda.ref_local || null,
@@ -357,7 +366,9 @@ Deno.serve(async (req) => {
           status: "usuario_inativo",
           tentativas: 0,
           dedupe_key: dedupeKey,
-          erro: "Usuário inativo. Notificação não enviada.",
+          erro: active
+            ? "WhatsApp desligado no cadastro do usuário. Notificação não enviada."
+            : "Usuário inativo. Notificação não enviada.",
           atualizado_em: new Date().toISOString(),
         }, { onConflict: "dedupe_key" });
         summary.skipped += 1;

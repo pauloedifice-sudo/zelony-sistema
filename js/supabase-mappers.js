@@ -174,6 +174,8 @@ function mapUsuarioIn(u){
     cpf:u.cpf||'',nasc:u.nasc||'',cep:u.cep||'',
     end:u.end||u.endereco||'',cidade:u.cidade||'',estado:u.estado||'',
     rhContratacao:!!(u.rhContratacao||u.rh_contratacao),
+    // só define quando a origem traz o campo, para não sobrescrever com 'true' respostas que não o incluem
+    ...((u.recebe_whatsapp===false||u.recebeWhatsapp===false)?{recebeWhatsapp:false}:((u.recebe_whatsapp===true||u.recebeWhatsapp===true)?{recebeWhatsapp:true}:{})),
     dataAtivacao:normalizarDataUsuarioCampo(u.dataAtivacao||u.data_ativacao||''),
     dataInativacao:normalizarDataUsuarioCampo(u.dataInativacao||u.data_inativacao||''),
     historicoStatus:normalizarUsuarioHistoricoStatus(u.historicoStatus||u.historico_status||[]),
@@ -190,6 +192,7 @@ function mapUsuarioOut(u){
     cpf:u.cpf||'',nasc:u.nasc||'',cep:u.cep||'',
     endereco:u.end||'',cidade:u.cidade||'',estado:u.estado||'',
     rh_contratacao:!!u.rhContratacao,
+    recebe_whatsapp:u.recebeWhatsapp!==false,
     data_ativacao:normalizarDataUsuarioCampo(u.dataAtivacao||'')||null,
     data_inativacao:normalizarDataUsuarioCampo(u.dataInativacao||'')||null,
     historico_status:normalizarUsuarioHistoricoStatus(u.historicoStatus||[])

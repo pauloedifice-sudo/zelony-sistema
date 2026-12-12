@@ -8742,6 +8742,27 @@ tr:hover td{
 #mod-usuarios .ux-pixbox b{display:block;font-size:14px;font-weight:600;color:var(--tx);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 #mod-usuarios .ux-pixbox .ux-copy{height:30px;padding:0 11px;font-size:12px;}
 
+/* melhorias: desde, WhatsApp desligado, exclusão travada, filtro incompleto */
+#mod-usuarios .ux-c-status{display:flex;flex-direction:column;align-items:flex-start;gap:3px;}
+#mod-usuarios .ux-desde{font-size:10.5px;color:var(--tm);white-space:nowrap;padding-left:4px;}
+#mod-usuarios .ux-c-tel{display:flex;flex-direction:column;align-items:flex-start;gap:4px;}
+#mod-usuarios .ux-wppoff{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:600;color:var(--tm);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:999px;padding:2px 8px;white-space:nowrap;}
+#mod-usuarios .ux-btn.ux-trava{opacity:.35;}
+#mod-usuarios .ux-btn.ux-trava:hover{opacity:.6;}
+#mod-usuarios .ux-chip{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 10px 0 11px;border-radius:10px;border:1px solid rgba(224,165,74,.3);background:transparent;color:var(--ux-amb);font-size:12px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;}
+#mod-usuarios .ux-chip b{min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:rgba(224,165,74,.15);color:inherit;font-size:11px;display:inline-flex;align-items:center;justify-content:center;}
+#mod-usuarios .ux-chip:hover{border-color:rgba(224,165,74,.7);}
+#mod-usuarios .ux-chip.on{background:rgba(224,165,74,.14);border-color:rgba(224,165,74,.7);}
+#muser .mu-historico{margin:2px 0 14px;padding:10px 12px;border-radius:10px;border:1px solid var(--bd);background:rgba(0,0,0,.2);}
+#muser .mu-hist-t{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--tm);font-weight:700;margin-bottom:6px;}
+#muser .mu-hist-item{display:flex;align-items:center;gap:8px;font-size:12px;padding:3px 0;}
+#muser .mu-hist-item i{width:8px;height:8px;border-radius:50%;background:#4CC38A;flex-shrink:0;}
+#muser .mu-hist-item i.off{background:#E07A5F;}
+#muser .mu-hist-item i.pend{background:#E0A54A;}
+#muser .mu-hist-item b{font-weight:600;min-width:58px;}
+#muser .mu-hist-item span{color:var(--tm);}
+#muser #mu-wpp-field .rh-toggle-wrap{margin-bottom:14px;}
+
 /* telas médias: tabela vira lista em 2 linhas */
 @media (max-width:1280px){
   #mod-usuarios .ux-thead{display:none;}
@@ -8772,6 +8793,8 @@ tr:hover td{
   #mod-usuarios .ux-sel{max-width:none;width:100%;font-size:16px;height:38px;}
   #mod-usuarios .ux-busca input{font-size:16px;}
   #mod-usuarios .ux-conta{grid-column:1/-1;margin-left:0;}
+  #mod-usuarios .ux-chip{grid-column:1/-1;justify-content:center;}
+  #mod-usuarios .ux-c-tel{flex-direction:row;flex-wrap:wrap;align-items:center;}
   #mod-usuarios .ux-row{display:flex;flex-direction:column;align-items:stretch;gap:10px;padding:14px;}
   #mod-usuarios .ux-c-status{display:none;}
   #mod-usuarios .ux-st-cel{display:block;flex-shrink:0;}
