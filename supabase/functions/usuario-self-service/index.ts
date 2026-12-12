@@ -2482,6 +2482,11 @@ async function fpConfigLer(sb: ReturnType<typeof createServiceClient>, chave: st
 }
 
 async function fpConfigGravar(sb: ReturnType<typeof createServiceClient>, chave: string, valor: unknown) {
+  if (valor === null || valor === undefined) {
+    const { error: erroApagar } = await sb.from("fp_config").delete().eq("chave", chave);
+    if (erroApagar) throw erroApagar;
+    return;
+  }
   const { error } = await sb.from("fp_config").upsert({ chave, valor, atualizado_em: new Date().toISOString() });
   if (error) throw error;
 }
