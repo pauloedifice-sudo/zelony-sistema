@@ -248,10 +248,10 @@ function showVDetail(id){
 
   const mbs=[];
   mbs.push({n:v.corretor,c:'Corretor',val:comC(v),pct:v.pct_cor});
-  if(['cap','ger','dir','fin','dono'].includes(role)&&v.capitao) mbs.push({n:v.capitao,c:'Capitão',val:comCap(v),pct:v.pct_cap});
-  if(['ger','dir','fin','dono'].includes(role)) mbs.push({n:v.gerente,c:'Gerente',val:comG(v),pct:v.pct_ger});
-  if(['dir','fin','dono'].includes(role)) mbs.push({n:v.diretor,c:'Diretor',val:comD(v),pct:v.pct_dir});
-  if(['dir','fin','dono'].includes(role)&&v.diretor2) mbs.push({n:v.diretor2,c:'Diretor 2',val:comD2(v),pct:v.pct_dir2});
+  if(['cap','ger','dir','fin','dono'].includes(role)&&v.capitao) mbs.push({n:v.capitao,p:'capitao',c:'Capitão',val:comCap(v),pct:v.pct_cap});
+  if(['ger','dir','fin','dono'].includes(role)) mbs.push({n:v.gerente,p:'gerente',c:'Gerente',val:comG(v),pct:v.pct_ger});
+  if(['dir','fin','dono'].includes(role)) mbs.push({n:v.diretor,p:'diretor',c:'Diretor',val:comD(v),pct:v.pct_dir});
+  if(['dir','fin','dono'].includes(role)&&v.diretor2) mbs.push({n:v.diretor2,p:'diretor2',c:'Diretor 2',val:comD2(v),pct:v.pct_dir2});
   if(['fin','dono'].includes(role)) mbs.push({n:'Zelony',c:'Imobiliária',val:comZ(v),pct:pctZelony(v)});
 
   const rhRow=(['dir','fin','dono','rh'].includes(role)&&v.pct_rh>0)?`<div class="vx-crow vx-crow-rh"><div class="vx-av sm">${zUiText('RH')}</div><div class="vx-crow-n"><b>${zUiText('RH — Comissão preservada')}</b><small>${pctSeguro(v.pct_rh,1)}</small></div><div class="vx-crow-pg"></div><b class="vx-crow-v">${fmt(comRH(v))}</b></div>`:'';
@@ -274,7 +274,8 @@ function showVDetail(id){
     const corretorExterno=typeof corretorVendaEhExterno==='function'&&corretorVendaEhExterno(v);
     const usuario=m.c==='Corretor'
       ? (typeof getUsuarioCorretorDaVenda==='function'?getUsuarioCorretorDaVenda(v,{permitirAproximado:false}):USUARIOS.find(u=>campoVendaBatePessoa(m.n,u,{exato:true})))
-      : (USUARIOS.find(u=>campoVendaBatePessoa(m.n,u,{exato:true}))||USUARIOS.find(u=>campoVendaBatePessoa(m.n,u)));
+      : (m.p&&typeof getUsuarioVendaPorCampo==='function'?getUsuarioVendaPorCampo(v,m.p):null)
+        ||(m.c==='Imobiliária'?null:(USUARIOS.find(u=>campoVendaBatePessoa(m.n,u,{exato:true}))||USUARIOS.find(u=>campoVendaBatePessoa(m.n,u))));
     const pixCopyArg=encodeURIComponent(String((usuario&&usuario.pix)||''));
     let pagamento='';
     if(m.c==='Imobiliária') pagamento=`<span class="vx-muted">—</span>`;

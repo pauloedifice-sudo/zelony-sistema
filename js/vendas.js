@@ -556,10 +556,38 @@ function getUsuarioCorretorVenda(corretor,opcoes={}){
   if(exato||opcoes.permitirAproximado===false) return exato;
   return USUARIOS.find(u=>campoVendaBatePessoa(nome,u))||null;
 }
+// Número do cadastro gravado na venda para um papel (corretor, capitao,
+// gerente, diretor, diretor2). Quando existe, ele manda: o nome da venda
+// vira só texto de exibição e não precisa mais bater letra por letra.
+function vendaVinculoId(v,campo){
+  if(!v||!campo) return null;
+  const id=v[campo+'Id'];
+  if(id==null||id==='') return null;
+  const texto=String(id).trim();
+  return texto&&texto!=='0'?texto:null;
+}
+function usuarioPorIdCadastro(id){
+  if(id==null||id===''||typeof USUARIOS==='undefined'||!Array.isArray(USUARIOS)) return null;
+  return USUARIOS.find(u=>u&&String(u.id)===String(id))||null;
+}
+// A pessoa ocupa esse papel na venda? Pelo número quando a venda tem,
+// pelo nome só nas vendas que ainda não têm o número.
+function vendaPapelEhDoUsuario(v,campo,usuario){
+  if(!v||!campo||!usuario) return false;
+  if(campo==='corretor') return corretorVendaPertenceAoUsuario(v,usuario);
+  const id=vendaVinculoId(v,campo);
+  if(id) return String(usuario.id)===id;
+  return campoVendaBatePessoa(v[campo],usuario);
+}
 function getUsuarioCorretorDaVenda(v,opcoes={}){
   if(!v||typeof v!=='object') return null;
   const meta=obterMetaCorretorVenda(v);
   if(meta.origem==='externo') return null;
+  const idVinculo=vendaVinculoId(v,'corretor');
+  if(idVinculo){
+    const usuarioVinculo=usuarioPorIdCadastro(idVinculo);
+    if(usuarioVinculo) return usuarioVinculo;
+  }
   if(meta.refId){
     const usuarioRef=USUARIOS.find(u=>String(u.id)===meta.refId)||null;
     if(usuarioRef) return usuarioRef;
@@ -570,6 +598,8 @@ function corretorVendaPertenceAoUsuario(v,usuario){
   if(!v||!usuario) return false;
   const meta=obterMetaCorretorVenda(v);
   if(meta.origem==='externo') return false;
+  const idVinculo=vendaVinculoId(v,'corretor');
+  if(idVinculo) return String(usuario.id)===idVinculo;
   if(meta.refId) return String(usuario.id)===meta.refId;
   const nomeCorretor=String(v.corretor||'').trim();
   if(!nomeCorretor) return false;
@@ -579,6 +609,8 @@ function corretorVendaPertenceAoUsuario(v,usuario){
 function getUsuarioVendaPorCampo(v,campo,opcoes={}){
   if(!v||!campo) return null;
   if(campo==='corretor') return getUsuarioCorretorDaVenda(v,opcoes);
+  const usuarioVinculo=usuarioPorIdCadastro(vendaVinculoId(v,campo));
+  if(usuarioVinculo) return usuarioVinculo;
   const nome=String(v[campo]||'').trim();
   if(!nome) return null;
   return USUARIOS.find(u=>campoVendaBatePessoa(nome,u,{exato:true}))
@@ -753,15 +785,18 @@ function comMinha(v){
   if(role==='dono') return comTotal(v);
   if(role==='dir'){
     if(!usuarioLogado) return comD(v);
-    const matchDir=(campo)=>{
+    const matchDir=(papel)=>{
+      const id=vendaVinculoId(v,papel);
+      if(id) return String(usuarioLogado.id)===id;
+      const campo=v[papel];
       if(!campo) return false;
-      const c=campo.toLowerCase().trim();
-      const nomeCompleto=usuarioLogado.nome.toLowerCase().trim();
+      const c=String(campo).toLowerCase().trim();
+      const nomeCompleto=String(usuarioLogado.nome||'').toLowerCase().trim();
       const primeiroNome=nomeCompleto.split(' ')[0];
       return c===nomeCompleto||(primeiroNome.length>=3&&c===primeiroNome);
     };
-    if(matchDir(v.diretor2)&&!matchDir(v.diretor)) return comD2(v);
-    if(matchDir(v.diretor2)&&matchDir(v.diretor)) return comD(v)+comD2(v);
+    if(matchDir('diretor2')&&!matchDir('diretor')) return comD2(v);
+    if(matchDir('diretor2')&&matchDir('diretor')) return comD(v)+comD2(v);
     return comD(v);
   }
   return comTotal(v);
@@ -807,8 +842,7 @@ function vendasU(l, somenteMinhas=false){
   if(role==='fin') return base;
   if(role==='rh') return base.filter(v=>v.pct_rh&&v.pct_rh>0);
   const matchCampo=(v,campo,usuario)=>{
-    if(campo==='corretor') return corretorVendaPertenceAoUsuario(v,usuario);
-    return campoVendaBatePessoa(v&&v[campo],usuario);
+    return vendaPapelEhDoUsuario(v,campo,usuario);
   };
   if(role==='cor') return usuarioLogado?base.filter(v=>matchCampo(v,'corretor',usuarioLogado)):[];
   if(role==='dir'&&(unid==='Ambas'||!unid)){
@@ -1117,6 +1151,8 @@ function renderFiltros(){
   const ccas=[...new Set(todasVendas.map(v=>v.cca).filter(Boolean))].sort();
   const equipesSet=new Set();
   todasVendas.forEach(v=>{
+    const equipeVenda=typeof equipeNomeDaVenda==='function'?equipeNomeDaVenda(v):'';
+    if(equipeVenda){ equipesSet.add(equipeVenda); return; }
     ['corretor','gerente','diretor'].forEach(campo=>{
       const u=getUsuarioVendaPorCampo(v,campo,{permitirAproximado:campo!=='corretor'});
       if(u&&u.equipe) equipesSet.add(u.equipe);
@@ -1261,7 +1297,7 @@ function renderVList(){
   if(vfCca) l=l.filter(v=>v.cca===vfCca);
   if(vfOrigem) l=l.filter(v=>v.origem===vfOrigem);
   if(vfBonusStatus) l=l.filter(v=>bonusTemGestao(v)&&bonusStatusVenda(v)===vfBonusStatus);
-  if(vfEq) l=l.filter(v=>['corretor','gerente','diretor'].some(campo=>{const u=getUsuarioVendaPorCampo(v,campo,{permitirAproximado:campo!=='corretor'});return !!(u&&u.equipe===vfEq);}));
+  if(vfEq) l=l.filter(v=>{const equipeVenda=typeof equipeNomeDaVenda==='function'?equipeNomeDaVenda(v):'';return equipeVenda?equipeVenda===vfEq:['corretor','gerente','diretor'].some(campo=>{const u=getUsuarioVendaPorCampo(v,campo,{permitirAproximado:campo!=='corretor'});return !!(u&&u.equipe===vfEq);});});
   if(fPrazo!=='all'){
     l=l.filter(v=>{
       if(v.distratada) return false;

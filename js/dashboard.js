@@ -9,6 +9,7 @@ let dashPollTimer = null;
 let dashAtualizando = false;
 let dashUltimaAtualizacao = '';
 
+const DASH_VENDAS_COLS_VINCULO = 'corretor_id,capitao_id,gerente_id,diretor_id,diretor2_id,equipe_id';
 const DASH_VENDAS_COLS = 'id,data,mes,cliente,produto,construtora,origem,unidade,corretor,capitao,gerente,diretor,diretor2,cca,valor,pct,imp,pct_cor,pct_cap,pct_ger,pct_dir,pct_dir2,pct_rh,bonus,bonus_pct_dir,bonus_pct_dir2,bonus_pct_ger,bonus_pct_cor,bonus_forma,bonus_status,bonus_obs,etapa,hist,distratada,ref_local,proponente1,proponente2,telefone1,telefone2,comissao_recebida_em';
 
 function dashSyncState() {
@@ -173,8 +174,35 @@ function dashUsuarioPorCampo(v, campo) {
   return USUARIOS.find(u => dashCampoBateUsuario(nome, u)) || null;
 }
 
+// Corretor da venda no ranking: quando a venda tem o número do cadastro,
+// soma tudo na mesma pessoa e mostra o nome atual dela, mesmo que a venda
+// tenha sido digitada com outra grafia.
+function dashCorretorUsuarioVenda(v) {
+  const id = typeof vendaVinculoId === 'function' ? vendaVinculoId(v, 'corretor') : null;
+  return id && typeof usuarioPorIdCadastro === 'function' ? usuarioPorIdCadastro(id) : null;
+}
+
+function dashCorretorNomeVenda(v) {
+  const usuario = dashCorretorUsuarioVenda(v);
+  return (usuario && usuario.nome) || (v && v.corretor) || 'Sem corretor';
+}
+
+function dashCorretorChaveVenda(v) {
+  const usuario = dashCorretorUsuarioVenda(v);
+  return usuario ? `usuario:${usuario.id}` : '';
+}
+
+function dashEquipeChaveVenda(v) {
+  const equipe = typeof equipeDaVenda === 'function' ? equipeDaVenda(v) : null;
+  return equipe ? `equipe:${equipe.id}` : '';
+}
+
 function dashEquipeVenda(v) {
-  // No dashboard, a produção deve fechar no gerente responsável.
+  // Equipe gravada na venda (a do dia do lançamento) vem primeiro: assim a
+  // venda não muda de equipe quando alguém troca de time depois.
+  const equipeGravada = typeof equipeNomeDaVenda === 'function' ? equipeNomeDaVenda(v) : '';
+  if (equipeGravada) return equipeGravada;
+  // Vendas antigas sem equipe gravada: fecha no gerente responsável.
   // Se o gerente nao tiver equipe cadastrada, agrupamos pelo nome dele.
   const usuarioGerente = dashUsuarioPorCampo(v, 'gerente');
   if (usuarioGerente && usuarioGerente.equipe) return usuarioGerente.equipe;
@@ -204,11 +232,12 @@ function dashNovoGrupo(nome) {
   };
 }
 
-function dashAgrupar(lista, seletorNome) {
+function dashAgrupar(lista, seletorNome, seletorChave) {
   const mapa = new Map();
   lista.forEach(v => {
     const nome = dashTexto(seletorNome(v), 'Sem identificação');
-    const chave = dashNorm(nome) || nome;
+    const chaveExtra = typeof seletorChave === 'function' ? seletorChave(v) : '';
+    const chave = chaveExtra || dashNorm(nome) || nome;
     if (!mapa.has(chave)) mapa.set(chave, dashNovoGrupo(nome));
     const item = mapa.get(chave);
     item.qtd += 1;
@@ -223,8 +252,8 @@ function dashResumo() {
   const vendas = dashVendasBase();
   const qtd = vendas.length;
   const vgv = vendas.reduce((soma, v) => soma + (Number(v.valor) || 0), 0);
-  const corretores = dashAgrupar(vendas, v => v.corretor || 'Sem corretor');
-  const equipes = dashAgrupar(vendas, dashEquipeVenda);
+  const corretores = dashAgrupar(vendas, dashCorretorNomeVenda, dashCorretorChaveVenda);
+  const equipes = dashAgrupar(vendas, dashEquipeVenda, dashEquipeChaveVenda);
   const unidades = dashAgrupar(vendas, v => v.unidade || 'Sem unidade');
   return {
     vendas,
@@ -464,8 +493,19 @@ async function dashRecarregarVendasBanco() {
     const lote = 50;
     const todas = [];
     while (true) {
-      const { data, error } = await sb.from('vendas').select(DASH_VENDAS_COLS).order('id').range(pagina * lote, (pagina + 1) * lote - 1);
-      if (error) throw error;
+      const colunas = typeof colunaAusenteSupabaseRegistrada === 'function' && colunaAusenteSupabaseRegistrada('vendas', 'corretor_id')
+        ? DASH_VENDAS_COLS
+        : `${DASH_VENDAS_COLS},${DASH_VENDAS_COLS_VINCULO}`;
+      const { data, error } = await sb.from('vendas').select(colunas).order('id').range(pagina * lote, (pagina + 1) * lote - 1);
+      if (error) {
+        const ausente = typeof extrairColunaAusenteSupabase === 'function' ? extrairColunaAusenteSupabase(error, 'vendas') : '';
+        if (ausente && DASH_VENDAS_COLS_VINCULO.split(',').includes(ausente) && typeof registrarColunaAusenteSupabase === 'function') {
+          // Banco ainda sem as colunas de vínculo: tira as seis de uma vez.
+          registrarColunaAusenteSupabase('vendas', 'corretor_id');
+          continue;
+        }
+        throw error;
+      }
       if (!data || !data.length) break;
       todas.push(...data);
       if (data.length < lote) break;

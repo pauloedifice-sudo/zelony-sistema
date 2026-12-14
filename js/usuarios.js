@@ -49,7 +49,7 @@ const CONVITE_URL_PUBLICA = 'https://www.zelonyimoveisapp.com.br/';
 // novo domínio, ela pode responder com o link antigo do Netlify. Aceitamos
 // as duas origens aqui para o convite não quebrar durante a transição.
 const CONVITE_ORIGENS_ACEITAS = ['https://www.zelonyimoveisapp.com.br', 'https://zelony-sistema.netlify.app'];
-const CONVITE_CLIENT_VERSION = '20261214.2';
+const CONVITE_CLIENT_VERSION = '20261214.3';
 const CONVITES_PENDENTES = {};
 const EXCLUSOES_PENDENTES = {};
 const STATUS_PENDENTES_USUARIOS = {};
@@ -173,8 +173,9 @@ function usuarioQtdVendas(u) {
   let qtd = 0;
   VENDAS.forEach(venda => {
     if (!venda) return;
-    let bate = false;
-    if (typeof getUsuarioCorretorDaVenda === 'function' && u.id != null) {
+    let bate = u.id != null && ['corretor', 'capitao', 'gerente', 'diretor', 'diretor2']
+      .some(campo => venda[campo + 'Id'] != null && String(venda[campo + 'Id']) === String(u.id));
+    if (!bate && typeof getUsuarioCorretorDaVenda === 'function' && u.id != null) {
       const usuarioVenda = getUsuarioCorretorDaVenda(venda, { permitirAproximado: true });
       if (usuarioVenda && String(usuarioVenda.id) === String(u.id)) bate = true;
     }

@@ -96,28 +96,47 @@ function cpaAlertaDevido(marcoIso, ultimoAlertaIso, agora) {
   return agoraMs - ultimoMs >= intervaloMs - toleranciaMs;
 }
 
-// Gerente(s) e Capitão(ães) ativos da mesma equipe do corretor. Quando o
-// líder atende uma unidade específica, ela precisa bater com a do corretor
-// (líder sem unidade ou com "Ambas" vale para as duas).
-function cpaLideresDaEquipe(usuarios, equipe, unidade) {
-  const equipeAlvo = cpaNormalizar(equipe);
-  if (!equipeAlvo) return [];
+// Gerente e Capitão(ães) ativos da equipe do corretor. Com a tabela de
+// equipes, o gerente é o que está no cadastro da equipe e os capitães são os
+// ligados a ela pelo número; sem a tabela (ou equipe não achada), compara o
+// nome da equipe como antes. Quando o líder atende uma unidade específica,
+// ela precisa bater com a do corretor (sem unidade ou "Ambas" vale para as duas).
+function cpaLideresDaEquipe(usuarios, equipe, unidade, equipes, equipeId) {
+  const lista = Array.isArray(usuarios) ? usuarios : [];
   const unidadeAlvo = cpaNormalizar(unidade);
-  return (Array.isArray(usuarios) ? usuarios : []).filter((u) => {
-    if (!u || cpaNormalizar(u.status) !== "ativo") return false;
-    if (!cpaPapelLider(u.perfil)) return false;
-    if (cpaNormalizar(u.equipe) !== equipeAlvo) return false;
+  const unidadeBate = (u) => {
     const unidadeLider = cpaNormalizar(u.unidade);
     if (!unidadeLider || unidadeLider === "ambas" || !unidadeAlvo) return true;
     return unidadeLider === unidadeAlvo;
-  });
+  };
+  const ativoLider = (u) => !!u && cpaNormalizar(u.status) === "ativo" && !!cpaPapelLider(u.perfil);
+  const tabela = Array.isArray(equipes) ? equipes : [];
+  const alvoId = Number(equipeId);
+  const equipeNome = cpaNormalizar(equipe);
+  const equipeCadastro = tabela.find((e) => e && Number.isFinite(alvoId) && alvoId > 0 && Number(e.id) === alvoId)
+    || (equipeNome ? tabela.find((e) => e && cpaNormalizar(e.nome) === equipeNome) : null)
+    || null;
+  if (equipeCadastro) {
+    const idEquipe = Number(equipeCadastro.id);
+    const idGerente = Number(equipeCadastro.gerente_id);
+    return lista.filter((u) => {
+      if (!ativoLider(u) || !unidadeBate(u)) return false;
+      const papel = cpaPapelLider(u.perfil);
+      const temGerenteOficial = Number.isFinite(idGerente) && idGerente > 0;
+      if (papel === "gerente" && temGerenteOficial) return Number(u.id) === idGerente;
+      return Number(u.equipe_id) === idEquipe
+        || (u.equipe_id == null && cpaNormalizar(u.equipe) === cpaNormalizar(equipeCadastro.nome));
+    });
+  }
+  if (!equipeNome) return [];
+  return lista.filter((u) => ativoLider(u) && cpaNormalizar(u.equipe) === equipeNome && unidadeBate(u));
 }
 
 // Destinatários com telefone válido e aviso no WhatsApp ligado. Sem nenhum
 // líder na equipe, o aviso vai para quem enviou o convite (o ADM que criou o
 // contrato), para a pendência não ficar sem ninguém sabendo.
-function cpaDestinatarios(usuarios, contrato) {
-  let lideres = cpaLideresDaEquipe(usuarios, contrato && contrato.equipe, contrato && contrato.unidade)
+function cpaDestinatarios(usuarios, contrato, equipes) {
+  let lideres = cpaLideresDaEquipe(usuarios, contrato && contrato.equipe, contrato && contrato.unidade, equipes, contrato && contrato.equipe_id)
     .map((u) => ({ usuario: u, papel: cpaPapelLider(u.perfil) }));
   if (!lideres.length && contrato && contrato.criado_por_id) {
     const criador = (Array.isArray(usuarios) ? usuarios : [])
@@ -238,6 +257,10 @@ Deno.serve(async (req) => {
     const { data: usuarios, error: usuariosError } = await supabase.from("usuarios").select("*");
     if (usuariosError || !Array.isArray(usuarios)) throw new Error("Falha ao carregar usuários.");
     const usuarioPorId = new Map(usuarios.map((u) => [Number(u.id), u]));
+    // Tabela de equipes (gerente oficial de cada uma). Se ainda não existir,
+    // segue comparando o nome da equipe como antes.
+    const { data: equipesData, error: equipesError } = await supabase.from("equipes").select("id,nome,gerente_id,ativa");
+    const equipes = !equipesError && Array.isArray(equipesData) ? equipesData : [];
 
     const pendencias: Array<{ tipo: "assinatura" | "cadastro"; contrato: Record<string, any> }> = [];
     for (const c of aguardando || []) {
@@ -251,7 +274,7 @@ Deno.serve(async (req) => {
         // Equipe/unidade atuais do cadastro valem mais que as do convite.
         pendencias.push({
           tipo: "cadastro",
-          contrato: { ...c, equipe: usuario.equipe || c.equipe, unidade: usuario.unidade || c.unidade },
+          contrato: { ...c, equipe: usuario.equipe || c.equipe, equipe_id: usuario.equipe_id ?? null, unidade: usuario.unidade || c.unidade },
         });
       }
     }
@@ -265,7 +288,7 @@ Deno.serve(async (req) => {
     const apiBase = `https://api.z-api.io/instances/${instanceId}/token/${token}`;
 
     for (const { tipo, contrato } of pendencias) {
-      const destinatarios = cpaDestinatarios(usuarios, contrato);
+      const destinatarios = cpaDestinatarios(usuarios, contrato, equipes);
       const enviaveis = destinatarios.filter((d) => !d.pular);
       let enviouAlgum = false;
 
