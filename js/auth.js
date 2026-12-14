@@ -488,7 +488,10 @@ function setMod(m, el) {
   if (m === 'vendas' && vtab === 'rel') renderRel();
   if (m === 'usuarios')   renderUsuarios();
   if (m === 'financeiro') renderFinanceiro();
-  if (m === 'reembolsos-ato' && typeof renderReembolsosAto === 'function') renderReembolsosAto();
+  if (m === 'reembolsos-ato') {
+    if (typeof atoAoAbrirModulo === 'function') atoAoAbrirModulo();
+    else if (typeof renderReembolsosAto === 'function') renderReembolsosAto();
+  }
   if (m === 'folha-pagamento') {
     if (typeof folhaAoAbrirModulo === 'function') folhaAoAbrirModulo();
     else if (typeof renderFolhaPagamento === 'function') renderFolhaPagamento();
