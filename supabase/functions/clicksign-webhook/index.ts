@@ -36,11 +36,13 @@ function createServiceClient() {
 // libera o convite de acesso ao sistema Zelony (mesmo fluxo que hoje roda
 // na hora, para os demais perfis, em usuario-self-service:createUserInvite).
 //
-// Autenticação: como a documentação pública do Clicksign não deixou claro
-// o esquema de assinatura HMAC usado nos webhooks, a validação aqui é por
-// segredo compartilhado na própria URL (?secret=...), configurado ao
-// cadastrar o webhook no painel do Clicksign. Ver CLICKSIGN_WEBHOOK_SECRET
-// nas secrets do projeto.
+// Autenticação: o Clicksign assina cada webhook com HMAC SHA256 do corpo
+// bruto da requisição (sem reformatar o JSON), usando o "HMAC SHA256 Secret"
+// mostrado no painel (Configurações → API → Webhooks). O resultado vem no
+// cabeçalho "Content-Hmac", no formato "sha256=<hex>". Ver
+// https://developers.clicksign.com/docs/seguranca-de-webhooks.
+// CLICKSIGN_WEBHOOK_SECRET (nas secrets do projeto) precisa ter exatamente
+// o mesmo valor do "HMAC SHA256 Secret" que aparece nesse painel.
 //
 // O nome/local exato dos campos do payload (chave do envelope/documento,
 // nome do evento de finalização) não pôde ser confirmado 100% pela
@@ -71,34 +73,6 @@ function extractEmails(value: unknown): string[] {
   return Array.from(new Set(found.map((item) => item.toLowerCase())));
 }
 
-// O corretor assinou? Num evento "sign", vale quem assinou
-// (event.data.signer.email). Em qualquer outro evento (fechamento, prazo,
-// cancelamento), procura um "sign" dele no histórico document.events.
-// Payload sem esses campos (formato antigo): cai na regra antiga, mas só para
-// "sign" e fechamento, nunca para add_signer/signature_started.
-function corretorAssinouNoPayload(payload, eventoNome, corretorEmail) {
-  const email = String(corretorEmail || "").toLowerCase();
-  if (!email) return false;
-  const nome = String(eventoNome || "").toLowerCase();
-  const signerAtual = payload && payload.event && payload.event.data && payload.event.data.signer;
-  if (nome === "sign" && signerAtual && signerAtual.email) {
-    return String(signerAtual.email).toLowerCase() === email;
-  }
-  const historico = payload && payload.document && Array.isArray(payload.document.events)
-    ? payload.document.events
-    : null;
-  if (historico) {
-    return historico.some((ev) =>
-      ev && String(ev.name || "").toLowerCase() === "sign" &&
-      ev.data && ev.data.signer && String(ev.data.signer.email || "").toLowerCase() === email
-    );
-  }
-  if (nome === "sign" || /close|closed|finaliz/.test(nome)) {
-    return extractEmails(payload).includes(email);
-  }
-  return false;
-}
-
 function generateUserInviteToken() {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
@@ -120,6 +94,21 @@ function buildUserInviteLink(token: string) {
   url.hash = "";
   url.searchParams.set("c", token);
   return url.toString();
+}
+
+async function verificarAssinaturaClicksign(rawBody: string, headerValue: string, secret: string) {
+  const match = /^sha256=([0-9a-f]{64})$/i.exec(headerValue.trim());
+  if (!match) return false;
+  const key = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const assinatura = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(rawBody));
+  const digestHex = Array.from(new Uint8Array(assinatura), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return digestHex.toLowerCase() === match[1].toLowerCase();
 }
 
 function montarPayloadEmailConvite(params: {
@@ -213,20 +202,26 @@ Deno.serve(async (req) => {
     return jsonResponse({ error: "Method not allowed" }, { status: 405 });
   }
 
-  const url = new URL(req.url);
-  const secretEsperado = Deno.env.get("CLICKSIGN_WEBHOOK_SECRET");
-  const secretRecebido = url.searchParams.get("secret") || "";
-  if (!secretEsperado || secretRecebido !== secretEsperado) {
+  const rawBody = await req.text();
+  const secretEsperado = Deno.env.get("CLICKSIGN_WEBHOOK_SECRET") || "";
+  const assinaturaHeader = req.headers.get("Content-Hmac") || req.headers.get("content-hmac") || "";
+  if (!secretEsperado || !(await verificarAssinaturaClicksign(rawBody, assinaturaHeader, secretEsperado))) {
     return jsonResponse({ error: "Assinatura inválida." }, { status: 401 });
   }
 
   const supabase = createServiceClient();
   let payload: unknown = null;
   try {
-    payload = await req.json();
+    payload = rawBody ? JSON.parse(rawBody) : null;
   } catch {
     payload = null;
   }
+  // Preenchido só depois que a trava atômica (abaixo) conseguir virar o
+  // status do contrato para "assinado" nesta própria execução — usado no
+  // catch para devolver o contrato para "aguardando_assinatura" se algo
+  // falhar depois (ex.: EmailJS fora do ar), permitindo nova tentativa em
+  // vez de deixar o contrato travado em "assinado" sem e-mail enviado.
+  let contratoTravadoId: number | null = null;
 
   const eventoNome = String(
     (payload as any)?.event?.name || (payload as any)?.event?.data?.name || "desconhecido",
@@ -262,56 +257,71 @@ Deno.serve(async (req) => {
       return jsonResponse({ ok: true, ignorado: "nenhum contrato pendente correspondente" });
     }
 
-    // O acesso deve liberar assim que o CORRETOR assinar — não é preciso
-    // esperar a contra-assinatura da Zelony (Paulo assina a parte dele
-    // manualmente, sem pressa, depois). Como a documentação pública não deixa
-    // claro o nome exato do evento de "um signatário específico assinou",
-    // usamos duas checagens complementares:
-    //   1) evento de assinatura/conclusão (nome contém sign/assin/conclu) E
-    //      o e-mail do CORRETOR aparece no payload — é o sinal mais direto
-    //      de que foi a assinatura dele.
-    //   2) evento de fechamento do envelope/documento inteiro (close/closed)
-    //      — serve de rede de segurança: se o envelope fechou, o corretor
-    //      necessariamente já assinou, então também libera (mesmo que o
-    //      evento por-signatário não tenha sido reconhecido acima).
+    // O acesso deve liberar assim que o CORRETOR assinar — especificamente
+    // ELE, e só ele. O convite (e-mail com o link de cadastro) é sempre
+    // endereçado a `contrato.email` (o corretor), nunca a
+    // contato@zelonyimoveis.com — mas isso sozinho não bastava: também é
+    // preciso confirmar que foi o CORRETOR quem realmente assinou nesse
+    // evento específico, e não a Zelony (o contrato tem 2 signatários, e
+    // Paulo pode assinar a parte da Zelony antes ou depois do corretor).
     //
-    // Ajuste de 14/12/2026 (payloads reais vistos em clicksign_webhook_eventos):
-    // - o evento de assinatura chama "sign" e traz quem assinou em
-    //   event.data.signer.email. A busca antiga (qualquer e-mail no payload)
-    //   casava com o histórico (document.events) e podia tratar como "o
-    //   corretor assinou" a assinatura da Zelony — que agora pode vir antes,
-    //   pela assinatura automática;
-    // - "auto_close"/"document_closed" também chegam quando o prazo vence com
-    //   só a Zelony tendo assinado. Por isso o fechamento só libera o acesso
-    //   se o histórico mostrar um "sign" do corretor; senão o contrato é dado
-    //   como cancelado (prazo vencido sem a assinatura dele), assim como
-    //   "cancel" e "deadline". Isso também encerra os alertas de pendência.
+    // Dois bugs já confirmados em produção com payloads reais (ver
+    // `clicksign_webhook_eventos`):
+    //   1) "add_signer" (signatário apenas ADICIONADO ao envelope, na
+    //      CRIAÇÃO do contrato) e "signature_started" (abriu a tela, ainda
+    //      não assinou) continham a substring "sign" e combinavam com um
+    //      regex solto antigo — corrigido usando o nome de evento exato
+    //      "sign" (contrato id 7: criado e marcado "assinado" 0,3s depois,
+    //      com 2 convites gerados).
+    //   2) mesmo com o nome de evento certo, o payload do "sign" inclui
+    //      SEMPRE os dois signatários em `document.signers` (é o estado do
+    //      envelope inteiro, não só quem assinou agora) — então checar "o
+    //      e-mail do corretor aparece em algum lugar do payload" dava
+    //      falso positivo também no "sign" da PRÓPRIA ZELONY. Ex. real:
+    //      evento "sign" às 15:46:32 tem `event.data.signer.email =
+    //      contato@zelonyimoveis.com` (foi a Zelony quem assinou), mas o
+    //      e-mail do corretor também aparece em `document.signers` —
+    //      dispararia o convite errado. A identidade de quem assinou
+    //      NESTE evento está em `event.data.signer.email`, não em
+    //      qualquer lugar do payload — é isso que agora comparamos.
+    const eventoSignerEmail = String(
+      (payload as any)?.event?.data?.signer?.email || "",
+    ).toLowerCase();
     const corretorEmail = String(contrato.email || "").toLowerCase();
-    const corretorAssinou = corretorAssinouNoPayload(payload, eventoNome, corretorEmail);
-    const eventoDeFechamento = /close|closed|finaliz/i.test(eventoNome);
-    const eventoDeCancelamento = /^(cancel|canceled)$/i.test(eventoNome);
-    const eventoDePrazo = /^deadline$/i.test(eventoNome);
+    const eventoDeAssinatura = eventoNome === "sign";
+    const eventoDeFechamento =
+      eventoNome === "document_closed" || eventoNome === "auto_close" || /^close/i.test(eventoNome);
+    const foiOCorretorQueAssinou =
+      eventoDeAssinatura && !!corretorEmail && eventoSignerEmail === corretorEmail;
 
-    // Documento cancelado na Clicksign nunca libera acesso, mesmo que o
-    // corretor tenha assinado antes.
-    if (eventoDeCancelamento || (!corretorAssinou && (eventoDeFechamento || eventoDePrazo))) {
-      await supabase
-        .from("contratos_clicksign_pendentes")
-        .update({ status: "cancelado", erro: eventoDeCancelamento ? "Cancelado na Clicksign." : `Clicksign: '${eventoNome}' sem a assinatura do corretor.` })
-        .eq("id", contrato.id)
-        .eq("status", "aguardando_assinatura");
-      if (logRow?.id) {
-        await supabase
-          .from("clicksign_webhook_eventos")
-          .update({ processado: true, contrato_id: contrato.id })
-          .eq("id", logRow.id);
-      }
-      return jsonResponse({ ok: true, cancelado: true });
+    if (!foiOCorretorQueAssinou && !eventoDeFechamento) {
+      return jsonResponse({
+        ok: true,
+        ignorado:
+          eventoDeAssinatura
+            ? `evento 'sign' foi de outro signatário (${eventoSignerEmail || "desconhecido"}), não do corretor`
+            : `evento '${eventoNome}' não indica a assinatura do corretor`,
+      });
     }
 
-    if (!corretorAssinou) {
-      return jsonResponse({ ok: true, ignorado: `evento '${eventoNome}' não indica a assinatura do corretor` });
+    // Trava atômica: só segue adiante se este UPDATE conseguir virar o
+    // status agora mesmo (WHERE status = 'aguardando_assinatura'). Se o
+    // Clicksign reentregar o mesmo webhook (comum) ou dois eventos
+    // chegarem quase juntos, só a primeira chamada consegue a troca — as
+    // demais recebem 0 linhas e param aqui, sem gerar um segundo
+    // convite/e-mail para o mesmo contrato.
+    const { data: contratoTravado, error: travaError } = await supabase
+      .from("contratos_clicksign_pendentes")
+      .update({ status: "assinado", assinado_em: new Date().toISOString() })
+      .eq("id", contrato.id)
+      .eq("status", "aguardando_assinatura")
+      .select("id")
+      .maybeSingle();
+    if (travaError) throw travaError;
+    if (!contratoTravado) {
+      return jsonResponse({ ok: true, ignorado: "contrato já havia sido processado por outra entrega do webhook" });
     }
+    contratoTravadoId = contrato.id;
 
     const token = generateUserInviteToken();
     const tokenHash = await hashUserInviteToken(token);
@@ -351,9 +361,11 @@ Deno.serve(async (req) => {
       .eq("id", usuarioId);
     if (updateUsuarioError) throw updateUsuarioError;
 
+    // Status e assinado_em já foram gravados pela trava atômica acima —
+    // aqui só falta vincular o usuário criado ao contrato.
     const { error: updateContratoError } = await supabase
       .from("contratos_clicksign_pendentes")
-      .update({ status: "assinado", assinado_em: new Date().toISOString(), usuario_id: usuarioId })
+      .update({ usuario_id: usuarioId })
       .eq("id", contrato.id);
     if (updateContratoError) throw updateContratoError;
 
@@ -381,6 +393,19 @@ Deno.serve(async (req) => {
     console.error("clicksign-webhook", mensagem);
     if (logRow?.id) {
       await supabase.from("clicksign_webhook_eventos").update({ erro: mensagem.slice(0, 800) }).eq("id", logRow.id);
+    }
+    if (contratoTravadoId) {
+      // Esta execução foi quem travou o contrato em "assinado" e algo deu
+      // errado depois (ex.: EmailJS fora do ar) — devolve para
+      // "aguardando_assinatura" para que a próxima reentrega do webhook (o
+      // Clicksign reenvia automaticamente) ou um reprocessamento manual
+      // consiga tentar de novo, em vez de ficar travado para sempre sem o
+      // e-mail de cadastro sair.
+      await supabase
+        .from("contratos_clicksign_pendentes")
+        .update({ status: "aguardando_assinatura", assinado_em: null })
+        .eq("id", contratoTravadoId)
+        .eq("status", "assinado");
     }
     // Responde 200 mesmo em erro para não entrar em loop de reentrega
     // indefinida enquanto ajustamos o parsing do payload real; o erro fica
