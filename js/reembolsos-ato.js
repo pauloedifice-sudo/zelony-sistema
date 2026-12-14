@@ -15,6 +15,10 @@ let atoComprovanteAbrindoId=null;
 let atoCarregando=false;
 let atoCarregada=false;
 let atoErro='';
+let atoCarregadaEm=0;
+let atoPreCargaAgendada=false;
+const ATO_ATUALIZAR_APOS_MS=60000;
+
 
 zSetState('state.ui.atoBusca',atoBusca);
 zSetState('state.ui.atoFiltro',atoFiltro);
@@ -27,26 +31,79 @@ function atoResetarCargaProtegida(){
   atoCarregando=false;
   atoCarregada=false;
   atoErro='';
+  atoCarregadaEm=0;
 }
 
-async function atoGarantirDadosProtegidos(forcar=false){
+function atoModuloVisivel(){
+  return typeof document!=='undefined'&&!document.getElementById('mod-reembolsos-ato')?.classList.contains('hidden');
+}
+
+// silencioso=true: busca em segundo plano sem trocar a tabela pela tela de
+// "Carregando" (usado na pre-carga e na atualizacao ao reabrir o modulo).
+async function atoGarantirDadosProtegidos(forcar=false,opcoes={}){
   if(!atoPodeAcessar()||atoCarregando||(!forcar&&atoCarregada)) return;
+  const silencioso=!!(opcoes&&opcoes.silencioso);
+  const assinaturaAntes=silencioso?atoAssinaturaLista():'';
   atoCarregando=true;
-  atoErro='';
-  renderReembolsosAto();
+  if(!silencioso){
+    atoErro='';
+    if(atoModuloVisivel()) renderReembolsosAto();
+  }
   try{
     if(typeof recarregarReembolsosAtoProtegidos!=='function') throw new Error('Serviço protegido dos reembolsos indisponível.');
     await recarregarReembolsosAtoProtegidos();
     atoCarregada=true;
+    atoCarregadaEm=Date.now();
+    atoErro='';
   }catch(erro){
-    atoCarregada=false;
-    atoErro=atoMensagemErro(erro,'Não foi possível carregar os reembolsos de ATO.');
-    console.error('Falha ao carregar reembolsos de ATO:',erro);
+    if(silencioso&&atoCarregada){
+      console.warn('Atualização em segundo plano dos reembolsos de ATO falhou:',erro);
+    }else{
+      atoCarregada=false;
+      atoErro=atoMensagemErro(erro,'Não foi possível carregar os reembolsos de ATO.');
+      console.error('Falha ao carregar reembolsos de ATO:',erro);
+    }
   }finally{
     atoCarregando=false;
-    if(!document.getElementById('mod-reembolsos-ato')?.classList.contains('hidden')) renderReembolsosAto();
+    // Em segundo plano so redesenha se algo mudou (e nunca com a janela de
+    // cadastro aberta), para nao atrapalhar quem esta digitando na busca.
+    const redesenhar=!silencioso||(!atoModalAberto&&atoAssinaturaLista()!==assinaturaAntes);
+    if(atoModuloVisivel()&&redesenhar) renderReembolsosAto();
   }
 }
+
+function atoAssinaturaLista(){
+  try{ return JSON.stringify(typeof REEMBOLSOS_ATO!=='undefined'?REEMBOLSOS_ATO:[])+'|'+atoErro; }
+  catch(_e){ return String(Date.now()); }
+}
+
+// Chamado ao clicar no menu: mostra na hora o que ja foi buscado e, se os
+// dados tem mais de 1 minuto, atualiza em segundo plano sem esconder a tabela.
+function atoAoAbrirModulo(){
+  if(atoPodeAcessar()&&atoErro&&!atoCarregando){
+    atoErro='';
+    atoGarantirDadosProtegidos(true);
+    return;
+  }
+  renderReembolsosAto();
+  if(atoPodeAcessar()&&atoCarregada&&!atoCarregando&&Date.now()-atoCarregadaEm>ATO_ATUALIZAR_APOS_MS){
+    atoGarantirDadosProtegidos(true,{silencioso:true});
+  }
+}
+
+// Depois do login (Dono/Financeiro/Diretor) os reembolsos ja sao buscados em
+// segundo plano, assim ao clicar no menu os dados normalmente ja estao prontos.
+function atoPreCarregar(){
+  if(atoPreCargaAgendada||atoCarregada||atoCarregando||!atoPodeAcessar()) return;
+  atoPreCargaAgendada=true;
+  setTimeout(()=>{
+    atoPreCargaAgendada=false;
+    if(atoCarregada||atoCarregando||!atoPodeAcessar()) return;
+    if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({avisar:false})) return;
+    atoGarantirDadosProtegidos(false,{silencioso:true});
+  },2000);
+}
+
 
 function atoRecarregar(){
   atoErro='';
@@ -576,5 +633,7 @@ zRegisterModule('reembolsosAto',{
   atoParseValor,
   atoStatus,
   atoGarantirDadosProtegidos,
-  atoResetarCargaProtegida
+  atoResetarCargaProtegida,
+  atoAoAbrirModulo,
+  atoPreCarregar
 });

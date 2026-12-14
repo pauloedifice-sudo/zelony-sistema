@@ -337,6 +337,9 @@ function renderizarModulosBaseApp(){
   if(!document.getElementById('mod-reembolsos-ato')?.classList.contains('hidden')&&typeof renderReembolsosAto==='function') renderReembolsosAto();
   if(!document.getElementById('mod-folha-pagamento')?.classList.contains('hidden')&&typeof renderFolhaPagamento==='function') renderFolhaPagamento();
   if(typeof folhaPreCarregar==='function') folhaPreCarregar();
+  if(typeof atoPreCarregar==='function') atoPreCarregar();
+  if(typeof catoPreCarregar==='function') catoPreCarregar();
+  if(typeof zManterServidorProtegidoAcordado==='function') zManterServidorProtegidoAcordado();
   if(typeof pfVerificarAcesso==='function'&&!pfPodeAcessar()) pfVerificarAcesso();
   if(!document.getElementById('mod-conta-ato')?.classList.contains('hidden')&&typeof renderContaAto==='function') renderContaAto();
   if(!document.getElementById('mod-dashboard')?.classList.contains('hidden')&&typeof renderDashboard==='function') renderDashboard();
@@ -538,7 +541,48 @@ async function usuarioSelfServiceEncerrarSessao(){
   }
 }
 
+// Quando ninguem usa o servidor protegido (usuario-self-service) por alguns
+// minutos, a Supabase o desliga; a proxima chamada precisa "ligar" o servidor
+// de novo e demora bem mais (era o atraso que ia e voltava ao abrir Reembolsos,
+// Conta de ATO e Folha). Enquanto o sistema esta aberto e visivel para quem
+// usa esses modulos, mandamos um toque leve a cada 4 minutos sem uso, e outro
+// assim que a aba volta a ficar visivel depois de um tempo parada.
+const USER_SELF_SERVICE_MANTER_ACORDADO_MS=4*60*1000;
+const USER_SELF_SERVICE_PERFIS_PROTEGIDOS=['dono','fin','dir'];
+let usuarioSelfServiceUltimaChamadaEm=0;
+let usuarioSelfServiceToqueEmAndamento=false;
+
+function zServidorProtegidoPrecisaFicarAcordado(){
+  const perfil=String(typeof role!=='undefined'?role:'').toLowerCase();
+  const logado=typeof usuarioLogado!=='undefined'&&!!usuarioLogado;
+  return logado&&USER_SELF_SERVICE_PERFIS_PROTEGIDOS.includes(perfil);
+}
+
+function zTocarServidorProtegido(){
+  if(usuarioSelfServiceToqueEmAndamento||!zServidorProtegidoPrecisaFicarAcordado()) return;
+  if(typeof document!=='undefined'&&document.hidden) return;
+  if(Date.now()-usuarioSelfServiceUltimaChamadaEm<USER_SELF_SERVICE_MANTER_ACORDADO_MS) return;
+  if(typeof appModoSomenteLeituraAtivo==='function'&&appModoSomenteLeituraAtivo()) return;
+  usuarioSelfServiceToqueEmAndamento=true;
+  usuarioSelfServiceUltimaChamadaEm=Date.now();
+  // Mesma checagem leve usada na abertura do sistema (sem dados sensiveis).
+  usuarioSelfServiceInvocar('check_login_email',{email:'ping@zelony-sistema.local'})
+    .catch(()=>{})
+    .finally(()=>{ usuarioSelfServiceToqueEmAndamento=false; });
+}
+
+function zManterServidorProtegidoAcordado(){
+  if(typeof window==='undefined'||window.__zServidorProtegidoAcordado) return;
+  if(!zServidorProtegidoPrecisaFicarAcordado()) return;
+  window.__zServidorProtegidoAcordado=true;
+  setInterval(zTocarServidorProtegido,60*1000);
+  if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
+    document.addEventListener('visibilitychange',()=>{ if(!document.hidden) zTocarServidorProtegido(); });
+  }
+}
+
 async function usuarioSelfServiceInvocar(action,payload={}){
+  usuarioSelfServiceUltimaChamadaEm=Date.now();
   let bearer=SB_KEY;
   try{
     const {data}=await sb.auth.getSession();
@@ -841,6 +885,17 @@ async function carregarTabelaSupabase(tabela, order='id'){
         }
       }
     }
+    if(SB_TABELAS_PAGINADAS.includes(tabela)){
+      // Tabelas que crescem sem parar (lancamentos do Financeiro): o banco
+      // devolve no maximo 1000 linhas por consulta, entao buscamos em paginas
+      // paralelas para nao perder linha nenhuma e sem esperar uma por uma.
+      return await sbBuscarTodasPaginas((de,ate)=>{
+        const q=sbLong.from(tabela).select('*');
+        if(order) q.order(order);
+        if(order!=='id') q.order('id');
+        return q.range(de,ate);
+      },{lote:1000,rodada:3});
+    }
     const q=sbLong.from(tabela).select('*');
     if(order) q.order(order);
     const {data,error}=await q;
@@ -852,32 +907,69 @@ async function carregarTabelaSupabase(tabela, order='id'){
   }
 }
 
+const SB_TABELAS_PAGINADAS=['financeiro_lancamentos','financeiro_saldos_bancarios'];
+
+// Busca todas as linhas de uma consulta em paginas, varias ao mesmo tempo.
+// montarConsulta(de,ate) deve devolver a consulta ja com .range(de,ate).
+// Cada rodada pede `rodada` paginas juntas (Promise.all) e para assim que
+// alguma pagina vier incompleta, o que indica o fim da tabela. Antes as
+// vendas vinham de 20 em 20, uma pagina esperando a outra: com algumas
+// centenas de vendas isso virava dezenas de idas ao servidor em fila e
+// segurava a abertura do sistema (e do Financeiro, que espera a mesma carga).
+async function sbBuscarTodasPaginas(montarConsulta,opcoes){
+  const config=opcoes||{};
+  const lote=Math.max(1,parseInt(config.lote,10)||200);
+  const rodada=Math.max(1,parseInt(config.rodada,10)||4);
+  let todas=[];
+  let proximaPagina=0;
+  let aindaTemMais=true;
+  while(aindaTemMais){
+    const paginas=[];
+    for(let i=0;i<rodada;i++){
+      const pagina=proximaPagina+i;
+      paginas.push(montarConsulta(pagina*lote,(pagina+1)*lote-1));
+    }
+    const resultados=await Promise.all(paginas);
+    aindaTemMais=false;
+    for(const resultado of resultados){
+      if(resultado&&resultado.error) throw resultado.error;
+      const dados=resultado&&Array.isArray(resultado.data)?resultado.data:[];
+      todas=todas.concat(dados);
+      if(dados.length<lote){
+        aindaTemMais=false;
+        break;
+      }
+      aindaTemMais=true;
+    }
+    proximaPagina+=rodada;
+  }
+  return todas;
+}
+
+const VENDAS_LOTE_CARGA=200;
+const VENDAS_RODADA_CARGA=4;
+
 async function carregarVendasSupabase(){
   const VENDAS_COLS_BASE='id,data,mes,cliente,produto,construtora,origem,unidade,corretor,capitao,gerente,diretor,diretor2,cca,valor,pct,imp,pct_cor,pct_cap,pct_ger,pct_dir,pct_dir2,pct_rh,bonus,bonus_pct_dir,bonus_pct_dir2,bonus_pct_ger,bonus_pct_cor,bonus_forma,bonus_status,bonus_obs,etapa,hist,distratada,proponente1,proponente2,telefone1,telefone2,comissao_recebida_em';
   let colunas=`${VENDAS_COLS_BASE},ref_local`;
   try{
-    let todas=[]; let pagina=0; const LOTE=20;
+    // 200 vendas por pagina, 4 paginas por vez (antes: 20 por vez, em fila).
     while(true){
       try{
-        const {data,error}=await sbLong.from('vendas').select(colunas).order('id').range(pagina*LOTE,(pagina+1)*LOTE-1);
-        if(error) throw error;
-        if(!data||data.length===0) break;
-        todas=[...todas,...data];
-        if(data.length<LOTE) break;
-        pagina++;
+        return await sbBuscarTodasPaginas(
+          (de,ate)=>sbLong.from('vendas').select(colunas).order('id').range(de,ate),
+          {lote:VENDAS_LOTE_CARGA,rodada:VENDAS_RODADA_CARGA}
+        );
       }catch(errorPagina){
         const colunaAusente=extrairColunaAusenteSupabase(errorPagina,'vendas');
         if(colunaAusente&&colunas.includes(colunaAusente)){
           registrarColunaAusenteSupabase('vendas',colunaAusente);
           colunas=colunas.split(',').map(item=>item.trim()).filter(item=>item&&item!==colunaAusente).join(',');
-          todas=[];
-          pagina=0;
           continue;
         }
         throw errorPagina;
       }
     }
-    return todas;
   }catch(e){
     console.warn('Falha ao carregar "vendas":',e.message);
     return null;

@@ -181,6 +181,20 @@ if(typeof window!=='undefined'&&typeof setInterval==='function'&&typeof document
   });
 }
 
+// Depois do login (Dono/Financeiro/Diretor) o extrato ja e buscado em segundo
+// plano, assim ao clicar no menu os dados normalmente ja estao prontos.
+let catoPreCargaAgendada=false;
+function catoPreCarregar(){
+  if(catoPreCargaAgendada||catoCarregada||catoCarregando||!catoPodeAcessar()) return;
+  catoPreCargaAgendada=true;
+  setTimeout(()=>{
+    catoPreCargaAgendada=false;
+    if(catoCarregada||catoCarregando||!catoPodeAcessar()) return;
+    if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({avisar:false})) return;
+    catoGarantirDadosProtegidos(false,true);
+  },2500);
+}
+
 function catoRecarregar(){
   catoErro='';
   catoGarantirDadosProtegidos(true);
@@ -1186,6 +1200,7 @@ zRegisterModule('contaAto',{
   catoFiltrar,
   catoValidarMovimento,
   catoGarantirDadosProtegidos,
+  catoPreCarregar,
   catoResetarCargaProtegida,
   catoMarcarDesatualizada,
   catoReembolsosProgramados,
