@@ -71,6 +71,34 @@ function extractEmails(value: unknown): string[] {
   return Array.from(new Set(found.map((item) => item.toLowerCase())));
 }
 
+// O corretor assinou? Num evento "sign", vale quem assinou
+// (event.data.signer.email). Em qualquer outro evento (fechamento, prazo,
+// cancelamento), procura um "sign" dele no histórico document.events.
+// Payload sem esses campos (formato antigo): cai na regra antiga, mas só para
+// "sign" e fechamento, nunca para add_signer/signature_started.
+function corretorAssinouNoPayload(payload, eventoNome, corretorEmail) {
+  const email = String(corretorEmail || "").toLowerCase();
+  if (!email) return false;
+  const nome = String(eventoNome || "").toLowerCase();
+  const signerAtual = payload && payload.event && payload.event.data && payload.event.data.signer;
+  if (nome === "sign" && signerAtual && signerAtual.email) {
+    return String(signerAtual.email).toLowerCase() === email;
+  }
+  const historico = payload && payload.document && Array.isArray(payload.document.events)
+    ? payload.document.events
+    : null;
+  if (historico) {
+    return historico.some((ev) =>
+      ev && String(ev.name || "").toLowerCase() === "sign" &&
+      ev.data && ev.data.signer && String(ev.data.signer.email || "").toLowerCase() === email
+    );
+  }
+  if (nome === "sign" || /close|closed|finaliz/.test(nome)) {
+    return extractEmails(payload).includes(email);
+  }
+  return false;
+}
+
 function generateUserInviteToken() {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
@@ -246,13 +274,42 @@ Deno.serve(async (req) => {
     //      — serve de rede de segurança: se o envelope fechou, o corretor
     //      necessariamente já assinou, então também libera (mesmo que o
     //      evento por-signatário não tenha sido reconhecido acima).
-    const emails = extractEmails(payload);
+    //
+    // Ajuste de 14/12/2026 (payloads reais vistos em clicksign_webhook_eventos):
+    // - o evento de assinatura chama "sign" e traz quem assinou em
+    //   event.data.signer.email. A busca antiga (qualquer e-mail no payload)
+    //   casava com o histórico (document.events) e podia tratar como "o
+    //   corretor assinou" a assinatura da Zelony — que agora pode vir antes,
+    //   pela assinatura automática;
+    // - "auto_close"/"document_closed" também chegam quando o prazo vence com
+    //   só a Zelony tendo assinado. Por isso o fechamento só libera o acesso
+    //   se o histórico mostrar um "sign" do corretor; senão o contrato é dado
+    //   como cancelado (prazo vencido sem a assinatura dele), assim como
+    //   "cancel" e "deadline". Isso também encerra os alertas de pendência.
     const corretorEmail = String(contrato.email || "").toLowerCase();
-    const eventoDeAssinatura = /sign|assin|conclu/i.test(eventoNome);
+    const corretorAssinou = corretorAssinouNoPayload(payload, eventoNome, corretorEmail);
     const eventoDeFechamento = /close|closed|finaliz/i.test(eventoNome);
-    const foiOCorretorQueAssinou = eventoDeAssinatura && emails.includes(corretorEmail);
+    const eventoDeCancelamento = /^(cancel|canceled)$/i.test(eventoNome);
+    const eventoDePrazo = /^deadline$/i.test(eventoNome);
 
-    if (!foiOCorretorQueAssinou && !eventoDeFechamento) {
+    // Documento cancelado na Clicksign nunca libera acesso, mesmo que o
+    // corretor tenha assinado antes.
+    if (eventoDeCancelamento || (!corretorAssinou && (eventoDeFechamento || eventoDePrazo))) {
+      await supabase
+        .from("contratos_clicksign_pendentes")
+        .update({ status: "cancelado", erro: eventoDeCancelamento ? "Cancelado na Clicksign." : `Clicksign: '${eventoNome}' sem a assinatura do corretor.` })
+        .eq("id", contrato.id)
+        .eq("status", "aguardando_assinatura");
+      if (logRow?.id) {
+        await supabase
+          .from("clicksign_webhook_eventos")
+          .update({ processado: true, contrato_id: contrato.id })
+          .eq("id", logRow.id);
+      }
+      return jsonResponse({ ok: true, cancelado: true });
+    }
+
+    if (!corretorAssinou) {
       return jsonResponse({ ok: true, ignorado: `evento '${eventoNome}' não indica a assinatura do corretor` });
     }
 
