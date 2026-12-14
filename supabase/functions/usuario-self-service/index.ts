@@ -151,6 +151,10 @@ const CLICKSIGN_BASE_URL = "https://app.clicksign.com/api/v3";
 const CLICKSIGN_TEMPLATE_KEY = "C776EA72-F872-4C08-A2EF-B9CAD92856A8";
 const CLICKSIGN_ZELONY_SIGNER_NOME = "Zelony Imóveis";
 const CLICKSIGN_ZELONY_SIGNER_EMAIL = "contato@zelonyimoveis.com";
+// Desde 14/12/2026 a Zelony confirma a assinatura com código pelo WhatsApp
+// (o token por e-mail parou de chegar em contato@). DDD + número, sem DDI.
+// O corretor continua com token por e-mail.
+const CLICKSIGN_ZELONY_SIGNER_WHATSAPP = "41997574886";
 
 async function clicksignRequest(path: string, method: string, body?: unknown) {
   const token = Deno.env.get("CLICKSIGN_API_TOKEN");
@@ -228,6 +232,7 @@ async function criarContratoClicksign(params: {
       attributes: {
         name: CLICKSIGN_ZELONY_SIGNER_NOME,
         email: CLICKSIGN_ZELONY_SIGNER_EMAIL,
+        phone_number: CLICKSIGN_ZELONY_SIGNER_WHATSAPP,
         communicate_events: { signature_request: "email", signature_reminder: "email", document_signed: "email" },
       },
     },
@@ -250,17 +255,31 @@ async function criarContratoClicksign(params: {
     throw new Error("Clicksign não retornou o id de um dos signatários.");
   }
 
-  for (const signerId of [signerZelonyId, signerCorretorId]) {
-    await clicksignRequest(`/envelopes/${envelopeId}/requirements`, "POST", {
+  const requisitoAutenticacao = (signerId: string, auth: string) =>
+    clicksignRequest(`/envelopes/${envelopeId}/requirements`, "POST", {
       data: {
         type: "requirements",
-        attributes: { action: "provide_evidence", auth: "email" },
+        attributes: { action: "provide_evidence", auth },
         relationships: {
           document: { data: { type: "documents", id: documentId } },
           signer: { data: { type: "signers", id: signerId } },
         },
       },
     });
+
+  for (const signerId of [signerZelonyId, signerCorretorId]) {
+    if (signerId === signerZelonyId) {
+      // Zelony: código pelo WhatsApp. Se a conta Clicksign recusar o WhatsApp,
+      // volta para o e-mail para o contrato do corretor não deixar de sair.
+      try {
+        await requisitoAutenticacao(signerId, "whatsapp");
+      } catch (e) {
+        console.error("Clicksign recusou token por WhatsApp para a Zelony; usando e-mail.", e);
+        await requisitoAutenticacao(signerId, "email");
+      }
+    } else {
+      await requisitoAutenticacao(signerId, "email");
+    }
     await clicksignRequest(`/envelopes/${envelopeId}/requirements`, "POST", {
       data: {
         type: "requirements",
