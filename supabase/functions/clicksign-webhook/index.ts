@@ -73,6 +73,23 @@ function extractEmails(value: unknown): string[] {
   return Array.from(new Set(found.map((item) => item.toLowerCase())));
 }
 
+// O corretor já tinha assinado? Procura um "sign" dele no histórico
+// document.events (os payloads reais de fechamento, prazo e cancelamento
+// trazem esse histórico). Sem histórico no payload, mantém a regra antiga
+// (fechamento libera) para não travar um formato que ainda não vimos.
+function corretorAssinouNoHistorico(payload, corretorEmail) {
+  const email = String(corretorEmail || "").toLowerCase();
+  if (!email) return false;
+  const historico = payload && payload.document && Array.isArray(payload.document.events)
+    ? payload.document.events
+    : null;
+  if (!historico) return true;
+  return historico.some((ev) =>
+    ev && String(ev.name || "") === "sign" &&
+    String((ev.data && ev.data.signer && ev.data.signer.email) || "").toLowerCase() === email
+  );
+}
+
 function generateUserInviteToken() {
   const bytes = new Uint8Array(32);
   crypto.getRandomValues(bytes);
@@ -294,7 +311,42 @@ Deno.serve(async (req) => {
     const foiOCorretorQueAssinou =
       eventoDeAssinatura && !!corretorEmail && eventoSignerEmail === corretorEmail;
 
-    if (!foiOCorretorQueAssinou && !eventoDeFechamento) {
+    // 14/12/2026: "auto_close"/"document_closed" também chegam quando o
+    // prazo vence com só a Zelony tendo assinado (agora a Zelony pode
+    // assinar primeiro, pela assinatura automática). Fechamento ou prazo
+    // ("deadline") só liberam o acesso se o histórico do documento
+    // (document.events) tiver um "sign" do corretor. Sem isso, e sempre em
+    // "cancel", o contrato vira "cancelado" — o que também encerra os
+    // alertas de pendência (contrato-pendencias-alerta).
+    const eventoDeCancelamento = eventoNome === "cancel" || eventoNome === "canceled";
+    const eventoDePrazo = eventoNome === "deadline";
+    const corretorAssinouAntes = corretorAssinouNoHistorico(payload, corretorEmail);
+    if (
+      eventoDeCancelamento ||
+      (!foiOCorretorQueAssinou && !corretorAssinouAntes && (eventoDeFechamento || eventoDePrazo))
+    ) {
+      const { data: cancelado } = await supabase
+        .from("contratos_clicksign_pendentes")
+        .update({
+          status: "cancelado",
+          erro: eventoDeCancelamento
+            ? "Cancelado na Clicksign."
+            : `Clicksign: '${eventoNome}' sem a assinatura do corretor.`,
+        })
+        .eq("id", contrato.id)
+        .eq("status", "aguardando_assinatura")
+        .select("id")
+        .maybeSingle();
+      if (logRow?.id) {
+        await supabase
+          .from("clicksign_webhook_eventos")
+          .update({ processado: true, contrato_id: contrato.id })
+          .eq("id", logRow.id);
+      }
+      return jsonResponse({ ok: true, cancelado: !!cancelado, evento: eventoNome });
+    }
+
+    if (!foiOCorretorQueAssinou && !eventoDeFechamento && !eventoDePrazo) {
       return jsonResponse({
         ok: true,
         ignorado:

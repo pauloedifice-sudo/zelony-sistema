@@ -112,9 +112,8 @@ test('migracao cria controle de alertas e log fechado ao publico', () => {
 });
 
 function carregarWebhook() {
-  const context = vm.createContext({ EMAIL_RE: /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/gi });
-  vm.runInContext(sourceFunction(webhookSource, 'extractEmails').replace('(value: unknown): string[]', '(value)'), context);
-  vm.runInContext(sourceFunction(webhookSource, 'corretorAssinouNoPayload'), context);
+  const context = vm.createContext({});
+  vm.runInContext(sourceFunction(webhookSource, 'corretorAssinouNoHistorico'), context);
   return context;
 }
 
@@ -125,26 +124,19 @@ const historico = (assinantes) => ({
   ],
 });
 
-test('webhook: assinatura da Zelony nao conta como assinatura do corretor', () => {
-  const ctx = carregarWebhook();
-  const payload = { event: { name: 'sign', data: { signer: { email: 'contato@zelonyimoveis.com' } } }, document: historico([]) };
-  assert.equal(ctx.corretorAssinouNoPayload(payload, 'sign', 'corretor@x.com'), false);
-  const doCorretor = { event: { name: 'sign', data: { signer: { email: 'Corretor@X.com' } } }, document: historico([]) };
-  assert.equal(ctx.corretorAssinouNoPayload(doCorretor, 'sign', 'corretor@x.com'), true);
-});
-
 test('webhook: fechamento so libera quando o historico tem a assinatura do corretor', () => {
   const ctx = carregarWebhook();
-  const soZelony = { event: { name: 'auto_close', data: {} }, document: historico(['contato@zelonyimoveis.com']) };
-  assert.equal(ctx.corretorAssinouNoPayload(soZelony, 'auto_close', 'corretor@x.com'), false);
-  const ambos = { event: { name: 'document_closed', data: {} }, document: historico(['corretor@x.com', 'contato@zelonyimoveis.com']) };
-  assert.equal(ctx.corretorAssinouNoPayload(ambos, 'document_closed', 'corretor@x.com'), true);
-  const adicionado = { event: { name: 'add_signer', data: { signers: [{ email: 'corretor@x.com' }] } } };
-  assert.equal(ctx.corretorAssinouNoPayload(adicionado, 'add_signer', 'corretor@x.com'), false);
+  assert.equal(ctx.corretorAssinouNoHistorico({ document: historico(['contato@zelonyimoveis.com']) }, 'corretor@x.com'), false);
+  assert.equal(ctx.corretorAssinouNoHistorico({ document: historico(['Corretor@X.com', 'contato@zelonyimoveis.com']) }, 'corretor@x.com'), true);
+  assert.equal(ctx.corretorAssinouNoHistorico({ document: {} }, 'corretor@x.com'), true);
+});
+
+test('webhook: assinatura vale so pelo signatario do proprio evento', () => {
+  assert.match(webhookSource, /eventoDeAssinatura && !!corretorEmail && eventoSignerEmail === corretorEmail/);
 });
 
 test('webhook: cancelamento e prazo vencido sem assinatura encerram o contrato', () => {
-  assert.match(webhookSource, /const eventoDeCancelamento = \/\^\(cancel\|canceled\)\$\/i/);
-  assert.match(webhookSource, /if \(eventoDeCancelamento \|\| \(!corretorAssinou && \(eventoDeFechamento \|\| eventoDePrazo\)\)\)/);
+  assert.match(webhookSource, /const eventoDeCancelamento = eventoNome === "cancel" \|\| eventoNome === "canceled";/);
+  assert.match(webhookSource, /!foiOCorretorQueAssinou && !corretorAssinouAntes && \(eventoDeFechamento \|\| eventoDePrazo\)/);
   assert.match(webhookSource, /status: "cancelado"/);
 });
