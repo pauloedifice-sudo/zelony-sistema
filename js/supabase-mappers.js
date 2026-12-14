@@ -12,7 +12,11 @@ async function carregarCredenciaisDB(){
     setBootStage('acordando projeto do Supabase');
     await sbLong.from('usuarios').select('id').limit(1);
     setBootStage('validando usuarios');
-    const us=await carregarTabelaSupabase('usuarios','id');
+    // Equipes vêm junto (em paralelo): a tela de usuários e a Nova Venda usam.
+    const [us]=await Promise.all([
+      carregarTabelaSupabase('usuarios','id'),
+      typeof carregarEquipesSupabase==='function'?carregarEquipesSupabase():null
+    ]);
     aplicarUsuariosESenhas(us);
     if(us===null) throw new Error('Falha total no carregamento de usuarios');
     setBootStage('credenciais carregadas');
@@ -162,12 +166,26 @@ function agendarPosCargaSupabase(opcoes={}){
 }
 
 // MAPPERS banco -> app
+// Número de cadastro (id) ou null. Usado nos vínculos por número.
+function idCadastroOuNulo(valor){
+  if(valor===null||valor===undefined||valor==='') return null;
+  const n=parseInt(valor,10);
+  return Number.isFinite(n)&&n>0?n:null;
+}
+
+// Vínculos da venda com os cadastros (corretor, capitão, gerente, diretores)
+// e a equipe do dia da venda. Os nomes continuam gravados para exibição.
+const VENDA_COLUNAS_VINCULO=['corretor_id','capitao_id','gerente_id','diretor_id','diretor2_id','equipe_id'];
+const VENDA_CAMPOS_VINCULO={corretor_id:'corretorId',capitao_id:'capitaoId',gerente_id:'gerenteId',diretor_id:'diretorId',diretor2_id:'diretor2Id',equipe_id:'equipeId'};
+
 function mapUsuarioIn(u){
   const statusRaw=(u.status||'Ativo');
   const status=statusRaw.charAt(0).toUpperCase()+statusRaw.slice(1).toLowerCase();
   return{
     id:u.id,nome:normalizarCampoSistema(u.nome),email:u.email,tel:u.tel||'',perfil:u.perfil,
     status,unidade:u.unidade||'',equipe:u.equipe||'',
+    // número da equipe (cadastro de equipes); só define quando a origem traz o campo
+    ...((u.equipe_id!==undefined||u.equipeId!==undefined)?{equipeId:idCadastroOuNulo(u.equipe_id!==undefined?u.equipe_id:u.equipeId)}:{}),
     banco:u.banco||'',agencia:u.agencia||'',conta:u.conta||'',
     tipoConta:u.tipoConta||u.tipo_conta||'',
     pixTipo:u.pixTipo||u.pix_tipo||'',pix:u.pix||'',
@@ -187,6 +205,7 @@ function mapUsuarioOut(u){
   return{
     nome:normalizarCampoSistema(u.nome),email:String(u.email||'').trim().toLowerCase(),tel:u.tel||'',perfil:u.perfil,
     status:u.status||'Ativo',unidade:u.unidade||'',equipe:u.equipe||'',
+    ...(u&&u.equipeId!==undefined&&!colunaAusenteSupabaseRegistrada('usuarios','equipe_id')?{equipe_id:idCadastroOuNulo(u.equipeId)}:{}),
     banco:u.banco||'',agencia:u.agencia||'',conta:u.conta||'',
     tipo_conta:u.tipoConta||'',pix_tipo:u.pixTipo||'',pix:u.pix||'',
     cpf:u.cpf||'',nasc:u.nasc||'',cep:u.cep||'',
@@ -461,11 +480,40 @@ function mapVendaIn(v){
     hist:v.hist||[],
     distratada:!!v.distratada,
     refLocal:String(v&&(v.ref_local||v.refLocal)||'').trim(),
+    ...vendaVinculosIn(v),
     anexos:[], // carregado sob demanda
     anexosCarregados:false
   };
   garantirRefLocalVenda(venda,v&&v.id?'banco':'local');
   return venda;
+}
+
+function vendaVinculosIn(v){
+  const saida={};
+  VENDA_COLUNAS_VINCULO.forEach(coluna=>{
+    const campo=VENDA_CAMPOS_VINCULO[coluna];
+    if(v&&(v[coluna]!==undefined||v[campo]!==undefined)){
+      saida[campo]=idCadastroOuNulo(v[coluna]!==undefined?v[coluna]:v[campo]);
+    }
+  });
+  return saida;
+}
+
+function vendaVinculosOut(v){
+  if(colunaAusenteSupabaseRegistrada('vendas','corretor_id')) return {};
+  // Só envia vínculos preenchidos: assim uma tela aberta há horas, com a
+  // venda ainda sem número, não apaga um vínculo gravado depois por outra
+  // pessoa. Para desfazer um vínculo (ex.: corretor virou externo), a tela
+  // lista o campo em v._limparVinculos.
+  const limpar=Array.isArray(v&&v._limparVinculos)?v._limparVinculos:[];
+  const saida={};
+  VENDA_COLUNAS_VINCULO.forEach(coluna=>{
+    const campo=VENDA_CAMPOS_VINCULO[coluna];
+    const valor=idCadastroOuNulo(v&&v[campo]);
+    if(valor) saida[coluna]=valor;
+    else if(limpar.includes(campo)||limpar.includes(coluna)) saida[coluna]=null;
+  });
+  return saida;
 }
 
 function mapVendaOut(v){
@@ -491,7 +539,8 @@ function mapVendaOut(v){
     bonus_status:v.bonus>0?(bonusStatus||'pendente'):null,
     bonus_obs:v.bonus>0?String(v.bonus_obs||'').trim():null,
     etapa:v.etapa,hist:v.hist,
-    ref_local:garantirRefLocalVenda(v,v&&v.id?'banco':'local')||null
+    ref_local:garantirRefLocalVenda(v,v&&v.id?'banco':'local')||null,
+    ...vendaVinculosOut(v)
     // anexos: omitido — salvo separadamente via dbSalvarAnexos
   };
 }
@@ -525,7 +574,9 @@ function reduzirPayloadVendaPorSchema(payload,colunaAusente=''){
     bonus_status:['bonus_status'],
     bonus_obs:['bonus_obs']
   };
+  VENDA_COLUNAS_VINCULO.forEach(coluna=>{ grupos[coluna]=VENDA_COLUNAS_VINCULO; });
   const lista=grupos[colunaAusente]||[colunaAusente];
+  if(VENDA_COLUNAS_VINCULO.includes(colunaAusente)) VENDA_COLUNAS_VINCULO.forEach(coluna=>registrarColunaAusenteSupabase('vendas',coluna));
   lista.forEach(coluna=>delete reduzido[coluna]);
   return reduzido;
 }

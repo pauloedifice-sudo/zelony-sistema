@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <!-- CSS modular -->
-<link rel="stylesheet" href="css/styles.css?v=20261214.1">
+<link rel="stylesheet" href="css/styles.css?v=20261214.2">
 </head>
 <body>
 <body>
@@ -198,14 +198,14 @@
             <option value="">Selecione...</option>
             <option value="Dono">Dono</option>
             <option value="Corretor">Corretor</option>
-            <option value="CapitÃ£o">Capitão</option>
+            <option value="Capitão">Capitão</option>
             <option value="Gerente">Gerente</option>
             <option value="Diretor">Diretor</option>
             <option value="Financeiro">Financeiro</option>
             <option value="RH">RH</option>
           </select>
         </div>
-        <div class="f-field"><label>Equipe / Gestor</label><input type="text" id="inv-equipe" placeholder="Ex: Equipe Alpha"></div>
+        <div class="f-field"><label>Equipe</label><select id="inv-equipe"><option value="">Sem equipe</option></select></div>
       </div>
       <div class="f-field">
         <label>Unidade *</label>
@@ -1085,6 +1085,47 @@
       </div>
     </div>
 
+    <!-- MODAL EQUIPE (cadastro de equipes) -->
+    <div class="modal-backdrop" id="m-equipe" onclick="if(event.target===this)fecharModalEquipe()">
+      <div class="modal" style="max-width:460px;">
+        <div class="modal-top">
+          <div>
+            <div class="modal-title" id="eq-titulo">Nova equipe</div>
+            <div style="font-size:10px;color:var(--tm);margin-top:2px;">Cada equipe tem um gerente só. Diretor e Dono ficam acima das equipes.</div>
+          </div>
+          <button class="mclose" onclick="fecharModalEquipe()">✕</button>
+        </div>
+        <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;padding:18px;">
+          <div class="f-field">
+            <label>Nome da equipe *</label>
+            <input type="text" id="eq-nome" maxlength="40" placeholder="Ex: INVICTOS" style="text-transform:uppercase;">
+          </div>
+          <div class="f-field">
+            <label>Unidade</label>
+            <select id="eq-unidade">
+              <option value="">Sem unidade definida</option>
+              <option value="Centro">Centro</option>
+              <option value="Cristo Rei">Cristo Rei</option>
+              <option value="Ambas">Ambas as unidades</option>
+            </select>
+          </div>
+          <div class="f-field">
+            <label>Gerente</label>
+            <select id="eq-gerente"><option value="">Sem gerente</option></select>
+          </div>
+          <label style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--tx);cursor:pointer;">
+            <input type="checkbox" id="eq-ativa" checked style="width:auto;">
+            Equipe ativa (desmarque para encerrar a equipe)
+          </label>
+          <div id="eq-info" style="font-size:11px;color:var(--tm);line-height:1.45;"></div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn-c" onclick="fecharModalEquipe()">Cancelar</button>
+          <button class="btn-s" id="eq-save-btn" onclick="salvarEquipe()">✓ Salvar equipe</button>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL GESTAO DO BONUS -->
     <div class="modal-backdrop" id="m-bonus-gestao" onclick="if(event.target===this)fecharGestaoBonus()">
       <div class="modal" style="max-width:520px;">
@@ -1424,7 +1465,7 @@
                 <option value="">Selecione...</option>
                 <option value="Dono">Dono</option>
                 <option value="Corretor">Corretor</option>
-                <option value="CapitÃ£o">Capitão</option>
+                <option value="Capitão">Capitão</option>
                 <option value="Gerente">Gerente</option>
                 <option value="Diretor">Diretor</option>
                 <option value="Financeiro">Financeiro</option>
@@ -1451,7 +1492,8 @@
           </div>
           <div class="f-field">
             <label>Equipe</label>
-            <input type="text" id="mu-equipe" placeholder="Ex: Equipe Fênix, Equipe Alpha...">
+            <select id="mu-equipe"><option value="">Sem equipe</option></select>
+            <div id="mu-equipe-hint" style="display:none;font-size:10px;color:var(--tm);margin-top:4px;"></div>
           </div>
           <div id="rh-field">
             <div class="rh-toggle-wrap">
@@ -1624,68 +1666,69 @@
 
 <!-- â”€â”€â”€ MÃ“DULOS JS â€” ORDEM IMPORTA â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 <!-- 1. UtilitÃ¡rios base (sem dependÃªncias) -->
-<script src="js/utils.js?v=20261214.1"></script>
+<script src="js/utils.js?v=20261214.2"></script>
 <!-- 2. Supabase: conexÃ£o, dados globais, mappers, CRUD, retry -->
-<script src="js/supabase-boot.js?v=20261214.1"></script>
-<script src="js/supabase-mappers.js?v=20261214.1"></script>
-<script src="js/supabase-mappers2.js?v=20261214.1"></script>
-<script src="js/supabase-crud.js?v=20261214.1"></script>
+<script src="js/supabase-boot.js?v=20261214.2"></script>
+<script src="js/supabase-mappers.js?v=20261214.2"></script>
+<script src="js/supabase-mappers2.js?v=20261214.2"></script>
+<script src="js/supabase-crud.js?v=20261214.2"></script>
 <!-- 2.1. Z-API: disparo de notificacoes de evolucao via Edge Functions -->
-<script src="js/zapi.js?v=20261214.1"></script>
+<script src="js/zapi.js?v=20261214.2"></script>
 <!-- 3. Auth: login, sessÃ£o, topbar, navegaÃ§Ã£o â€” depende de supabase + utils -->
-<script src="js/auth.js?v=20261214.1"></script>
+<script src="js/auth.js?v=20261214.2"></script>
 <!-- 4.1. Resumo executivo do dono — depende de auth/supabase -->
-<script src="js/owner-report.js?v=20261214.1"></script>
+<script src="js/owner-report.js?v=20261214.2"></script>
 <!-- 4. Vendas: etapas, comissÃµes, filtros, nova venda, distrato â€” depende de auth -->
-<script src="js/vendas.js?v=20261214.1"></script>
+<script src="js/vendas.js?v=20261214.2"></script>
 <!-- 4.2. Vendas: novo visual (cartoes, abas do detalhe, graficos do relatorio) -->
-<script src="js/vendas-visual.js?v=20261214.1"></script>
+<script src="js/vendas-visual.js?v=20261214.2"></script>
 <!-- 5. Carteira: saldo por perfil â€” depende de vendas -->
-<script src="js/carteira-resumo.js?v=20261214.1"></script>
-<script src="js/carteira-distratos.js?v=20261214.1"></script>
-<script src="js/carteira-andamento.js?v=20261214.1"></script>
-<script src="js/carteira-tabela.js?v=20261214.1"></script>
-<script src="js/carteira-visual.js?v=20261214.1"></script>
+<script src="js/carteira-resumo.js?v=20261214.2"></script>
+<script src="js/carteira-distratos.js?v=20261214.2"></script>
+<script src="js/carteira-andamento.js?v=20261214.2"></script>
+<script src="js/carteira-tabela.js?v=20261214.2"></script>
+<script src="js/carteira-visual.js?v=20261214.2"></script>
 <!-- 6. Financeiro: calendÃ¡rio de previsÃµes â€” depende de vendas -->
-<script src="js/financeiro-base.js?v=20261214.1"></script>
-<script src="js/financeiro-plano.js?v=20261214.1"></script>
-<script src="js/financeiro-visual.js?v=20261214.1"></script>
-<script src="js/financeiro-kpis.js?v=20261214.1"></script>
-<script src="js/financeiro-lancamentos.js?v=20261214.1"></script>
-<script src="js/financeiro-render.js?v=20261214.1"></script>
+<script src="js/financeiro-base.js?v=20261214.2"></script>
+<script src="js/financeiro-plano.js?v=20261214.2"></script>
+<script src="js/financeiro-visual.js?v=20261214.2"></script>
+<script src="js/financeiro-kpis.js?v=20261214.2"></script>
+<script src="js/financeiro-lancamentos.js?v=20261214.2"></script>
+<script src="js/financeiro-render.js?v=20261214.2"></script>
 <!-- 6.1. Reembolsos de ATO: controle de valores a devolver aos clientes -->
-<script src="js/reembolsos-ato.js?v=20261214.1"></script>
+<script src="js/reembolsos-ato.js?v=20261214.2"></script>
 <!-- 6.1. Conta de ATO: extrato da conta separada dos ATOs dos clientes -->
-<script src="js/conta-ato.js?v=20261214.1"></script>
+<script src="js/conta-ato.js?v=20261214.2"></script>
 <!-- 6.1. Folha de Pagamento: cadastro salarial e dados de recebimento -->
-<script src="js/folha-pagamento.js?v=20261214.1"></script>
+<script src="js/folha-pagamento.js?v=20261214.2"></script>
 <!-- 6.1. Finanças pessoais: controle financeiro pessoal do dono (privado, por usuário) -->
-<script src="js/financas-pessoais.js?v=20261214.1"></script>
-<script src="js/financas-pessoais-visual.js?v=20261214.1"></script>
+<script src="js/financas-pessoais.js?v=20261214.2"></script>
+<script src="js/financas-pessoais-visual.js?v=20261214.2"></script>
 <!-- 7. Dashboard: resultado de vendas em tempo real -->
-<script src="js/dashboard.js?v=20261214.1"></script>
+<script src="js/dashboard.js?v=20261214.2"></script>
 <!-- 7.1. Dash RH: estrutura de usuarios, equipes e unidades -->
-<script src="js/rh.js?v=20261214.1"></script>
+<script src="js/rh.js?v=20261214.2"></script>
 <!-- 8. Envios WhatsApp: monitor da integracao Z-API -->
-<script src="js/envios.js?v=20261214.1"></script>
+<script src="js/envios.js?v=20261214.2"></script>
 <!-- 9. Treinamentos + Processos Operacionais -->
-<script src="js/treinamentos-nucleo.js?v=20261214.1"></script>
-<script src="js/treinamentos-paineis-legado.js?v=20261214.1"></script>
-<script src="js/treinamentos-paineis.js?v=20261214.1"></script>
-<script src="js/treinamentos-catalogo.js?v=20261214.1"></script>
+<script src="js/treinamentos-nucleo.js?v=20261214.2"></script>
+<script src="js/treinamentos-paineis-legado.js?v=20261214.2"></script>
+<script src="js/treinamentos-paineis.js?v=20261214.2"></script>
+<script src="js/treinamentos-catalogo.js?v=20261214.2"></script>
 <!-- 10. Documentos: biblioteca de PDFs, visualizacao e download -->
-<script src="js/documentos.js?v=20261214.1"></script>
+<script src="js/documentos.js?v=20261214.2"></script>
 <!-- 11. UsuÃ¡rios: CRUD, convite, onboarding, trocar senha -->
-<script src="js/usuarios.js?v=20261214.1"></script>
+<script src="js/usuarios.js?v=20261214.2"></script>
 <!-- 6.1. Usuarios: novo visual (ux-*), so HTML -->
-<script src="js/usuarios-visual.js?v=20261214.1"></script>
+<script src="js/usuarios-visual.js?v=20261214.2"></script>
+<script src="js/equipes.js?v=20261214.2"></script>
 <!-- 12. Agendamentos: agenda comercial por perfil -->
-<script src="js/agendamentos-base.js?v=20261214.1"></script>
-<script src="js/agendamentos-relatorio-docs.js?v=20261214.1"></script>
-<script src="js/agendamentos-calendario.js?v=20261214.1"></script>
-<script src="js/agendamentos-render.js?v=20261214.1"></script>
+<script src="js/agendamentos-base.js?v=20261214.2"></script>
+<script src="js/agendamentos-relatorio-docs.js?v=20261214.2"></script>
+<script src="js/agendamentos-calendario.js?v=20261214.2"></script>
+<script src="js/agendamentos-render.js?v=20261214.2"></script>
 <!-- 13. App: showVDetail, anexos, relatÃ³rio, exportaÃ§Ãµes â€” depende de tudo -->
-<script src="js/app.js?v=20261214.1"></script>
+<script src="js/app.js?v=20261214.2"></script>
 
 <!-- â”€â”€â”€ INICIALIZAÃ‡ÃƒO â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 <script>

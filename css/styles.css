@@ -9090,3 +9090,33 @@ tr:hover td{
 #mod-financas-pessoais .pf-check{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ts);cursor:pointer;}
 #mod-financas-pessoais .pf-girando svg{animation:pf-girar 1s linear infinite;}
 @keyframes pf-girar{to{transform:rotate(360deg);}}
+
+/* ── Equipes (cadastro oficial, dentro do módulo Usuários) ── */
+#mod-usuarios .eq-stat{cursor:default;}
+#mod-usuarios .eq-stat:hover{border-color:rgba(255,255,255,.07);}
+#mod-usuarios .eq-nota{font-size:12px;color:var(--tm);line-height:1.5;padding:0 2px;}
+#mod-usuarios .eq-aviso{display:flex;align-items:center;gap:10px;padding:14px 16px;color:var(--ux-amb);font-size:12.5px;}
+#mod-usuarios .eq-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;align-items:stretch;}
+#mod-usuarios .eq-card{background:var(--ux-card);border:1px solid var(--ux-bd2);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px;min-width:0;}
+#mod-usuarios .eq-card.off{opacity:.72;}
+#mod-usuarios .eq-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding-bottom:10px;border-bottom:1px solid var(--ux-bd2);}
+#mod-usuarios .eq-tit{min-width:0;}
+#mod-usuarios .eq-nome{font-family:'Playfair Display',serif;font-size:19px;font-weight:700;color:var(--gold-l);line-height:1.15;word-break:break-word;}
+#mod-usuarios .eq-sub{font-size:11.5px;color:var(--tm);margin-top:3px;}
+#mod-usuarios .eq-papel{display:grid;grid-template-columns:82px minmax(0,1fr);gap:8px;font-size:12px;align-items:baseline;}
+#mod-usuarios .eq-papel > span{color:var(--tm);font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:600;}
+#mod-usuarios .eq-papel b{color:var(--tx);font-weight:600;}
+#mod-usuarios .eq-papel em{font-style:normal;font-size:11px;}
+#mod-usuarios .eq-chips{display:flex;flex-wrap:wrap;gap:5px;}
+#mod-usuarios .eq-chip{font-style:normal;font-size:11px;padding:3px 8px;border-radius:999px;background:var(--ux-card3);color:var(--ts);white-space:nowrap;}
+#mod-usuarios .eq-chip.mais{color:var(--gold-l);}
+#mod-usuarios .eq-encerradas{padding:0;}
+#mod-usuarios .eq-encerradas > summary{cursor:pointer;padding:14px 16px;font-size:13px;font-weight:600;color:var(--ts);list-style:none;display:flex;align-items:center;gap:8px;}
+#mod-usuarios .eq-encerradas > summary b{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--ux-card3);color:var(--tm);}
+#mod-usuarios .eq-encerradas[open] > summary{border-bottom:1px solid var(--ux-bd2);}
+#mod-usuarios .eq-encerradas .eq-grid{padding:14px;}
+#mod-usuarios .eq-vazio{padding:18px;color:var(--tm);font-size:12.5px;}
+@media (max-width:640px){
+  #mod-usuarios .eq-grid{grid-template-columns:minmax(0,1fr);}
+}
+#mod-usuarios .eq-papel .eq-alerta{color:var(--ux-amb);}
