@@ -49,7 +49,7 @@ const CONVITE_URL_PUBLICA = 'https://www.zelonyimoveisapp.com.br/';
 // novo domínio, ela pode responder com o link antigo do Netlify. Aceitamos
 // as duas origens aqui para o convite não quebrar durante a transição.
 const CONVITE_ORIGENS_ACEITAS = ['https://www.zelonyimoveisapp.com.br', 'https://zelony-sistema.netlify.app'];
-const CONVITE_CLIENT_VERSION = '20261214.3';
+const CONVITE_CLIENT_VERSION = '20261215.1';
 const CONVITES_PENDENTES = {};
 const EXCLUSOES_PENDENTES = {};
 const STATUS_PENDENTES_USUARIOS = {};
@@ -204,8 +204,9 @@ function usuarioRenderHistoricoModal(u) {
     if (inat) linhas.push(`<div class="mu-hist-item"><i class="off"></i><b>${zUiText('Inativo')}</b><span>${zUiHtml(inat)}</span></div>`);
     if (ativ) linhas.push(`<div class="mu-hist-item"><i class="ok"></i><b>${zUiText('Ativo')}</b><span>${zUiHtml(ativ)}</span></div>`);
   }
-  if (!linhas.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="mu-hist-t">${zUiText('Histórico de status')}</div>${linhas.join('')}`;
+  const equipesHtml = typeof eqHtmlHistoricoUsuario === 'function' ? eqHtmlHistoricoUsuario(u) : '';
+  if (!linhas.length && !equipesHtml) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.innerHTML = (linhas.length ? `<div class="mu-hist-t">${zUiText('Histórico de status')}</div>${linhas.join('')}` : '') + equipesHtml;
   box.style.display = 'block';
 }
 
@@ -1155,6 +1156,10 @@ async function salvarUsuario() {
       : zUiText(usuarioSalvo.status || 'Ativo');
     if (!autoAtendimento && typeof usuarioSincronizarGerenciaEquipe === 'function') {
       await usuarioSincronizarGerenciaEquipe(usuarioSalvo, usuarioAnterior);
+    }
+    // O banco registra a troca de equipe/status sozinho; atualiza a cópia local.
+    if (!autoAtendimento && typeof carregarEquipesHistoricoSupabase === 'function' && typeof equipesHistoricoDisponivel !== 'undefined' && equipesHistoricoDisponivel) {
+      carregarEquipesHistoricoSupabase().catch(() => {});
     }
     zSetState('state.data.usuarios', USUARIOS);
     sincronizarSessaoUsuarioAtualizada(usuarioSalvo);

@@ -48,6 +48,7 @@ function contexto(usuarioLogado = null) {
   const ctx = vm.createContext({
     USUARIOS: JSON.parse(JSON.stringify(USUARIOS)),
     usuarioLogado,
+    dashDataDe: '',
     zUiHtml: t => String(t == null ? '' : t),
     console
   });
@@ -67,7 +68,8 @@ function contexto(usuarioLogado = null) {
   vm.runInContext(equipesSource, ctx);
   vm.runInContext(`EQUIPES.splice(0, EQUIPES.length, ...${JSON.stringify(EQUIPES)}.map(mapEquipeIn)); equipesTabelaDisponivel = true;`, ctx);
   for (const nome of ['dashTexto', 'dashNorm', 'dashCampoBateUsuario', 'dashUsuarioPorCampo', 'dashCorretorUsuarioVenda',
-    'dashCorretorNomeVenda', 'dashCorretorChaveVenda', 'dashEquipeChaveVenda', 'dashEquipeVenda', 'dashNovoGrupo', 'dashAgrupar']) {
+    'dashCorretorNomeVenda', 'dashCorretorChaveVenda', 'dashEquipeDoGerenteNaData', 'dashEquipeChaveVenda', 'dashEquipeVenda',
+    'dashNovoGrupo', 'dashAgrupar', 'dashParseISO', 'dashDataSomenteDia', 'dashDataVenda']) {
     vm.runInContext(sourceFunction(dashSource, nome), ctx);
   }
   return ctx;

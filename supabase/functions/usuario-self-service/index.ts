@@ -77,6 +77,8 @@ type PayrollPayload = {
   chave_pix?: string;
   chavePix?: string;
   banco?: string;
+  usuario_id?: number | string | null;
+  usuarioId?: number | string | null;
 };
 
 type AtoRefundPayload = {
@@ -1163,14 +1165,32 @@ async function authorizePayroll(req: Request, _body: Record<string, unknown>) {
   return auth;
 }
 
+const PAYROLL_SELECT = "id,nome,cpf,funcao,salario,chave_pix,banco,criado_por,criado_por_id,criado_por_email,atualizado_em";
+
+// Coluna usuario_id (folha ligada ao cadastro, etapa 6). Antes da migração
+// ela não existe: a folha segue funcionando sem a ligação.
+function payrollMissingUserColumn(error: unknown) {
+  const text = String((error as { message?: string })?.message || "").toLowerCase();
+  return text.includes("usuario_id") && (text.includes("does not exist") || text.includes("schema cache"));
+}
+
 async function listPayroll(req: Request, body: Record<string, unknown>) {
   const auth = await authorizePayroll(req, body);
   if ("response" in auth) return auth.response;
 
-  const { data, error } = await auth.supabase
+  const comUsuario = await auth.supabase
     .from("folha_pagamento_colaboradores")
-    .select("id,nome,cpf,funcao,salario,chave_pix,banco,criado_por,criado_por_id,criado_por_email,atualizado_em")
+    .select(`${PAYROLL_SELECT},usuario_id`)
     .order("nome");
+  // deno-lint-ignore no-explicit-any
+  let data: any[] | null = comUsuario.data;
+  let error = comUsuario.error;
+  if (error && payrollMissingUserColumn(error)) {
+    ({ data, error } = await auth.supabase
+      .from("folha_pagamento_colaboradores")
+      .select(PAYROLL_SELECT)
+      .order("nome"));
+  }
   if (error) throw error;
 
   return jsonResponse({ ok: true, colaboradores: data || [] });
@@ -1193,7 +1213,24 @@ async function savePayroll(req: Request, body: Record<string, unknown>) {
     return jsonResponse({ error: "Nome, CPF válido, função, salário, chave PIX e banco são obrigatórios." }, { status: 400 });
   }
 
-  const payload = {
+  // Cadastro do colaborador no sistema (opcional). Só aceita um que existe.
+  const usuarioIdBruto = colaborador.usuario_id ?? colaborador.usuarioId;
+  const informouUsuario = usuarioIdBruto !== undefined;
+  let usuarioId: number | null = null;
+  if (usuarioIdBruto !== null && usuarioIdBruto !== undefined && String(usuarioIdBruto).trim() !== "") {
+    usuarioId = Number(usuarioIdBruto);
+    if (!Number.isInteger(usuarioId) || usuarioId <= 0) {
+      return jsonResponse({ error: "Cadastro do colaborador inválido." }, { status: 400 });
+    }
+    const { data: usuarioLigado, error: usuarioLigadoError } = await auth.supabase
+      .from("usuarios").select("id").eq("id", usuarioId).maybeSingle();
+    if (usuarioLigadoError) throw usuarioLigadoError;
+    if (!usuarioLigado) {
+      return jsonResponse({ error: "O cadastro escolhido não existe mais." }, { status: 400 });
+    }
+  }
+
+  const payload: Record<string, unknown> = {
     nome,
     cpf,
     funcao,
@@ -1205,16 +1242,27 @@ async function savePayroll(req: Request, body: Record<string, unknown>) {
     criado_por_email: auth.usuario.email,
     atualizado_em: new Date().toISOString(),
   };
+  if (informouUsuario) payload.usuario_id = usuarioId;
 
-  const query = id > 0
-    ? auth.supabase.from("folha_pagamento_colaboradores").update(payload).eq("id", id)
-    : auth.supabase.from("folha_pagamento_colaboradores").insert(payload);
-  const { data, error } = await query
-    .select("id,nome,cpf,funcao,salario,chave_pix,banco,criado_por,criado_por_id,criado_por_email,atualizado_em")
-    .single();
+  const run = (dados: Record<string, unknown>, select: string) => {
+    const query = id > 0
+      ? auth.supabase.from("folha_pagamento_colaboradores").update(dados).eq("id", id)
+      : auth.supabase.from("folha_pagamento_colaboradores").insert(dados);
+    // deno-lint-ignore no-explicit-any
+    return query.select(select).single() as unknown as Promise<{ data: any; error: any }>;
+  };
+  let { data, error } = await run(payload, `${PAYROLL_SELECT},usuario_id`);
+  if (error && payrollMissingUserColumn(error)) {
+    const { usuario_id: _ignorado, ...semUsuario } = payload;
+    ({ data, error } = await run(semUsuario, PAYROLL_SELECT));
+  }
 
   if (error) {
     if (String(error.code || "") === "23505") {
+      const texto = String(error.message || "").toLowerCase();
+      if (texto.includes("usuario")) {
+        return jsonResponse({ error: "Este colaborador do sistema já está ligado a outra pessoa da folha." }, { status: 409 });
+      }
       return jsonResponse({ error: "Este CPF já está cadastrado na folha de pagamento." }, { status: 409 });
     }
     throw error;

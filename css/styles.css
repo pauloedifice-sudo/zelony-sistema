@@ -9120,3 +9120,30 @@ tr:hover td{
   #mod-usuarios .eq-grid{grid-template-columns:minmax(0,1fr);}
 }
 #mod-usuarios .eq-papel .eq-alerta{color:var(--ux-amb);}
+
+/* Etapa 5: histórico de equipe */
+#mod-usuarios .eq-acoes{display:flex;gap:6px;flex-shrink:0;}
+#m-equipe-hist .eqh-mes{margin-bottom:14px;}
+#m-equipe-hist .eqh-mes-t{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--tm);margin-bottom:6px;}
+#m-equipe-hist .eqh-item{display:grid;grid-template-columns:10px minmax(0,1fr);column-gap:9px;align-items:baseline;padding:6px 0;border-bottom:1px solid rgba(184,144,42,0.09);font-size:12px;}
+#m-equipe-hist .eqh-item:last-child{border-bottom:none;}
+#m-equipe-hist .eqh-item i{width:8px;height:8px;border-radius:50%;background:#2E9E6E;grid-row:span 2;align-self:center;}
+#m-equipe-hist .eqh-item.saiu i{background:#C05030;}
+#m-equipe-hist .eqh-item b{color:var(--tx);font-weight:600;}
+#m-equipe-hist .eqh-item span{color:var(--tm);font-size:11px;grid-column:2;}
+#m-equipe-hist .eqh-vazio{color:var(--tm);font-size:12px;padding:8px 0;}
+#muser .mu-hist-item + .mu-hist-t{margin-top:12px;}
+
+/* Folha ligada ao cadastro do sistema (etapa 6) */
+.folha-field select{
+  width:100%;height:41px;box-sizing:border-box;border:1px solid var(--bd);border-radius:8px;outline:0;
+  background:var(--bg2);color:var(--tx);padding:0 11px;font:600 11px 'Inter',sans-serif;
+  -webkit-appearance:none;appearance:none;
+}
+.folha-field select:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(184,144,42,.1);}
+.folha-field .fp-hint{color:var(--ts);font-size:10px;line-height:1.4;}
+.fp-link{background:none;border:0;padding:0;color:var(--gold);font:600 10px 'Inter',sans-serif;cursor:pointer;text-decoration:underline;}
+.fp-person .fp-cad{display:block;margin-top:4px;font-size:9.5px;font-weight:600;color:var(--ts);}
+.fp-person .fp-cad.ok{color:#2f7d4f;}
+.fp-person .fp-cad.off{color:var(--ts);opacity:.75;}
+.fp-person .fp-cad.warn{display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(214,138,30,.14);color:#a8640c;}

@@ -16,6 +16,9 @@ let equipesTabelaDisponivel = false;
 let uVisaoEquipes = false;
 let eqEditId = null;
 let eqSalvando = false;
+// Etapa 5: períodos oficiais "quem esteve em qual equipe, de quando até quando".
+let EQUIPES_HISTORICO = [];
+let equipesHistoricoDisponivel = false;
 
 function eqNorm(texto) {
   return String(texto == null ? '' : texto)
@@ -62,7 +65,79 @@ async function carregarEquipesSupabase() {
     console.warn('Cadastro de equipes indisponível:', e && e.message ? e.message : e);
   }
   if (typeof zSetState === 'function') zSetState('state.data.equipes', EQUIPES);
+  if (equipesTabelaDisponivel) await carregarEquipesHistoricoSupabase();
   return EQUIPES;
+}
+
+function mapEquipeHistoricoIn(h) {
+  return {
+    id: eqIdNum(h && h.id),
+    usuarioId: eqIdNum(h && h.usuario_id),
+    equipeId: eqIdNum(h && h.equipe_id),
+    desde: String((h && h.desde) || '').slice(0, 10),
+    ate: String((h && h.ate) || '').slice(0, 10),
+    origem: String((h && h.origem) || ''),
+    alteradoPor: String((h && h.alterado_por) || '')
+  };
+}
+
+async function carregarEquipesHistoricoSupabase() {
+  try {
+    const cliente = typeof sbLong !== 'undefined' ? sbLong : sb;
+    const todos = [];
+    const lote = 1000;
+    for (let pagina = 0; pagina < 20; pagina++) {
+      const { data, error } = await cliente.from('equipes_historico')
+        .select('id,usuario_id,equipe_id,desde,ate,origem,alterado_por')
+        .order('id').range(pagina * lote, (pagina + 1) * lote - 1);
+      if (error) throw error;
+      todos.push(...(data || []));
+      if (!data || data.length < lote) break;
+    }
+    EQUIPES_HISTORICO.splice(0, EQUIPES_HISTORICO.length, ...todos.map(mapEquipeHistoricoIn));
+    equipesHistoricoDisponivel = true;
+  } catch (e) {
+    // Antes da migração da etapa 5 a tabela não existe: as telas seguem sem histórico.
+    equipesHistoricoDisponivel = false;
+    console.warn('Histórico de equipes indisponível:', e && e.message ? e.message : e);
+  }
+  return EQUIPES_HISTORICO;
+}
+
+// Períodos de uma pessoa, do mais recente para o mais antigo.
+function equipeHistoricoDoUsuario(usuarioId) {
+  const id = eqIdNum(usuarioId);
+  if (!id) return [];
+  return EQUIPES_HISTORICO.filter(h => h.usuarioId === id)
+    .sort((a, b) => b.desde.localeCompare(a.desde) || (b.id || 0) - (a.id || 0));
+}
+
+// Em que equipe a pessoa estava num dia (AAAA-MM-DD). O dia da troca já
+// conta na equipe nova.
+function equipeDoUsuarioEm(usuarioId, dataIso) {
+  const id = eqIdNum(usuarioId);
+  const dia = String(dataIso || '').slice(0, 10);
+  if (!id || !/^\d{4}-\d{2}-\d{2}$/.test(dia)) return null;
+  const periodo = EQUIPES_HISTORICO.find(h => h.usuarioId === id && h.desde <= dia
+    && (!h.ate || dia < h.ate || (h.ate === h.desde && dia === h.desde)));
+  return periodo ? equipePorId(periodo.equipeId) : null;
+}
+
+// Entradas e saídas de uma equipe, da mais recente para a mais antiga.
+function equipeMovimentos(equipeId) {
+  const id = eqIdNum(equipeId);
+  if (!id) return [];
+  const lista = [];
+  EQUIPES_HISTORICO.filter(h => h.equipeId === id).forEach(h => {
+    lista.push({ tipo: 'entrou', data: h.desde, usuarioId: h.usuarioId, origem: h.origem, por: h.alteradoPor });
+    if (h.ate) lista.push({ tipo: 'saiu', data: h.ate, usuarioId: h.usuarioId, origem: h.origem, por: '' });
+  });
+  return lista.sort((a, b) => b.data.localeCompare(a.data) || (a.tipo === 'saiu' ? -1 : 1));
+}
+
+function eqDataBr(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 
 // ── Consultas ───────────────────────────────────────────────────────────────
@@ -309,7 +384,10 @@ function eqHtmlCard(eq) {
         <div class="eq-nome">${esc(eq.nome)}</div>
         <div class="eq-sub">${esc(eq.unidade || 'Sem unidade')} ${zUiText('·')} ${membros.length} ${zUiText(membros.length === 1 ? 'ativo' : 'ativos')}${eq.ativa ? '' : ` ${zUiText('·')} ${zUiText('encerrada')}`}</div>
       </div>
-      <button class="ux-btn ux-ic" type="button" title="${zUiText('Editar equipe')}" onclick="abrirModalEquipe(${eq.id})">${uxIcone('edit', 's')}</button>
+      <div class="eq-acoes">
+        ${equipesHistoricoDisponivel ? `<button class="ux-btn ux-ic" type="button" title="${zUiText('Histórico de entradas e saídas')}" onclick="abrirHistoricoEquipe(${eq.id})">${uxIcone('clock', 's')}</button>` : ''}
+        <button class="ux-btn ux-ic" type="button" title="${zUiText('Editar equipe')}" onclick="abrirModalEquipe(${eq.id})">${uxIcone('edit', 's')}</button>
+      </div>
     </div>
     <div class="eq-papel"><span>${zUiText('Gerente')}</span><div>${gerenteHtml}</div></div>
     <div class="eq-papel"><span>${zUiText(capitaes.length > 1 ? 'Capitães' : 'Capitão')}</span><div>${capitaes.length ? capitaes.map(c => `<b>${esc(c.nome)}</b>`).join(', ') : `<i class="ux-falta">${zUiText('Nenhum')}</i>`}</div></div>
@@ -362,6 +440,70 @@ function eqHtmlPainel() {
       <div class="eq-grid">${encerradas.map(eqHtmlCard).join('')}</div>
     </details>` : ''}
   </div>`;
+}
+
+// ── Histórico da equipe (etapa 5) ─────────────────────────────────────────
+function eqHtmlHistoricoEquipe(eq) {
+  const esc = zUiHtml;
+  const movimentos = equipeMovimentos(eq && eq.id);
+  if (!movimentos.length) return `<div class="eqh-vazio">${zUiText('Nenhuma entrada ou saída registrada para esta equipe.')}</div>`;
+  const porMes = new Map();
+  movimentos.forEach(m => {
+    const chave = m.data.slice(0, 7);
+    if (!porMes.has(chave)) porMes.set(chave, []);
+    porMes.get(chave).push(m);
+  });
+  const meses = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  return [...porMes.entries()].map(([chave, itens]) => {
+    const [ano, mes] = chave.split('-');
+    const titulo = `${meses[Number(mes) - 1] || mes} de ${ano}`;
+    const linhas = itens.map(m => {
+      const u = typeof USUARIOS !== 'undefined' ? USUARIOS.find(x => String(x.id) === String(m.usuarioId)) : null;
+      const nome = u ? u.nome : `#${m.usuarioId}`;
+      const legado = m.origem === 'legado';
+      const acao = m.tipo === 'entrou' ? 'Entrou' : (legado ? 'Saiu (sem data certa)' : 'Saiu');
+      return `<div class="eqh-item ${m.tipo}"><i></i><b>${esc(nome)}</b><span>${zUiText(acao)} ${zUiText('em')} ${esc(eqDataBr(m.data))}${m.por ? ` ${zUiText('·')} ${esc(m.por)}` : ''}</span></div>`;
+    }).join('');
+    return `<div class="eqh-mes"><div class="eqh-mes-t">${zUiText(titulo)}</div>${linhas}</div>`;
+  }).join('');
+}
+
+async function abrirHistoricoEquipe(id) {
+  const eq = equipePorId(id);
+  if (!eq) return;
+  const titulo = document.getElementById('eqh-titulo');
+  const corpo = document.getElementById('eqh-corpo');
+  const modal = document.getElementById('m-equipe-hist');
+  if (!corpo || !modal) return;
+  if (titulo) titulo.textContent = zUiText(`Histórico da equipe ${eq.nome}`);
+  corpo.innerHTML = eqHtmlHistoricoEquipe(eq);
+  modal.classList.add('show');
+  // Recarrega para pegar trocas feitas por outras pessoas.
+  await carregarEquipesHistoricoSupabase();
+  if (modal.classList.contains('show')) corpo.innerHTML = eqHtmlHistoricoEquipe(eq);
+}
+
+function fecharHistoricoEquipe() {
+  const modal = document.getElementById('m-equipe-hist');
+  if (modal) modal.classList.remove('show');
+}
+
+// Equipes por onde a pessoa passou, para o modal do colaborador.
+function eqHtmlHistoricoUsuario(u) {
+  if (!equipesHistoricoDisponivel || !u) return '';
+  const periodos = equipeHistoricoDoUsuario(u.id);
+  if (!periodos.length) return '';
+  const esc = zUiHtml;
+  const linhas = periodos.slice(0, 8).map(h => {
+    const eq = equipePorId(h.equipeId);
+    const nome = eq ? eq.nome : `#${h.equipeId}`;
+    let periodo;
+    if (!h.ate) periodo = `${zUiText('desde')} ${eqDataBr(h.desde)}`;
+    else if (h.origem === 'legado') periodo = `${zUiText('até a inativação (sem data certa)')}`;
+    else periodo = `${eqDataBr(h.desde)} ${zUiText('a')} ${eqDataBr(h.ate)}`;
+    return `<div class="mu-hist-item"><i class="${h.ate ? 'off' : 'ok'}"></i><b>${esc(nome)}</b><span>${esc(periodo)}</span></div>`;
+  }).join('');
+  return `<div class="mu-hist-t">${zUiText('Equipes')}</div>${linhas}`;
 }
 
 // ── Janela de criar/editar ─────────────────────────────────────────────────
