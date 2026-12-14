@@ -232,7 +232,11 @@ function mapFolhaPagamentoIn(item){
     criadoPor:item&&(item.criadoPor||item.criado_por)||'',
     criadoPorId:item&&(item.criadoPorId||item.criado_por_id)||null,
     criadoPorEmail:item&&(item.criadoPorEmail||item.criado_por_email)||'',
-    atualizadoEm:item&&(item.atualizadoEm||item.atualizado_em)||''
+    atualizadoEm:item&&(item.atualizadoEm||item.atualizado_em)||'',
+    // Cadastro do colaborador no sistema (etapa 6). Só existe depois da migração.
+    ...((item&&(item.usuario_id!==undefined||item.usuarioId!==undefined))
+      ?{usuarioId:idCadastroOuNulo(item.usuario_id!==undefined?item.usuario_id:item.usuarioId)}
+      :{})
   };
 }
 
@@ -247,7 +251,8 @@ function mapFolhaPagamentoOut(item){
     criado_por:item&&item.criadoPor||null,
     criado_por_id:item&&item.criadoPorId||null,
     criado_por_email:item&&item.criadoPorEmail||null,
-    atualizado_em:new Date().toISOString()
+    atualizado_em:new Date().toISOString(),
+    ...((item&&item.usuarioId!==undefined)?{usuario_id:idCadastroOuNulo(item.usuarioId)}:{})
   };
 }
 

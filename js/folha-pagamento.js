@@ -152,6 +152,68 @@ function folhaNormalizarTexto(valor){
   return texto.toUpperCase();
 }
 
+// ── Ligação com o cadastro do sistema (etapa 6) ──────────────────────────
+// A folha aponta para o colaborador pelo id. Nome, CPF, PIX e banco ficam
+// gravados na folha (é o que se paga), e a tela avisa quando divergem do cadastro.
+function folhaVinculoDisponivel(){
+  if(!FOLHA_PAGAMENTO_COLABORADORES.length) return true;
+  return FOLHA_PAGAMENTO_COLABORADORES.some(item=>item&&item.usuarioId!==undefined);
+}
+
+function folhaUsuarioPorId(id){
+  if(id==null||id==='') return null;
+  const lista=typeof USUARIOS!=='undefined'&&Array.isArray(USUARIOS)?USUARIOS:[];
+  return lista.find(u=>String(u&&u.id)===String(id))||null;
+}
+
+function folhaUsuariosParaVincular(itemAtual){
+  const lista=typeof USUARIOS!=='undefined'&&Array.isArray(USUARIOS)?USUARIOS:[];
+  const usados=new Set(FOLHA_PAGAMENTO_COLABORADORES
+    .filter(item=>item!==itemAtual&&item&&item.usuarioId!=null)
+    .map(item=>String(item.usuarioId)));
+  const atual=itemAtual&&itemAtual.usuarioId!=null?String(itemAtual.usuarioId):'';
+  return lista
+    .filter(u=>u&&u.id!=null&&!usados.has(String(u.id))&&(String(u.status||'').toLowerCase()==='ativo'||String(u.id)===atual))
+    .sort((a,b)=>String(a.nome||'').localeCompare(String(b.nome||''),'pt-BR'));
+}
+
+function folhaDivergenciasCadastro(item){
+  const usuario=item?folhaUsuarioPorId(item.usuarioId):null;
+  if(!usuario) return [];
+  const diferencas=[];
+  const cpfCad=folhaSomenteDigitos(usuario.cpf);
+  if(cpfCad&&cpfCad!==folhaSomenteDigitos(item.cpf)) diferencas.push('CPF');
+  const pixCad=String(usuario.pix||'').trim().toLowerCase();
+  if(pixCad&&pixCad!==String(item.chavePix||'').trim().toLowerCase()) diferencas.push('PIX');
+  const bancoCad=folhaNormalizarTexto(usuario.banco||'');
+  if(bancoCad&&bancoCad!==folhaNormalizarTexto(item.banco||'')) diferencas.push('banco');
+  return diferencas;
+}
+
+// Ao escolher o cadastro, preenche os campos vazios (ou todos, se pedir).
+function folhaUsarDadosCadastro(){
+  const select=document.getElementById('folha-usuario');
+  const usuario=folhaUsuarioPorId(select&&select.value);
+  if(!usuario) return;
+  const preencher=(id,valor)=>{
+    const campo=document.getElementById(id);
+    if(campo&&valor) campo.value=valor;
+  };
+  preencher('folha-nome',folhaNormalizarTexto(usuario.nome||''));
+  preencher('folha-cpf',folhaFormatarCpf(usuario.cpf||''));
+  preencher('folha-banco',folhaNormalizarTexto(usuario.banco||''));
+  preencher('folha-pix',String(usuario.pix||'').trim());
+}
+
+function folhaAoEscolherUsuario(select){
+  const usuario=folhaUsuarioPorId(select&&select.value);
+  const dica=document.getElementById('folha-usuario-dica');
+  if(dica) dica.innerHTML=usuario?`<button type="button" class="fp-link" onclick="folhaUsarDadosCadastro()">Copiar nome, CPF, PIX e banco do cadastro</button>`:'Opcional. Liga a folha ao cadastro do colaborador no sistema.';
+  if(!usuario) return;
+  const nomeAtual=String(document.getElementById('folha-nome')?.value||'').trim();
+  if(!nomeAtual) folhaUsarDadosCadastro();
+}
+
 function folhaColaboradorPorId(id){
   return FOLHA_PAGAMENTO_COLABORADORES.find(item=>String(item.id)===String(id))||null;
 }
@@ -241,6 +303,7 @@ function folhaMensagemErroDuplicidade(erro){
 }
 
 function folhaMensagemErroSalvar(erro){
+  if(/ligado a outra pessoa/i.test(String(erro&&erro.message||''))) return String(erro.message);
   if(folhaMensagemErroDuplicidade(erro)) return 'Este CPF já está cadastrado na folha de pagamento.';
   const texto=String(erro&&(erro.message||erro.details||erro.hint)||erro||'').trim();
   if(/a[cç][aã]o inv[aá]lida|list_payroll|save_payroll/i.test(texto)) return 'O serviço da folha de pagamento ainda não está atualizado no servidor.';
@@ -262,6 +325,8 @@ async function folhaSalvar(event){
   const salario=folhaParseValor(campo('folha-salario')?.value||'');
   const chavePix=String(campo('folha-pix')?.value||'').trim();
   const banco=folhaNormalizarTexto(campo('folha-banco')?.value||'');
+  const campoUsuario=campo('folha-usuario');
+  const usuarioId=campoUsuario?(parseInt(campoUsuario.value,10)||null):undefined;
 
   const exigir=(condicao,id,mensagem)=>{
     if(condicao) return false;
@@ -286,6 +351,7 @@ async function folhaSalvar(event){
   const candidato={
     ...(original||{}),
     nome,cpf,funcao,salario,chavePix,banco,
+    ...(usuarioId!==undefined?{usuarioId}:{}),
     criadoPor:original&&original.criadoPor||(usuarioLogado&&usuarioLogado.nome)||'',
     criadoPorId:original&&original.criadoPorId||(usuarioLogado&&usuarioLogado.id)||null,
     criadoPorEmail:original&&original.criadoPorEmail||(usuarioLogado&&usuarioLogado.email)||''
@@ -347,6 +413,22 @@ async function folhaExcluir(id){
   }
 }
 
+function folhaCampoUsuarioHtml(item){
+  const atual=item&&item.usuarioId!=null?String(item.usuarioId):'';
+  const opcoes=folhaUsuariosParaVincular(item).map(u=>{
+    const inativo=String(u.status||'').toLowerCase()!=='ativo';
+    return `<option value="${folhaEscape(u.id)}" ${String(u.id)===atual?'selected':''}>${folhaEscape(u.nome)}${inativo?' (inativo)':''}</option>`;
+  }).join('');
+  const dica=atual
+    ?`<button type="button" class="fp-link" onclick="folhaUsarDadosCadastro()">Copiar nome, CPF, PIX e banco do cadastro</button>`
+    :'Opcional. Liga a folha ao cadastro do colaborador no sistema.';
+  return `<label class="folha-field folha-field-wide">
+          <span>Cadastro no sistema</span>
+          <select id="folha-usuario" onchange="folhaAoEscolherUsuario(this)"><option value="">Sem cadastro no sistema</option>${opcoes}</select>
+          <small class="fp-hint" id="folha-usuario-dica">${dica}</small>
+        </label>`;
+}
+
 function folhaModalHtml(){
   if(!folhaModalAberto) return '';
   const item=folhaModalId==null?null:folhaColaboradorPorId(folhaModalId);
@@ -360,6 +442,7 @@ function folhaModalHtml(){
         <button type="button" class="folha-icon-btn" onclick="folhaFecharModal()" aria-label="Fechar">✕</button>
       </div>
       <div class="folha-form-grid">
+        ${folhaVinculoDisponivel()?folhaCampoUsuarioHtml(item):''}
         <label class="folha-field folha-field-wide">
           <span>Nome completo</span>
           <input id="folha-nome" type="text" maxlength="160" value="${folhaEscape(item&&item.nome||'')}" placeholder="NOME DO COLABORADOR" autocomplete="off" required>
@@ -396,7 +479,7 @@ function folhaModalHtml(){
 // Campos do formulario e da busca sao recriados a cada render. Quando a tela
 // e redesenhada por fora (carga terminando, sincronizacao de outros modulos),
 // guardamos o que estava digitado e o foco para nao apagar nada do usuario.
-const FOLHA_CAMPOS_FORM=['folha-nome','folha-cpf','folha-funcao','folha-salario','folha-banco','folha-pix'];
+const FOLHA_CAMPOS_FORM=['folha-usuario','folha-nome','folha-cpf','folha-funcao','folha-salario','folha-banco','folha-pix'];
 
 function folhaCapturarEdicao(){
   if(typeof document==='undefined'||!document.getElementById) return null;
@@ -427,6 +510,18 @@ function folhaRestaurarEdicao(estado){
       try{ if(estado.selecao&&estado.selecao[0]!=null) campo.setSelectionRange(estado.selecao[0],estado.selecao[1]); }catch(_e){}
     }
   }
+}
+
+function folhaSeloCadastroHtml(item){
+  if(!item||item.usuarioId===undefined) return '';
+  const usuario=folhaUsuarioPorId(item.usuarioId);
+  if(!usuario) return `<span class="fp-cad off">Sem cadastro no sistema</span>`;
+  const inativo=String(usuario.status||'').toLowerCase()!=='ativo';
+  const diferencas=folhaDivergenciasCadastro(item);
+  const aviso=diferencas.length
+    ?` <span class="fp-cad warn" title="Diferente do cadastro do colaborador">${folhaEscape(diferencas.join(', '))} diferente do cadastro</span>`
+    :'';
+  return `<span class="fp-cad ${inativo?'off':'ok'}">Cadastro: ${folhaEscape(usuario.nome)}${inativo?' (inativo)':''}</span>${aviso}`;
 }
 
 function folhaCarregandoHtml(){
@@ -471,7 +566,7 @@ function folhaRenderizarConteudo(alvo){
     const id=folhaEscape(item.id);
     const pct=total>0?Math.round((Number(item.salario)||0)/total*100):0;
     return `<tr>
-      <td><div class="fp-person"><span class="fp-avatar">${folhaEscape(iniciais(item.nome))}</span><div><strong>${folhaEscape(item.nome)}</strong><em>${folhaEscape(item.funcao||'SEM FUNÇÃO')}</em></div></div></td>
+      <td><div class="fp-person"><span class="fp-avatar">${folhaEscape(iniciais(item.nome))}</span><div><strong>${folhaEscape(item.nome)}</strong><em>${folhaEscape(item.funcao||'SEM FUNÇÃO')}</em>${folhaSeloCadastroHtml(item)}</div></div></td>
       <td class="fp-muted folha-nowrap">${folhaEscape(folhaFormatarCpf(item.cpf))}</td>
       <td class="fp-right"><div class="fp-salary"><strong>${folhaEscape(folhaFormatarMoeda(item.salario))}</strong><small>${pct}% da folha</small></div></td>
       <td><div class="fp-pix"><span title="${folhaEscape(item.chavePix)}">${folhaEscape(item.chavePix)}</span><button type="button" onclick="folhaCopiarPix('${id}')" title="Copiar chave PIX" aria-label="Copiar chave PIX"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg></button></div></td>

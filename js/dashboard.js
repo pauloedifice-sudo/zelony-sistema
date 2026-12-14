@@ -228,8 +228,64 @@ function dashEquipeVenda(v) {
   return 'Sem equipe';
 }
 
+// ── Placar para quem só enxerga as próprias vendas (etapa 6) ───────────────
+// Depois da etapa 6, o banco só entrega a Gerente, Capitão e Corretor as
+// vendas em que eles aparecem. O ranking continua igual para todos: ele vem
+// de uma função do banco que traz só o necessário para o placar.
+const DASH_PAPEIS_VEEM_TUDO = ['dono', 'dir', 'fin', 'rh'];
+let DASH_PLACAR = [];
+let dashPlacarCarregado = false;
+let dashPlacarIndisponivel = false;
+let dashPlacarCarregando = false;
+let dashPlacarTimer = null;
+
+function dashPerfilReal() {
+  if (typeof usuarioLogado === 'undefined' || !usuarioLogado || typeof getPerfil !== 'function') return '';
+  return getPerfil(usuarioLogado.perfil);
+}
+
+function dashUsaPlacar() {
+  if (dashPlacarIndisponivel) return false;
+  const perfil = dashPerfilReal();
+  return !!perfil && !DASH_PAPEIS_VEEM_TUDO.includes(perfil);
+}
+
+function dashErroFuncaoAusente(error) {
+  const texto = String((error && (error.message || error.details || error.hint)) || '').toLowerCase();
+  return String(error && error.code || '') === 'PGRST202' || texto.includes('could not find the function') || texto.includes('does not exist');
+}
+
+async function dashCarregarPlacar() {
+  if (dashPlacarCarregando || typeof sb === 'undefined' || typeof sb.rpc !== 'function') return;
+  dashPlacarCarregando = true;
+  try {
+    const { data, error } = await sb.rpc('dashboard_vendas_placar');
+    if (error) {
+      // Banco ainda sem a etapa 6: todo mundo ainda lê todas as vendas.
+      if (dashErroFuncaoAusente(error)) dashPlacarIndisponivel = true;
+      throw error;
+    }
+    DASH_PLACAR = (Array.isArray(data) ? data : []).map(row => (typeof mapVendaIn === 'function' ? mapVendaIn({ ...row }) : { ...row }));
+    dashPlacarCarregado = true;
+    dashUltimaAtualizacao = new Date().toISOString();
+    dashSyncState();
+    dashRenderSeVisivel();
+  } catch (e) {
+    console.info('Dashboard: placar ficou para a próxima tentativa:', e && e.message ? e.message : e);
+  } finally {
+    dashPlacarCarregando = false;
+  }
+}
+
+function dashAgendarPlacar() {
+  if (dashPlacarTimer) clearTimeout(dashPlacarTimer);
+  dashPlacarTimer = setTimeout(() => { dashPlacarTimer = null; dashCarregarPlacar(); }, 1500);
+}
+
 function dashVendasBase() {
-  const lista = Array.isArray(VENDAS) ? VENDAS : [];
+  const lista = dashUsaPlacar() && dashPlacarCarregado
+    ? DASH_PLACAR
+    : (Array.isArray(VENDAS) ? VENDAS : []);
   return lista
     .map(v => typeof normalizarVendaNumeros === 'function' ? normalizarVendaNumeros(v) : v)
     .filter(v => dashVendaVisivelPerfil(v))
@@ -494,11 +550,16 @@ function dashAplicarEventoVenda(payload) {
   }
   dashUltimaAtualizacao = new Date().toISOString();
   dashSyncState();
+  if (dashUsaPlacar()) dashAgendarPlacar();
   if (typeof salvarLS === 'function') salvarLS();
   else dashRenderSeVisivel();
 }
 
 async function dashRecarregarVendasBanco() {
+  if (dashUsaPlacar()) {
+    await dashCarregarPlacar();
+    if (!dashPlacarIndisponivel) return;
+  }
   if (dashAtualizando || typeof sb === 'undefined') return;
   dashAtualizando = true;
   try {
@@ -537,6 +598,7 @@ async function dashRecarregarVendasBanco() {
 }
 
 function iniciarDashboardLive() {
+  if (dashUsaPlacar() && !dashPlacarCarregado) dashCarregarPlacar();
   if (!dashPollTimer) {
     dashPollTimer = setInterval(() => {
       if (dashModuloVisivel()) dashRecarregarVendasBanco();
