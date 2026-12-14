@@ -84,6 +84,17 @@ function usuarioAcimaDasEquipes(usuarioOuPerfil) {
   return papel === 'dir' || papel === 'dono';
 }
 
+// Equipe gravada na venda (equipe do dia em que foi lançada). Vazio quando
+// a venda ainda não tem o número da equipe: aí as telas usam o jeito antigo.
+function equipeDaVenda(v) {
+  return v ? equipePorId(v.equipeId) : null;
+}
+
+function equipeNomeDaVenda(v) {
+  const eq = equipeDaVenda(v);
+  return eq ? eq.nome : '';
+}
+
 function equipeDoUsuario(u) {
   if (!u) return null;
   return equipePorId(u.equipeId) || equipePorNome(u.equipe);

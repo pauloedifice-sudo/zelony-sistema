@@ -65,6 +65,16 @@ function carteiraMatchUsuarioCampo(campo) {
   return valor === nomeCompleto || (primeiroNome.length >= 3 && valor === primeiroNome);
 }
 
+// Papel do usuário logado na venda: pelo número do cadastro quando a venda
+// tem; nas vendas antigas sem número, pelo nome como antes.
+function carteiraUsuarioNaVenda(v, campo) {
+  if (!usuarioLogado || !v || !campo) return false;
+  if (campo === 'corretor') return carteiraUsuarioEhCorretorVenda(v);
+  const id = typeof vendaVinculoId === 'function' ? vendaVinculoId(v, campo) : null;
+  if (id) return String(usuarioLogado.id) === id;
+  return carteiraMatchUsuarioCampo(v[campo]);
+}
+
 function carteiraUsuarioEhCorretorVenda(v) {
   if (!usuarioLogado || !v) return false;
   if (typeof corretorVendaPertenceAoUsuario === 'function') {
@@ -109,10 +119,10 @@ function carteiraMinhaComissaoValor(v) {
   }
   let total = 0;
   if (carteiraUsuarioEhCorretorVenda(v)) total += comC(v);
-  if (carteiraMatchUsuarioCampo(v.capitao)) total += comCap(v);
-  if (carteiraMatchUsuarioCampo(v.gerente)) total += comG(v);
-  if (carteiraMatchUsuarioCampo(v.diretor)) total += comD(v);
-  if (carteiraMatchUsuarioCampo(v.diretor2)) total += comD2(v);
+  if (carteiraUsuarioNaVenda(v, 'capitao')) total += comCap(v);
+  if (carteiraUsuarioNaVenda(v, 'gerente')) total += comG(v);
+  if (carteiraUsuarioNaVenda(v, 'diretor')) total += comD(v);
+  if (carteiraUsuarioNaVenda(v, 'diretor2')) total += comD2(v);
   if (total === 0) {
     if (role === 'cor') return comC(v);
     if (role === 'cap') return comCap(v);
@@ -134,9 +144,9 @@ function carteiraMeuBonusValor(v) {
   }
   let total = 0;
   if (carteiraUsuarioEhCorretorVenda(v)) total += bonusCor(v);
-  if (carteiraMatchUsuarioCampo(v.gerente)) total += bonusGer(v);
-  if (carteiraMatchUsuarioCampo(v.diretor)) total += bonusDir(v);
-  if (carteiraMatchUsuarioCampo(v.diretor2)) total += bonusDir2(v);
+  if (carteiraUsuarioNaVenda(v, 'gerente')) total += bonusGer(v);
+  if (carteiraUsuarioNaVenda(v, 'diretor')) total += bonusDir(v);
+  if (carteiraUsuarioNaVenda(v, 'diretor2')) total += bonusDir2(v);
   if (total === 0) {
     if (role === 'cor') return bonusCor(v);
     if (role === 'ger') return bonusGer(v);

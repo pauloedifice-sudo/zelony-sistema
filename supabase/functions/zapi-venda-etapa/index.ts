@@ -37,6 +37,11 @@ type VendaRecord = {
   etapa?: number | null;
   hist?: Array<Record<string, unknown>> | null;
   distratada?: boolean | null;
+  corretor_id?: number | null;
+  capitao_id?: number | null;
+  gerente_id?: number | null;
+  diretor_id?: number | null;
+  diretor2_id?: number | null;
 };
 
 type UsuarioRecord = {
@@ -64,6 +69,10 @@ const VENDA_SELECT_ATUAL =
 const VENDA_SELECT_LEGADO =
   "id,ref_local,cliente,produto,unidade,corretor,capitao,gerente,diretor,diretor2,valor,pct,imp,pct_cor,pct_cap,pct_ger,pct_dir,pct_dir2,bonus,bonus_pct_dir,bonus_pct_ger,bonus_pct_cor,etapa,hist,distratada";
 
+// Número do cadastro de cada papel na venda (etapa 4 das equipes). Se o
+// banco ainda não tiver essas colunas, a função segue pelo nome como antes.
+const VENDA_SELECT_VINCULOS = "corretor_id,capitao_id,gerente_id,diretor_id,diretor2_id";
+
 function getEnvOrThrow(name: string) {
   const value = Deno.env.get(name);
   if (!value) throw new Error(`Missing environment variable: ${name}`);
@@ -87,6 +96,11 @@ async function fetchVendaRecord(supabase: ReturnType<typeof createServiceClient>
       .select(select)
       .eq("id", vendaId)
       .single();
+
+  const comVinculos = await query(`${VENDA_SELECT_ATUAL},${VENDA_SELECT_VINCULOS}`);
+  if (!comVinculos.error) return comVinculos;
+  const faltaVinculo = VENDA_SELECT_VINCULOS.split(",").some((coluna) => errorHasMissingColumn(comVinculos.error, coluna));
+  if (!faltaVinculo) return comVinculos;
 
   const primary = await query(VENDA_SELECT_ATUAL);
   if (!primary.error) return primary;
@@ -118,76 +132,40 @@ function findUserByName(users: UsuarioRecord[], name: unknown) {
   return users.find((user) => namesMatch(target, user.nome)) || null;
 }
 
+function findUserById(users: UsuarioRecord[], id: unknown) {
+  const alvo = Number(id);
+  if (!Number.isFinite(alvo) || alvo <= 0) return null;
+  return users.find((user) => Number(user.id) === alvo) || null;
+}
+
+// Quem ocupa o papel na venda: pelo número do cadastro gravado na venda;
+// só nas vendas antigas, sem número, procura pelo nome.
+function findUserForRole(venda: VendaRecord, users: UsuarioRecord[], papel: string) {
+  const registro = venda as unknown as Record<string, unknown>;
+  const porId = findUserById(users, registro[`${papel}_id`]);
+  if (porId) return porId;
+  if (papel === "corretor") {
+    const corretorRefId = latestCorretorRefId(venda);
+    if (corretorRefId) return findUserById(users, corretorRefId);
+  }
+  return findUserByName(users, registro[papel]);
+}
+
 function buildRecipientCandidates(venda: VendaRecord, users: UsuarioRecord[]) {
   const recipients: RecipientCandidate[] = [];
-  const corretorRefId = latestCorretorRefId(venda);
-  const corretorUsuario = corretorRefId
-    ? users.find((user) => Number(user.id) === corretorRefId) || null
-    : findUserByName(users, venda.corretor);
-  if (corretorUsuario) {
+  for (const papel of ["corretor", "capitao", "gerente", "diretor", "diretor2"]) {
+    const usuario = findUserForRole(venda, users, papel);
+    if (!usuario) continue;
     recipients.push({
-      papel: "corretor",
-      destinatario_usuario_id: corretorUsuario.id,
-      destinatario_nome: corretorUsuario.nome,
-      destinatario_perfil: corretorUsuario.perfil || "",
-      telefone_bruto: corretorUsuario.tel || "",
-      status_usuario: corretorUsuario.status || "",
-      whatsapp_desligado: corretorUsuario.recebe_whatsapp === false,
+      papel,
+      destinatario_usuario_id: usuario.id,
+      destinatario_nome: usuario.nome,
+      destinatario_perfil: usuario.perfil || "",
+      telefone_bruto: usuario.tel || "",
+      status_usuario: usuario.status || "",
+      whatsapp_desligado: usuario.recebe_whatsapp === false,
     });
   }
-
-  const capitaoUsuario = findUserByName(users, venda.capitao);
-  if (capitaoUsuario) {
-    recipients.push({
-      papel: "capitao",
-      destinatario_usuario_id: capitaoUsuario.id,
-      destinatario_nome: capitaoUsuario.nome,
-      destinatario_perfil: capitaoUsuario.perfil || "",
-      telefone_bruto: capitaoUsuario.tel || "",
-      status_usuario: capitaoUsuario.status || "",
-      whatsapp_desligado: capitaoUsuario.recebe_whatsapp === false,
-    });
-  }
-
-  const gerenteUsuario = findUserByName(users, venda.gerente);
-  if (gerenteUsuario) {
-    recipients.push({
-      papel: "gerente",
-      destinatario_usuario_id: gerenteUsuario.id,
-      destinatario_nome: gerenteUsuario.nome,
-      destinatario_perfil: gerenteUsuario.perfil || "",
-      telefone_bruto: gerenteUsuario.tel || "",
-      status_usuario: gerenteUsuario.status || "",
-      whatsapp_desligado: gerenteUsuario.recebe_whatsapp === false,
-    });
-  }
-
-  const diretorUsuario = findUserByName(users, venda.diretor);
-  if (diretorUsuario) {
-    recipients.push({
-      papel: "diretor",
-      destinatario_usuario_id: diretorUsuario.id,
-      destinatario_nome: diretorUsuario.nome,
-      destinatario_perfil: diretorUsuario.perfil || "",
-      telefone_bruto: diretorUsuario.tel || "",
-      status_usuario: diretorUsuario.status || "",
-      whatsapp_desligado: diretorUsuario.recebe_whatsapp === false,
-    });
-  }
-
-  const diretor2Usuario = findUserByName(users, venda.diretor2);
-  if (diretor2Usuario) {
-    recipients.push({
-      papel: "diretor2",
-      destinatario_usuario_id: diretor2Usuario.id,
-      destinatario_nome: diretor2Usuario.nome,
-      destinatario_perfil: diretor2Usuario.perfil || "",
-      telefone_bruto: diretor2Usuario.tel || "",
-      status_usuario: diretor2Usuario.status || "",
-      whatsapp_desligado: diretor2Usuario.recebe_whatsapp === false,
-    });
-  }
-
   return recipients;
 }
 

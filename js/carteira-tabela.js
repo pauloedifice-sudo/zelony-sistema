@@ -34,17 +34,10 @@ function renderCarteiraTabelaRows(lista, cols) {
         if (!v.bonus || v.bonus <= 0) return `<td class="pos" style="color:#2E9E6E;">${zUiText('—')}</td>`;
         let totalBonus = 0;
         if (usuarioLogado) {
-          const mn = campo => {
-            if (!campo) return false;
-            const c2 = campo.toLowerCase().trim();
-            const nc = usuarioLogado.nome.toLowerCase().trim();
-            const pn = nc.split(' ')[0];
-            return c2 === nc || (pn.length >= 3 && c2 === pn);
-          };
           if (carteiraUsuarioEhCorretorVenda(v)) totalBonus += bonusCor(v);
-          if (mn(v.gerente)) totalBonus += bonusGer(v);
-          if (mn(v.diretor)) totalBonus += bonusDir(v);
-          if (mn(v.diretor2)) totalBonus += bonusDir2(v);
+          if (carteiraUsuarioNaVenda(v, 'gerente')) totalBonus += bonusGer(v);
+          if (carteiraUsuarioNaVenda(v, 'diretor')) totalBonus += bonusDir(v);
+          if (carteiraUsuarioNaVenda(v, 'diretor2')) totalBonus += bonusDir2(v);
         } else {
           if (c === 'bonus_cor') totalBonus = bonusCor(v);
           if (c === 'bonus_ger') totalBonus = bonusGer(v);

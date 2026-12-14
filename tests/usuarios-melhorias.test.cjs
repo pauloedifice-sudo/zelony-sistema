@@ -70,7 +70,9 @@ test('recebe_whatsapp: so grava false quando desligado e nao sobrescreve quando 
 
 test('zapi-venda-etapa nao envia para quem desligou o WhatsApp', () => {
   assert.match(etapaSource, /\.select\("\*"\)/);
-  assert.equal((etapaSource.match(/whatsapp_desligado: \w+Usuario\.recebe_whatsapp === false/g) || []).length, 5);
+  // Os 5 papéis passam pelo mesmo laço, que marca quem desligou o WhatsApp.
+  assert.match(etapaSource, /for \(const papel of \["corretor", "capitao", "gerente", "diretor", "diretor2"\]\)/);
+  assert.match(etapaSource, /whatsapp_desligado: usuario\.recebe_whatsapp === false/);
   assert.match(etapaSource, /if \(!active \|\| whatsappDesligado\)/);
 });
 

@@ -112,9 +112,9 @@ function cxCelulaValor(v, c) {
     let totalBonus = 0;
     if (usuarioLogado) {
       if (carteiraUsuarioEhCorretorVenda(v)) totalBonus += bonusCor(v);
-      if (carteiraMatchUsuarioCampo(v.gerente)) totalBonus += bonusGer(v);
-      if (carteiraMatchUsuarioCampo(v.diretor)) totalBonus += bonusDir(v);
-      if (carteiraMatchUsuarioCampo(v.diretor2)) totalBonus += bonusDir2(v);
+      if (carteiraUsuarioNaVenda(v, 'gerente')) totalBonus += bonusGer(v);
+      if (carteiraUsuarioNaVenda(v, 'diretor')) totalBonus += bonusDir(v);
+      if (carteiraUsuarioNaVenda(v, 'diretor2')) totalBonus += bonusDir2(v);
     } else {
       if (c === 'bonus_cor') totalBonus = bonusCor(v);
       if (c === 'bonus_ger') totalBonus = bonusGer(v);
