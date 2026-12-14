@@ -49,7 +49,7 @@ const CONVITE_URL_PUBLICA = 'https://www.zelonyimoveisapp.com.br/';
 // novo domínio, ela pode responder com o link antigo do Netlify. Aceitamos
 // as duas origens aqui para o convite não quebrar durante a transição.
 const CONVITE_ORIGENS_ACEITAS = ['https://www.zelonyimoveisapp.com.br', 'https://zelony-sistema.netlify.app'];
-const CONVITE_CLIENT_VERSION = '20261214.1';
+const CONVITE_CLIENT_VERSION = '20261214.2';
 const CONVITES_PENDENTES = {};
 const EXCLUSOES_PENDENTES = {};
 const STATUS_PENDENTES_USUARIOS = {};
@@ -662,6 +662,9 @@ function atualizarModoModalUsuario() {
   ['mu-tel','mu-banco','mu-agencia','mu-conta','mu-tipo-conta','mu-pix'].forEach(id => {
     definirCampoModalUsuarioBloqueado(id, false);
   });
+  const campoEquipe = document.getElementById('mu-equipe');
+  if (campoEquipe) campoEquipe.dataset.autoAtendimento = autoAtendimento ? '1' : '';
+  if (typeof usuarioAtualizarCampoEquipe === 'function') usuarioAtualizarCampoEquipe();
 
   if (rhField) rhField.style.display = autoAtendimento ? 'none' : 'block';
   const wppField = document.getElementById('mu-wpp-field');
@@ -674,7 +677,8 @@ function preencherFormularioUsuario(u) {
   document.getElementById('mu-nome').value       = u.nome;
   document.getElementById('mu-email').value      = u.email;
   document.getElementById('mu-tel').value        = u.tel || '';
-  document.getElementById('mu-perfil').value     = u.perfil;
+  // "CapitÃ£o" (texto corrompido de cadastros antigos) vira "Capitão".
+  document.getElementById('mu-perfil').value     = perfilRoleUsuario(u) === 'cap' ? 'Capitão' : u.perfil;
   document.getElementById('mu-status').value     = u.status;
   document.getElementById('mu-banco').value      = u.banco || '';
   document.getElementById('mu-agencia').value    = u.agencia || '';
@@ -683,7 +687,7 @@ function preencherFormularioUsuario(u) {
   document.getElementById('mu-rh').checked       = u.rhContratacao || false;
   document.getElementById('mu-wpp').checked      = u.recebeWhatsapp !== false;
   document.getElementById('mu-unidade').value    = u.unidade || '';
-  document.getElementById('mu-equipe').value     = u.equipe || '';
+  usuarioPreencherCampoEquipe(u);
   pixSel = u.pixTipo || '';
   zSetState('state.ui.pixSel', pixSel);
   document.getElementById('mu-pix').value = u.pix || '';
@@ -712,6 +716,10 @@ function renderUsuarios() {
   if (!cont) return;
   if (!isAdmin) {
     renderMeuCadastroUsuario();
+    return;
+  }
+  if (uVisaoEquipes && typeof eqHtmlPainel === 'function') {
+    cont.innerHTML = eqHtmlPainel();
     return;
   }
   garantirContratosPendentesClicksignCarregados();
@@ -765,6 +773,7 @@ function toggleRHField() {
   const perfil = document.getElementById('mu-perfil').value;
   const field  = document.getElementById('rh-field');
   const help   = document.getElementById('mu-rh-help');
+  if (typeof usuarioAtualizarCampoEquipe === 'function') usuarioAtualizarCampoEquipe();
   if (field) field.style.display = 'block';
   if (help) {
     help.textContent = zUiText(
@@ -794,7 +803,7 @@ function abrirModalUser() {
   document.getElementById('mu-wpp').checked     = true;
   usuarioRenderHistoricoModal(null);
   document.getElementById('mu-unidade').value   = '';
-  document.getElementById('mu-equipe').value    = '';
+  usuarioPreencherCampoEquipe(null);
   document.querySelectorAll('.pix-type').forEach(b => b.classList.remove('sel'));
   toggleRHField();
   atualizarModoModalUsuario();
@@ -992,7 +1001,9 @@ async function salvarUsuario() {
   const pix       = document.getElementById('mu-pix').value.trim();
   const rhContr   = document.getElementById('mu-rh').checked;
   const unidade   = document.getElementById('mu-unidade').value;
-  const equipe    = document.getElementById('mu-equipe').value.trim();
+  const campoEquipeLido = typeof usuarioLerCampoEquipe === 'function'
+    ? usuarioLerCampoEquipe()
+    : { equipe: document.getElementById('mu-equipe').value.trim() };
   const wppEl     = document.getElementById('mu-wpp');
   const recebeWhatsapp = wppEl ? !!wppEl.checked : true;
 
@@ -1028,6 +1039,20 @@ async function salvarUsuario() {
       return;
     }
   }
+
+  // Equipe: Diretor e Dono ficam acima das equipes, então o cadastro deles
+  // não muda de equipe aqui (nem apaga a equipe antiga de quem já tinha).
+  let equipeDados = campoEquipeLido;
+  if (!autoAtendimento && typeof usuarioAcimaDasEquipes === 'function' && usuarioAcimaDasEquipes(perfil)) {
+    equipeDados = cadastroBase
+      ? { equipe: cadastroBase.equipe || '', ...(cadastroBase.equipeId !== undefined ? { equipeId: cadastroBase.equipeId } : {}) }
+      : { equipe: '', ...(campoEquipeLido.equipeId !== undefined ? { equipeId: null } : {}) };
+  }
+  if (!autoAtendimento && typeof usuarioConflitoGerenteEquipe === 'function') {
+    const conflito = usuarioConflitoGerenteEquipe(cadastroBase && cadastroBase.id, perfil, equipeDados.equipeId);
+    if (conflito) { showToast(zUiText('⚠️'), zUiText(conflito)); return; }
+  }
+  const equipe = equipeDados.equipe;
 
   const emEdicao = autoAtendimento || idxAlvo >= 0;
   const btnSalvar = document.getElementById('mu-save-btn');
@@ -1069,7 +1094,8 @@ async function salvarUsuario() {
         rhContratacao: rhContr,
         ...(usuarioCampoWhatsappDisponivel() ? { recebeWhatsapp } : {}),
         unidade,
-        equipe
+        equipe,
+        ...(equipeDados.equipeId !== undefined ? { equipeId: equipeDados.equipeId } : {})
       };
   const nextUserIdAnterior = nextUserId;
   const idxAnterior = idxAlvo;
@@ -1126,6 +1152,9 @@ async function salvarUsuario() {
     const statusAtual = typeof usuarioStatusNormalizado === 'function'
       ? usuarioStatusNormalizado(usuarioSalvo)
       : zUiText(usuarioSalvo.status || 'Ativo');
+    if (!autoAtendimento && typeof usuarioSincronizarGerenciaEquipe === 'function') {
+      await usuarioSincronizarGerenciaEquipe(usuarioSalvo, usuarioAnterior);
+    }
     zSetState('state.data.usuarios', USUARIOS);
     sincronizarSessaoUsuarioAtualizada(usuarioSalvo);
     salvarLS();
@@ -1421,6 +1450,11 @@ function abrirConvite() {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
+  const invEquipe = document.getElementById('inv-equipe');
+  if (invEquipe && invEquipe.tagName === 'SELECT' && typeof eqOpcoesSelectHtml === 'function') {
+    invEquipe.innerHTML = eqOpcoesSelectHtml('', { porNome: true, rotuloVazio: 'Sem equipe' });
+    invEquipe.value = '';
+  }
   const invPerfil = document.getElementById('inv-perfil');
   if (invPerfil) invPerfil.value = '';
   const invUnidade = document.getElementById('inv-unidade');

@@ -176,6 +176,7 @@ function uxHtmlLista(d) {
         </div>
         <div class="ux-hero-acoes">
           ${d.emailsPendentes ? `<button class="ux-btn ux-btn-warn" onclick="corrigirEmailsUsuarios()" id="btn-corrigir-emails">${uxIcone('alert', 's')}<span>${zUiText(`Corrigir e-mail (${d.emailsPendentes})`)}</span></button>` : ''}
+          <button class="ux-btn ux-btn-ghost" onclick="abrirPainelEquipes()">${uxIcone('users', 's')}<span>${zUiText('Equipes')}</span></button>
           <button class="ux-btn ux-btn-ghost" onclick="abrirConvite()">${uxIcone('send', 's')}<span>${zUiText('Convidar usuário')}</span></button>
           <button class="ux-btn ux-btn-gold" onclick="abrirModalUser()">${uxIcone('plus', 's')}<span>${zUiText('Novo usuário')}</span></button>
         </div>

@@ -2082,6 +2082,12 @@ function salvarEditVenda(){
   v.origem=document.getElementById('ev-origem').value;
   v.unidade=document.getElementById('ev-unidade').value;
   v.diretor2=document.getElementById('ev-diretor2').value||'';
+  {
+    // O diretor 2 é escolhido pelo nome na edição: grava também o número.
+    const d2Usuario=v.diretor2?USUARIOS.find(u=>campoVendaBatePessoa(v.diretor2,u,{exato:true}))||null:null;
+    v.diretor2Id=d2Usuario?d2Usuario.id:null;
+    v._limparVinculos=v.diretor2?[]:['diretor2Id'];
+  }
   v.valor=lerNumeroInput('ev-valor',0);
   v.pct=lerPercentualInput('ev-pct',0);
   v.imp=lerPercentualInput('ev-imp',0.11);
@@ -2223,6 +2229,8 @@ function salvarTrocarCorretor(){
   const original=JSON.parse(JSON.stringify(v));
   const quem=usuarioLogado?usuarioLogado.nome.split(' ')[0]:'Sistema';
   v.corretor=novoNome;
+  v.corretorId=externo?null:refId;
+  v._limparVinculos=externo?['corretorId']:[];
   if(typeof pctRhNovaVenda==='function'){
     v.pct_rh=pctRhNovaVenda(externo?null:USUARIOS.find(u=>String(u.id)===String(refId)),{corretorExterno:externo});
   }
@@ -2441,6 +2449,13 @@ async function salvarVenda(){
   const novaVenda={
     id:nextVendaId++,refLocal,data,mes,cliente,proponente1,proponente2,telefone1,telefone2,produto,construtora,origem,unidade,
     corretor,capitao,gerente,diretor,diretor2,cca,
+    // números de cadastro de cada pessoa e a equipe do dia da venda
+    corretorId:corretorUsuario?corretorUsuario.id:null,
+    capitaoId:capitaoUsuario?capitaoUsuario.id:null,
+    gerenteId:gerenteUsuario?gerenteUsuario.id:null,
+    diretorId:diretorUsuario?diretorUsuario.id:null,
+    diretor2Id:diretor2Usuario?diretor2Usuario.id:null,
+    equipeId:typeof equipeIdDaVenda==='function'?equipeIdDaVenda(gerenteUsuario,corretorExterno?null:corretorUsuario):null,
     bonus,bonus_pct_dir,bonus_pct_dir2,bonus_pct_ger,bonus_pct_cor,
     bonus_forma:bonus>0?'comissao':'',
     bonus_status:bonus>0?'pendente':'',
