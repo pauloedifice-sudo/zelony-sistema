@@ -204,8 +204,9 @@ function usuarioRenderHistoricoModal(u) {
     if (inat) linhas.push(`<div class="mu-hist-item"><i class="off"></i><b>${zUiText('Inativo')}</b><span>${zUiHtml(inat)}</span></div>`);
     if (ativ) linhas.push(`<div class="mu-hist-item"><i class="ok"></i><b>${zUiText('Ativo')}</b><span>${zUiHtml(ativ)}</span></div>`);
   }
-  if (!linhas.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
-  box.innerHTML = `<div class="mu-hist-t">${zUiText('Histórico de status')}</div>${linhas.join('')}`;
+  const equipesHtml = typeof eqHtmlHistoricoUsuario === 'function' ? eqHtmlHistoricoUsuario(u) : '';
+  if (!linhas.length && !equipesHtml) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.innerHTML = (linhas.length ? `<div class="mu-hist-t">${zUiText('Histórico de status')}</div>${linhas.join('')}` : '') + equipesHtml;
   box.style.display = 'block';
 }
 
@@ -1155,6 +1156,10 @@ async function salvarUsuario() {
       : zUiText(usuarioSalvo.status || 'Ativo');
     if (!autoAtendimento && typeof usuarioSincronizarGerenciaEquipe === 'function') {
       await usuarioSincronizarGerenciaEquipe(usuarioSalvo, usuarioAnterior);
+    }
+    // O banco registra a troca de equipe/status sozinho; atualiza a cópia local.
+    if (!autoAtendimento && typeof carregarEquipesHistoricoSupabase === 'function' && typeof equipesHistoricoDisponivel !== 'undefined' && equipesHistoricoDisponivel) {
+      carregarEquipesHistoricoSupabase().catch(() => {});
     }
     zSetState('state.data.usuarios', USUARIOS);
     sincronizarSessaoUsuarioAtualizada(usuarioSalvo);

@@ -1126,6 +1126,23 @@
       </div>
     </div>
 
+    <!-- MODAL HISTORICO DA EQUIPE -->
+    <div class="modal-backdrop" id="m-equipe-hist" onclick="if(event.target===this)fecharHistoricoEquipe()">
+      <div class="modal" style="max-width:520px;">
+        <div class="modal-top">
+          <div>
+            <div class="modal-title" id="eqh-titulo">Histórico da equipe</div>
+            <div style="font-size:10px;color:var(--tm);margin-top:2px;">Quem entrou e quem saiu, com as datas. Trocas registradas pelo sistema desde 03/08/2026.</div>
+          </div>
+          <button class="mclose" onclick="fecharHistoricoEquipe()">✕</button>
+        </div>
+        <div class="modal-body eqh-body" id="eqh-corpo" style="padding:14px 18px;max-height:62vh;overflow:auto;"></div>
+        <div class="modal-foot">
+          <button class="btn-c" onclick="fecharHistoricoEquipe()">Fechar</button>
+        </div>
+      </div>
+    </div>
+
     <!-- MODAL GESTAO DO BONUS -->
     <div class="modal-backdrop" id="m-bonus-gestao" onclick="if(event.target===this)fecharGestaoBonus()">
       <div class="modal" style="max-width:520px;">

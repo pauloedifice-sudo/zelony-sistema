@@ -192,8 +192,17 @@ function dashCorretorChaveVenda(v) {
   return usuario ? `usuario:${usuario.id}` : '';
 }
 
+function dashEquipeDoGerenteNaData(v) {
+  if (typeof equipeDoUsuarioEm !== 'function') return null;
+  const gerente = dashUsuarioPorCampo(v, 'gerente');
+  const data = dashDataVenda(v);
+  if (!gerente || !(data instanceof Date) || Number.isNaN(data.getTime())) return null;
+  const iso = `${data.getFullYear()}-${String(data.getMonth() + 1).padStart(2, '0')}-${String(data.getDate()).padStart(2, '0')}`;
+  return equipeDoUsuarioEm(gerente.id, iso);
+}
+
 function dashEquipeChaveVenda(v) {
-  const equipe = typeof equipeDaVenda === 'function' ? equipeDaVenda(v) : null;
+  const equipe = (typeof equipeDaVenda === 'function' ? equipeDaVenda(v) : null) || dashEquipeDoGerenteNaData(v);
   return equipe ? `equipe:${equipe.id}` : '';
 }
 
@@ -202,6 +211,10 @@ function dashEquipeVenda(v) {
   // venda não muda de equipe quando alguém troca de time depois.
   const equipeGravada = typeof equipeNomeDaVenda === 'function' ? equipeNomeDaVenda(v) : '';
   if (equipeGravada) return equipeGravada;
+  // Sem equipe gravada: a equipe em que o gerente estava no dia da venda,
+  // pelo histórico oficial de equipes (etapa 5).
+  const equipeNaData = dashEquipeDoGerenteNaData(v);
+  if (equipeNaData) return equipeNaData.nome;
   // Vendas antigas sem equipe gravada: fecha no gerente responsável.
   // Se o gerente nao tiver equipe cadastrada, agrupamos pelo nome dele.
   const usuarioGerente = dashUsuarioPorCampo(v, 'gerente');

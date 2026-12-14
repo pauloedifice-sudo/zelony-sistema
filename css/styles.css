@@ -9120,3 +9120,16 @@ tr:hover td{
   #mod-usuarios .eq-grid{grid-template-columns:minmax(0,1fr);}
 }
 #mod-usuarios .eq-papel .eq-alerta{color:var(--ux-amb);}
+
+/* Etapa 5: histórico de equipe */
+#mod-usuarios .eq-acoes{display:flex;gap:6px;flex-shrink:0;}
+#m-equipe-hist .eqh-mes{margin-bottom:14px;}
+#m-equipe-hist .eqh-mes-t{font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--tm);margin-bottom:6px;}
+#m-equipe-hist .eqh-item{display:grid;grid-template-columns:10px minmax(0,1fr);column-gap:9px;align-items:baseline;padding:6px 0;border-bottom:1px solid rgba(184,144,42,0.09);font-size:12px;}
+#m-equipe-hist .eqh-item:last-child{border-bottom:none;}
+#m-equipe-hist .eqh-item i{width:8px;height:8px;border-radius:50%;background:#2E9E6E;grid-row:span 2;align-self:center;}
+#m-equipe-hist .eqh-item.saiu i{background:#C05030;}
+#m-equipe-hist .eqh-item b{color:var(--tx);font-weight:600;}
+#m-equipe-hist .eqh-item span{color:var(--tm);font-size:11px;grid-column:2;}
+#m-equipe-hist .eqh-vazio{color:var(--tm);font-size:12px;padding:8px 0;}
+#muser .mu-hist-item + .mu-hist-t{margin-top:12px;}
