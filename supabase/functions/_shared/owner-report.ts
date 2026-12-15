@@ -1,4 +1,4 @@
-import { ETAPAS_VENDA, namesMatch, normalizePhoneToZapi, normalizeText, statusUsuarioAtivo } from "./zapi.ts";
+import { ETAPA_NOTA_EMITIDA, ETAPAS_VENDA, namesMatch, normalizePhoneToZapi, normalizeText, statusUsuarioAtivo } from "./zapi.ts";
 
 const MONTH_NAMES = [
   "JANEIRO",
@@ -1269,27 +1269,6 @@ function statusSummary(snapshot: Record<string, unknown>) {
   return { urgent, important, positive };
 }
 
-function greetByTime(now: Date) {
-  const hour = now.getHours();
-  if (hour < 12) return "Bom dia";
-  if (hour < 18) return "Boa tarde";
-  return "Boa noite";
-}
-
-function bestUnitLine(snapshot: Record<string, unknown>) {
-  const dashboard = snapshot.dashboard as Record<string, unknown>;
-  const bestUnit = dashboard.best_unit as Record<string, unknown> | null;
-  const worstUnit = dashboard.worst_unit as Record<string, unknown> | null;
-  return {
-    best: bestUnit
-      ? `A unidade que mais performa hoje e ${String(bestUnit.name || "Sem unidade")}, com destaque em volume, VGV e ticket.`
-      : "Ainda nao existe base suficiente para apontar a unidade lider do mes.",
-    worst: worstUnit
-      ? `A unidade com menor performance no recorte atual e ${String(worstUnit.name || "Sem unidade")}, exigindo acompanhamento mais proximo.`
-      : "Ainda nao existe base suficiente para apontar a unidade com menor performance.",
-  };
-}
-
 export function buildOwnerReportSnapshot(params: {
   vendas: OwnerReportVenda[];
   usuarios: OwnerReportUsuario[];
@@ -1307,6 +1286,7 @@ export function buildOwnerReportSnapshot(params: {
   const distratos = computeDistratos(params.vendas, params.usuarios, now);
   const alerts = statusSummary({ dashboard, appointments, finance, wallet, distratos });
   const executiveInputs = buildExecutiveInputs({ dashboard, appointments, finance, wallet, distratos });
+  const daily = computeDaily(params.vendas, params.usuarios, params.financeiro, now);
 
   return {
     report_date: formatIsoDateSaoPaulo(now),
@@ -1328,6 +1308,7 @@ export function buildOwnerReportSnapshot(params: {
     distratos,
     alerts,
     executive_inputs: executiveInputs,
+    daily,
     data_quality: {
       has_owner_phone: params.owners.some((owner) => !!normalizePhoneToZapi(owner.tel)),
       has_active_manager_base: !!(distratos as Record<string, unknown>).worst_active_manager,
@@ -1337,228 +1318,362 @@ export function buildOwnerReportSnapshot(params: {
   };
 }
 
-export function buildOwnerReportBaseMessage(snapshot: OwnerReportSnapshot) {
-  const now = new Date(String(snapshot.executed_at || new Date().toISOString()));
-  const greeting = greetByTime(now);
-  const period = snapshot.period as Record<string, unknown>;
-  const wallet = snapshot.wallet as Record<string, unknown>;
-  const distratos = snapshot.distratos as Record<string, unknown>;
-  const finance = snapshot.finance as Record<string, unknown>;
-  const dashboard = snapshot.dashboard as Record<string, unknown>;
-  const appointments = snapshot.appointments as Record<string, unknown>;
-  const executiveInputs = snapshot.executive_inputs as Record<string, unknown>;
-  const bestWorstUnit = bestUnitLine(snapshot);
 
-  const stalledSales = Array.isArray(wallet.top_stalled_sales) ? wallet.top_stalled_sales as Array<Record<string, unknown>> : [];
-  const stalledLines = stalledSales.length
-    ? stalledSales.map((item) => `- ${String(item.client || "Cliente")} / ${String(item.unit || "Sem unidade")} / ${String(item.stage || "Sem etapa")} / ${numberOrZero(item.days_overdue)} dias atrasados / ${String(item.manager || "Sem gerente")}`).join("\n")
-    : "- No momento, nao ha vendas travadas acima do prazo ideal de evolucao.";
+// ---------------------------------------------------------------------------
+// Resumo diario (modelo de dez/2026): curto, com o que mudou desde ontem, o
+// mes comparado ao anterior, o caixa e so o que pede acao. Texto montado
+// aqui mesmo, sem IA, para sair igual todo dia e sem custo.
+// ---------------------------------------------------------------------------
 
-  const worstUnit = distratos.worst_unit as Record<string, unknown> | null;
-  const worstManager = distratos.worst_active_manager as Record<string, unknown> | null;
-  const topReason = distratos.top_reason as Record<string, unknown> | null;
-  const reserve = finance.reserve_goal as Record<string, unknown>;
-  const criticalAccountsData = finance.critical_accounts as Record<string, unknown> | null;
-  const criticalItems = Array.isArray(criticalAccountsData?.items) ? criticalAccountsData.items as Array<Record<string, unknown>> : [];
-  const criticalTitle = criticalAccountsData?.mode === "overdue" ? "Contas mais criticas do caixa hoje:" : "Contas que vencem primeiro:";
-  const criticalLines = criticalItems.length
-    ? criticalItems.map((item) => {
-      const due = item.days_overdue != null
-        ? `${formatDatePtBr(String(item.due_date || ""))} / ${numberOrZero(item.days_overdue)} dia(s) em atraso`
-        : `${formatDatePtBr(String(item.due_date || ""))} / vence em ${numberOrZero(item.days_to_due)} dia(s)`;
-      return `- ${String(item.description || "Conta")} / ${String(item.category || "Sem categoria")} / ${formatCurrency(numberOrZero(item.amount))} / ${due}`;
-    }).join("\n")
-    : "- Sem contas vencidas ou proximas de vencer no recorte atual.";
+const APP_LINK = "https://www.zelonyimoveisapp.com.br/";
+const MONTH_LABELS = [
+  "janeiro", "fevereiro", "março", "abril", "maio", "junho",
+  "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
+];
+const WEEKDAY_LABELS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
-  const visit = appointments.visit as Record<string, unknown>;
-  const documentation = appointments.documentation as Record<string, unknown>;
-  const closing = appointments.closing as Record<string, unknown>;
-  const bestTeam = appointments.best_team as Record<string, unknown> | null;
-  const worstTeam = appointments.worst_team as Record<string, unknown> | null;
-  const positiveBullets = (snapshot.alerts as Record<string, unknown>).positive as Array<Record<string, unknown>> || [];
-  const positiveLines = positiveBullets.length
-    ? positiveBullets.map((item) => `- ${String(item.summary || "")}`).join("\n")
-    : "- A operacao segue sem destaques positivos fortes o suficiente para o bloco de hoje.";
-
-  const suggestions = Array.isArray(executiveInputs.today_priorities)
-    ? (executiveInputs.today_priorities as string[]).map((item) => `- ${item.charAt(0).toUpperCase()}${item.slice(1)}.`).join("\n")
-    : "- Cobrar evolucao das vendas travadas ha mais tempo.";
-
-  return [
-    `${greeting}. Segue o resumo diario da operacao Zelony de ${formatDatePtBr(String(snapshot.report_date || formatIsoDateSaoPaulo(now)))}, com base em Dashboard, Agendamentos, Financeiro e Minha Carteira.`,
-    "",
-    "URGENTE",
-    "",
-    "1. Minha Carteira",
-    `Temos ${numberOrZero(wallet.stalled_sales_count)} venda(s) travada(s) acima do prazo ideal de evolucao.`,
-    "As principais que exigem atencao imediata sao:",
-    stalledLines,
-    "",
-    "2. Distratos",
-    `A taxa geral historica de distrato esta em ${formatPercent(numberOrZero(distratos.general_rate_pct))}, com ${numberOrZero(distratos.historical_total_distratos)} distrato(s) em ${numberOrZero(distratos.historical_total_sales)} venda(s) na base acumulada.`,
-    topReason
-      ? `No periodo inteiro analisado, o motivo mais recorrente foi ${String(topReason.name || "Nao informado")}, com ${numberOrZero(topReason.count)} caso(s).`
-      : "No periodo inteiro analisado, ainda nao existe motivo dominante registrado para os distratos.",
-    worstUnit
-      ? `A unidade com maior preocupacao hoje e ${String(worstUnit.name || "Sem unidade")}, com ${formatPercent(numberOrZero(worstUnit.rate_pct))}.`
-      : "Ainda nao existe base suficiente para apontar a unidade mais critica do recorte.",
-    worstManager
-      ? `A lideranca ativa com numero mais preocupante e ${String(worstManager.name || "Sem gestor")}, com ${formatPercent(numberOrZero(worstManager.rate_pct))}.`
-      : "Ainda nao existe base suficiente para ranquear liderancas ativas com justica neste recorte.",
-    numberOrZero(distratos.ignored_inactive_managers) > 0
-      ? `Ha ${numberOrZero(distratos.ignored_inactive_managers)} caso(s) ligados a liderancas fora da base ativa, fora do ranking atual.`
-      : "Isso indica necessidade de atuacao direta sobre qualidade da venda, alinhamento comercial e acompanhamento do cliente no pos-venda.",
-    "",
-    "3. Financeiro",
-    `O saldo liquido atual e de ${formatCurrency(numberOrZero(finance.net_cash))}.`,
-    `A meta de reserva de emergencia de 3 meses e de ${formatCurrency(numberOrZero(reserve.target_amount))}.`,
-    `Hoje faltam ${formatCurrency(numberOrZero(reserve.gap_amount))} para atingir essa seguranca financeira.`,
-    `No ritmo atual de entradas e saidas, estamos ${String(reserve.trend || "approaching") === "approaching" ? "aproximando" : "afastando"} dessa meta.`,
-    "",
-    criticalTitle,
-    criticalLines,
-    "",
-    "IMPORTANTE",
-    "",
-    "4. Dashboard comercial",
-    `No mes atual, ja temos ${numberOrZero(dashboard.sales_count)} venda(s), com VGV de ${formatCurrency(numberOrZero(dashboard.vgv))} e ticket medio de ${formatCurrency(numberOrZero(dashboard.avg_ticket))}.`,
-    "Distribuicao por unidade:",
-    `- Centro: ${numberOrZero(((dashboard.units as Record<string, unknown>)?.centro as Record<string, unknown>)?.sales_count) || 0} venda(s)`,
-    `- Cristo Rei: ${numberOrZero(((dashboard.units as Record<string, unknown>)?.cristo_rei as Record<string, unknown>)?.sales_count) || 0} venda(s)`,
-    "",
-    bestWorstUnit.best,
-    bestWorstUnit.worst,
-    "",
-    "5. Agendamentos",
-    "Visitas:",
-    `- Agendados: ${numberOrZero(visit.scheduled)}`,
-    `- Concluidos: ${numberOrZero(visit.completed)}`,
-    `- Cancelados: ${numberOrZero(visit.cancelled)}`,
-    `- Conversao: ${formatPercent(numberOrZero(visit.conversion_pct))}`,
-    "",
-    "Documentacao:",
-    `- Agendados: ${numberOrZero(documentation.scheduled)}`,
-    `- Recebidos: ${numberOrZero(documentation.completed)}`,
-    `- Cancelados: ${numberOrZero(documentation.cancelled)}`,
-    `- Conversao: ${formatPercent(numberOrZero(documentation.conversion_pct))}`,
-    "",
-    "Fechamento:",
-    `- Agendados: ${numberOrZero(closing.scheduled)}`,
-    `- Concluidos: ${numberOrZero(closing.completed)}`,
-    `- Cancelados: ${numberOrZero(closing.cancelled)}`,
-    `- Conversao: ${formatPercent(numberOrZero(closing.conversion_pct))}`,
-    "",
-    bestTeam
-      ? `Equipe com melhor performance: ${String(bestTeam.name || "Sem equipe")}, com destaque em ${String(bestTeam.highlight || "conversao")}.`
-      : "Equipe com melhor performance: base insuficiente para ranqueamento justo neste recorte.",
-    worstTeam
-      ? `Equipe com menor performance: ${String(worstTeam.name || "Sem equipe")}, principalmente em ${String(worstTeam.highlight || "conversao")}.`
-      : "Equipe com menor performance: base insuficiente para ranqueamento justo neste recorte.",
-    "",
-    "MANDANDO BEM",
-    "",
-    positiveLines,
-    "",
-    "LEITURA EXECUTIVA",
-    "",
-    `Hoje a operacao mostra forca em ${String(executiveInputs.strongest_point || "volume comercial")}, mas pede atencao imediata em ${String(executiveInputs.main_bottleneck || "conversao operacional")}.`,
-    `O maior risco do momento esta em ${String(executiveInputs.main_risk || "conversao")}.`,
-    Array.isArray(executiveInputs.today_priorities) && executiveInputs.today_priorities.length
-      ? `A prioridade do dia deve ser atacar ${String(executiveInputs.today_priorities[0] || "")}, alinhar ${String(executiveInputs.today_priorities[1] || "a operacao comercial")} e acelerar ${String(executiveInputs.today_priorities[2] || "o pipeline aberto")}.`
-      : "A prioridade do dia deve ser manter o ritmo da operacao e corrigir rapidamente qualquer desvio que surgir.",
-    "",
-    "SUGESTOES PRATICAS PARA HOJE",
-    "",
-    suggestions,
-  ].join("\n");
+function isoAddDays(iso: string, days: number) {
+  const date = new Date(`${iso}T12:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
 }
 
-export async function rewriteOwnerReportWithAi(params: {
-  apiKey?: string | null;
-  model?: string | null;
-  snapshot: OwnerReportSnapshot;
-  baseMessage: string;
-}) {
-  const apiKey = String(params.apiKey || "").trim();
-  if (!apiKey) {
-    return {
-      usedAi: false,
-      message: params.baseMessage,
-      error: "OPENAI_API_KEY ausente.",
-    };
+function isoWeekday(iso: string) {
+  return new Date(`${iso}T12:00:00Z`).getUTCDay();
+}
+
+function isoDiffDays(fromIso: string, toIso: string) {
+  return Math.round((new Date(`${toIso}T12:00:00Z`).getTime() - new Date(`${fromIso}T12:00:00Z`).getTime()) / 86400000);
+}
+
+// Dia (em Sao Paulo) de um registro do historico da venda. Usa a data
+// comercial digitada ("d") antes do carimbo de hora ("ts"), como o resto do
+// sistema.
+function histIsoDate(hist: unknown, todayIso: string) {
+  if (!hist || typeof hist !== "object") return "";
+  const record = hist as JsonRecord;
+  const raw = typeof record.d === "string" ? record.d.trim() : "";
+  const parts = raw.split("/");
+  if (parts.length >= 2) {
+    const day = parseInt(parts[0], 10);
+    const month = parseInt(parts[1], 10);
+    let year = parts.length >= 3 ? parseInt(parts[2], 10) : parseInt(todayIso.slice(0, 4), 10);
+    if (parts.length < 3 && `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` > todayIso) year -= 1;
+    if (Number.isFinite(day) && Number.isFinite(month) && Number.isFinite(year) && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+      return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    }
   }
+  if (typeof record.ts === "string" && record.ts.trim()) {
+    const date = new Date(record.ts);
+    if (!Number.isNaN(date.getTime())) return formatIsoDateSaoPaulo(date);
+  }
+  return "";
+}
 
-  const model = String(params.model || "").trim() || "gpt-4.1-mini";
-  const systemPrompt = [
-    "Voce escreve resumos executivos para uma operacao imobiliaria do Minha Casa Minha Vida.",
-    "Responda em portugues do Brasil, com tom direto, profissional e objetivo.",
-    "Nao invente dados. Nao altere numeros. Use somente o snapshot recebido.",
-    "Mantenha a estrutura da mensagem: URGENTE, IMPORTANTE, MANDANDO BEM, LEITURA EXECUTIVA, SUGESTOES PRATICAS PARA HOJE.",
-    "Evite frases longas e floreios.",
-  ].join(" ");
+function saleIsoDate(venda: OwnerReportVenda, todayIso: string) {
+  const hist = Array.isArray(venda.hist) ? venda.hist : [];
+  const base = hist.find((item) => item && historyAffectsFlow(item)) || hist[0] || null;
+  return histIsoDate(base, todayIso) || histIsoDate({ d: venda.data }, todayIso);
+}
 
-  const userPrompt = [
-    "Reescreva a mensagem executiva abaixo sem mudar os numeros, mantendo a mesma estrutura e deixando o texto mais natural para WhatsApp.",
-    "",
-    "SNAPSHOT:",
-    JSON.stringify(params.snapshot),
-    "",
-    "MENSAGEM BASE:",
-    params.baseMessage,
-  ].join("\n");
+const LOWER_WORDS = new Set(["de", "da", "do", "das", "dos", "e"]);
+function titleCase(text: string) {
+  return text.toLowerCase().split(/(\s+)/).map((word, index) => {
+    if (!word.trim() || (index > 0 && LOWER_WORDS.has(word))) return word;
+    return word.charAt(0).toUpperCase() + word.slice(1);
+  }).join("");
+}
 
-  const response = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      input: [
-        {
-          role: "system",
-          content: [{ type: "input_text", text: systemPrompt }],
-        },
-        {
-          role: "user",
-          content: [{ type: "input_text", text: userPrompt }],
-        },
-      ],
-    }),
+function shortPersonName(name: unknown) {
+  const first = String(name || "").split("/")[0].trim();
+  const words = first.split(/\s+/).filter(Boolean);
+  if (!words.length) return "";
+  if (words.length === 1) return titleCase(words[0]);
+  return titleCase(`${words[0]} ${words[words.length - 1]}`);
+}
+
+function shortFirstName(name: unknown) {
+  return titleCase(firstName(String(name || "").split("/")[0]));
+}
+
+function plural(count: number, singular: string, pluralWord: string) {
+  return `${count} ${count === 1 ? singular : pluralWord}`;
+}
+
+function formatMoneyShort(value: number) {
+  const amount = numberOrZero(value);
+  const sign = amount < 0 ? "-" : "";
+  const abs = Math.abs(amount);
+  const fmt = (n: number, digits: number) => n.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: digits });
+  if (abs >= 1_000_000) return `${sign}R$ ${fmt(abs / 1_000_000, 2)} mi`;
+  if (abs >= 10_000) return `${sign}R$ ${fmt(Math.round(abs / 1000), 0)} mil`;
+  if (abs >= 1_000) return `${sign}R$ ${fmt(abs / 1000, 1)} mil`;
+  return `${sign}R$ ${fmt(Math.round(abs), 0)}`;
+}
+
+function computeDaily(
+  vendasRaw: OwnerReportVenda[],
+  users: OwnerReportUsuario[],
+  financeiroRaw: OwnerReportFinanceiro[],
+  now: Date,
+) {
+  const todayIso = formatIsoDateSaoPaulo(now);
+  const weekday = isoWeekday(todayIso);
+  // Na segunda, "ontem" cobre sabado e domingo.
+  const rangeStart = isoAddDays(todayIso, weekday === 1 ? -2 : -1);
+  const rangeEnd = isoAddDays(todayIso, -1);
+  const inRange = (iso: string) => !!iso && iso >= rangeStart && iso <= rangeEnd;
+  const vendas = vendasRaw.map(normalizeVenda);
+
+  // --- O que aconteceu ontem ---
+  const newSales: Array<Record<string, unknown>> = [];
+  const advanced: Array<Record<string, unknown>> = [];
+  const commissions: Array<Record<string, unknown>> = [];
+  const distratosRange: Array<Record<string, unknown>> = [];
+  vendas.forEach((venda) => {
+    const hist = Array.isArray(venda.hist) ? venda.hist : [];
+    if (inRange(saleIsoDate(venda, todayIso))) {
+      newSales.push({ id: venda.id, client: shortPersonName(venda.cliente), broker: shortFirstName(venda.corretor), vgv: venda.valor });
+    }
+    let reached = -1;
+    let received = false;
+    hist.forEach((item) => {
+      if (!item || !historyAffectsFlow(item) || !inRange(histIsoDate(item, todayIso))) return;
+      const stage = Number(item.e);
+      if (!Number.isFinite(stage) || stage < 1) return;
+      if (stage === FINAL_STAGE) received = true;
+      else reached = Math.max(reached, stage);
+    });
+    if (received && !venda.distratada && venda.etapa === FINAL_STAGE) {
+      commissions.push({ id: venda.id, client: shortPersonName(venda.cliente), amount: commissionBruta(venda) });
+    } else if (reached >= 1 && !venda.distratada) {
+      advanced.push({ id: venda.id, client: shortPersonName(venda.cliente), stage: stageName(reached), stage_index: reached });
+    }
+    const distrato = distratoRecord(venda);
+    if (venda.distratada && distrato && inRange(histIsoDate(distrato, todayIso))) {
+      distratosRange.push({ id: venda.id, client: shortPersonName(venda.cliente), reason: categoriaDistrato(venda) });
+    }
   });
 
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const errorText = String((data && (data.error?.message || data.message)) || `Falha HTTP ${response.status} na OpenAI.`);
-    return {
-      usedAi: false,
-      message: params.baseMessage,
-      error: errorText,
-    };
-  }
+  // --- Mes ate hoje x mes passado no mesmo dia ---
+  const year = Number(todayIso.slice(0, 4));
+  const month = Number(todayIso.slice(5, 7)) - 1;
+  const day = Number(todayIso.slice(8, 10));
+  const prevRef = new Date(Date.UTC(year, month - 1, 15));
+  const prevYear = prevRef.getUTCFullYear();
+  const prevMonth = prevRef.getUTCMonth();
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const monthKey = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const prevKey = `${prevYear}-${String(prevMonth + 1).padStart(2, "0")}`;
+  const saleMonthKey = (venda: OwnerReportVenda) => {
+    const iso = saleIsoDate(venda, todayIso);
+    if (iso) return iso.slice(0, 7);
+    if (normalizeText(venda.mes) === normalizeText(MONTH_NAMES[month])) return monthKey;
+    if (normalizeText(venda.mes) === normalizeText(MONTH_NAMES[prevMonth])) return prevKey;
+    return "";
+  };
+  const active = vendas.filter((venda) => !venda.distratada);
+  const monthSales = active.filter((venda) => saleMonthKey(venda) === monthKey);
+  const prevSales = active.filter((venda) => saleMonthKey(venda) === prevKey);
+  const prevSamePeriod = prevSales.filter((venda) => {
+    const iso = saleIsoDate(venda, todayIso);
+    return !iso || Number(iso.slice(8, 10)) <= day;
+  });
+  const monthVgv = monthSales.reduce((total, venda) => total + venda.valor, 0);
+  const elapsedDays = day - 1;
+  const projection = elapsedDays >= 5 ? Math.round((monthSales.length / elapsedDays) * daysInMonth) : null;
 
-  const outputText = typeof data?.output_text === "string" && data.output_text.trim()
-    ? data.output_text.trim()
-    : Array.isArray(data?.output)
-      ? data.output
-        .flatMap((item: Record<string, unknown>) => Array.isArray(item?.content) ? item.content : [])
-        .map((item: Record<string, unknown>) => String(item?.text || item?.value || "").trim())
-        .filter(Boolean)
-        .join("\n")
-      : "";
+  const ranking = (keyFn: (venda: OwnerReportVenda) => string) => {
+    const map = new Map<string, { name: string; count: number; vgv: number }>();
+    monthSales.forEach((venda) => {
+      const name = keyFn(venda);
+      if (!name) return;
+      const item = map.get(name) || { name, count: 0, vgv: 0 };
+      item.count += 1;
+      item.vgv += venda.valor;
+      map.set(name, item);
+    });
+    const best = Array.from(map.values()).sort((a, b) => b.count - a.count || b.vgv - a.vgv)[0];
+    return best && best.count >= 2 ? best : null;
+  };
+  const topBroker = ranking((venda) => String(venda.corretor || "").trim());
+  // So equipes de verdade (do cadastro); sem cair no nome do gerente.
+  const topTeam = ranking((venda) => {
+    for (const name of [venda.gerente, venda.capitao, venda.corretor]) {
+      const team = String(findUserByName(users, name)?.equipe || "").trim();
+      if (team) return team;
+    }
+    return "";
+  });
 
-  if (!outputText) {
-    return {
-      usedAi: false,
-      message: params.baseMessage,
-      error: "A OpenAI nao retornou texto utilizavel para o resumo.",
-    };
-  }
+  const monthDistratos = vendas.filter((venda) => {
+    const record = distratoRecord(venda);
+    return venda.distratada && record && histIsoDate(record, todayIso).slice(0, 7) === monthKey;
+  });
+
+  // --- Caixa ---
+  const lancamentos = financeiroRaw.filter(Boolean);
+  let entriesMonth = 0;
+  let exitsMonth = 0;
+  const overdue: Array<{ description: string; amount: number; days: number }> = [];
+  let dueWeekCount = 0;
+  let dueWeekTotal = 0;
+  lancamentos.forEach((item) => {
+    const status = normalizeText(item.status);
+    const done = status === "REALIZADO" || status === "RECEBIDA" || status === "PAGA";
+    const amount = Math.abs(numberOrZero(item.valor));
+    const tipo = financeiroTipo(item);
+    const realized = extractIsoDatePrefix(item.data_realizada || item.dataRealizada || "");
+    const due = extractIsoDatePrefix(item.data_prevista || item.dataPrevista || "");
+    if (done) {
+      const ref = realized || due;
+      if (ref.slice(0, 7) === monthKey) {
+        if (tipo === "saida") exitsMonth += amount;
+        else entriesMonth += amount;
+      }
+      return;
+    }
+    if (tipo !== "saida" || !due) return;
+    const diff = isoDiffDays(due, todayIso);
+    if (diff > 0) {
+      overdue.push({ description: String(item.descricao || item.categoria || "Conta").trim(), amount, days: diff });
+    } else if (diff >= -7) {
+      dueWeekCount += 1;
+      dueWeekTotal += amount;
+    }
+  });
+  entriesMonth += collectHistoricalCommissionMonth(vendasRaw, month, year);
+  overdue.sort((a, b) => b.amount - a.amount);
+
+  const stalled = buildStalledSales(vendasRaw, now);
 
   return {
-    usedAi: true,
-    message: outputText,
-    error: "",
+    today: todayIso,
+    weekday: WEEKDAY_LABELS[weekday],
+    range: { start: rangeStart, end: rangeEnd, label: weekday === 1 ? "No fim de semana" : "Ontem" },
+    yesterday: {
+      new_sales: newSales,
+      new_sales_vgv: newSales.reduce((total, item) => total + numberOrZero(item.vgv), 0),
+      advanced,
+      commissions,
+      commissions_total: commissions.reduce((total, item) => total + numberOrZero(item.amount), 0),
+      distratos: distratosRange,
+    },
+    month: {
+      key: monthKey,
+      label: MONTH_LABELS[month],
+      previous_label: MONTH_LABELS[prevMonth],
+      sales_count: monthSales.length,
+      vgv: monthVgv,
+      avg_ticket: monthSales.length ? monthVgv / monthSales.length : 0,
+      previous_same_period: prevSamePeriod.length,
+      previous_total: prevSales.length,
+      projection,
+      top_broker: topBroker,
+      top_team: topTeam,
+      distratos: monthDistratos.map((venda) => ({ id: venda.id, client: shortPersonName(venda.cliente), reason: categoriaDistrato(venda) })),
+    },
+    cash: {
+      entries_month: entriesMonth,
+      exits_month: exitsMonth,
+      result_month: entriesMonth - exitsMonth,
+      overdue_count: overdue.length,
+      overdue_total: overdue.reduce((total, item) => total + item.amount, 0),
+      overdue_biggest: overdue[0] || null,
+      due_week_count: dueWeekCount,
+      due_week_total: dueWeekTotal,
+    },
+    stalled: {
+      count: stalled.length,
+      top: stalled.slice(0, 3).map((item) => ({
+        id: item.venda.id,
+        client: shortPersonName(item.venda.cliente),
+        stage: stageName(item.venda.etapa),
+        days: item.delay,
+        broker: shortFirstName(item.venda.corretor),
+      })),
+    },
   };
+}
+
+type DailySection = ReturnType<typeof computeDaily>;
+
+export function buildOwnerReportMessage(snapshot: OwnerReportSnapshot, ownerName?: string | null) {
+  const daily = snapshot.daily as DailySection;
+  const name = shortFirstName(ownerName);
+  const [, mm, dd] = daily.today.split("-");
+  const y = daily.yesterday;
+  const m = daily.month;
+  const c = daily.cash;
+  const lines: string[] = [];
+
+  lines.push(`☀️ *Bom dia${name ? `, ${name}` : ""}!* Resumo de ${daily.weekday}, ${dd}/${mm}`);
+
+  // Ontem
+  lines.push("", `*📌 ${daily.range.label}*`);
+  const yesterdayLines: string[] = [];
+  if (y.new_sales.length) {
+    yesterdayLines.push(`• ${plural(y.new_sales.length, "venda nova", "vendas novas")} · ${formatMoneyShort(y.new_sales_vgv)}`);
+  }
+  if (y.advanced.length) {
+    const signedCef = y.advanced.filter((item) => item.stage_index === ETAPAS_VENDA.indexOf("Assinado CEF")).length;
+    const invoiced = y.advanced.filter((item) => item.stage_index === ETAPA_NOTA_EMITIDA).length;
+    const notes = [
+      signedCef ? `${signedCef} assinada${signedCef === 1 ? "" : "s"} na CEF` : "",
+      invoiced ? `${invoiced} com nota emitida` : "",
+    ].filter(Boolean);
+    yesterdayLines.push(`• ${plural(y.advanced.length, "venda avançou", "vendas avançaram")} de etapa${notes.length ? ` (${notes.join(", ")})` : ""}`);
+  }
+  if (y.commissions.length) {
+    yesterdayLines.push(`• ${plural(y.commissions.length, "comissão recebida", "comissões recebidas")} · ${formatMoneyShort(y.commissions_total)}`);
+  }
+  if (y.distratos.length) {
+    yesterdayLines.push(`• ${plural(y.distratos.length, "distrato", "distratos")}: ${y.distratos.map((item) => item.client).join(", ")}`);
+  }
+  lines.push(...(yesterdayLines.length ? yesterdayLines : ["• Nenhuma venda nova, avanço ou distrato registrado."]));
+
+  // Mes
+  const monthName = m.label.charAt(0).toUpperCase() + m.label.slice(1);
+  lines.push("", `*📈 ${monthName} até hoje*`);
+  if (m.sales_count) {
+    lines.push(`• ${plural(m.sales_count, "venda", "vendas")} · ${formatMoneyShort(m.vgv)} · ticket ${formatMoneyShort(m.avg_ticket)}`);
+  } else {
+    lines.push("• Nenhuma venda no mês ainda.");
+  }
+  const arrow = m.sales_count > m.previous_same_period ? " ⬆️" : m.sales_count < m.previous_same_period ? " ⬇️" : "";
+  lines.push(`• ${m.previous_label.charAt(0).toUpperCase()}${m.previous_label.slice(1)} no mesmo dia: ${plural(m.previous_same_period, "venda", "vendas")}${arrow} (fechou com ${m.previous_total})`);
+  if (m.projection !== null) lines.push(`• No ritmo atual, o mês fecha com ~${m.projection} vendas`);
+  const highlights: string[] = [];
+  if (m.top_broker) highlights.push(`${shortPersonName(m.top_broker.name)} (${m.top_broker.count} vendas)`);
+  if (m.top_team) highlights.push(`equipe ${titleCase(m.top_team.name)} (${m.top_team.count})`);
+  if (highlights.length) lines.push(`• 🏆 Destaque: ${highlights.join(" · ")}`);
+
+  // Caixa
+  lines.push("", "*💰 Caixa do mês*");
+  lines.push(`• Entrou ${formatMoneyShort(c.entries_month)} · saiu ${formatMoneyShort(c.exits_month)} · resultado ${formatMoneyShort(c.result_month)}`);
+  if (c.overdue_count) {
+    const big = c.overdue_biggest;
+    lines.push(`• Vencidas: ${plural(c.overdue_count, "conta", "contas")} · ${formatMoneyShort(c.overdue_total)}${big ? ` (maior: ${titleCase(big.description)}, ${formatMoneyShort(big.amount)}, ${big.days} dias)` : ""}`);
+  } else {
+    lines.push("• Nenhuma conta vencida ✅");
+  }
+  lines.push(c.due_week_count
+    ? `• Vencem nos próximos 7 dias: ${plural(c.due_week_count, "conta", "contas")} · ${formatMoneyShort(c.due_week_total)}`
+    : "• Nada vencendo nos próximos 7 dias");
+
+  // Atencao
+  const attention: string[] = [];
+  if (daily.stalled.count) {
+    attention.push(`• ${plural(daily.stalled.count, "venda parada", "vendas paradas")} além do prazo.${daily.stalled.count > 1 ? ` As ${Math.min(3, daily.stalled.count)} mais atrasadas:` : ""}`);
+    daily.stalled.top.forEach((item) => {
+      attention.push(`  – ${item.client} (${item.stage}) · ${item.days} dias${item.broker ? ` · ${item.broker}` : ""}`);
+    });
+  }
+  if (m.distratos.length) {
+    attention.push(`• ${plural(m.distratos.length, "distrato", "distratos")} em ${m.label}: ${m.distratos.slice(0, 3).map((item) => item.client).join(", ")}${m.distratos.length > 3 ? "…" : ""}`);
+  }
+  if (attention.length) lines.push("", "*⚠️ Atenção hoje*", ...attention);
+
+  lines.push("", `🔗 ${APP_LINK}`);
+  return lines.join("\n");
 }
