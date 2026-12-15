@@ -392,6 +392,7 @@ function showVDetail(id){
   const chipsTopo=[
     v.unidade?`<span class="vx-chip">${vxIcon('pin','s')}${zUiText(v.unidade)}</span>`:'',
     v.corretor?`<span class="vx-chip">${vxIcon('pessoa','s')}${zUiText(v.corretor)}</span>`:'',
+    vxTelefonesClienteHTML(v),
     v.cca?`<span class="vx-chip blu">CCA: ${zUiText(v.cca)}</span>`:'',
     v.bonus>0?`<span class="vx-chip grn">${vxIcon('presente','s')}${zUiText('Bônus líq.')} ${fmt(bonusLiquido)}${bonusStatusInfo?` · ${zUiText(bonusStatusInfo.label)}`:''}</span>`:'',
     pendencia?`<span class="vx-chip amb">${vxIcon('bandeira','s')}${zUiText('Pendência comercial')}</span>`:''
