@@ -384,6 +384,8 @@ function canonicalInviteProfile(value: unknown) {
 
 function canonicalInviteUnit(value: unknown) {
   const normalized = normalizeProfile(value);
+  // Matriz é a unidade padrão desde 15/12/2026 (Centro e Cristo Rei só no histórico).
+  if (normalized === "matriz") return "Matriz";
   if (normalized === "centro") return "Centro";
   if (normalized === "cristo rei") return "Cristo Rei";
   if (normalized === "ambas") return "Ambas";
