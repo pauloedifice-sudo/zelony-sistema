@@ -1,9 +1,8 @@
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 import { createServiceClient } from "../_shared/supabase.ts";
 import {
-  buildOwnerReportBaseMessage,
+  buildOwnerReportMessage,
   buildOwnerReportSnapshot,
-  rewriteOwnerReportWithAi,
   type OwnerReportAgendamento,
   type OwnerReportFinanceiro,
   type OwnerReportUsuario,
@@ -192,15 +191,10 @@ Deno.serve(async (req) => {
       owners,
       now,
     });
-    const messageBase = buildOwnerReportBaseMessage(snapshot);
-    const aiResult = await rewriteOwnerReportWithAi({
-      apiKey: getEnv("OPENAI_API_KEY"),
-      model: getEnv("OPENAI_MODEL", "gpt-4.1-mini"),
-      snapshot,
-      baseMessage: messageBase,
-    });
-    const messageFinal = aiResult.message || messageBase;
-    const usedAi = !!aiResult.usedAi;
+    // Cada dono recebe a mensagem com o proprio nome. Texto montado no
+    // codigo, sem IA (a reescrita pela OpenAI saiu em dez/2026).
+    const messageFor = (owner: OwnerReportUsuario) => buildOwnerReportMessage(snapshot, owner.nome);
+    const messageBase = buildOwnerReportMessage(snapshot, "");
 
     if (mode === "preview") {
       return jsonResponse({
@@ -211,12 +205,12 @@ Deno.serve(async (req) => {
           id: item.id,
           name: item.nome,
           phone: normalizePhoneToZapi(item.tel),
+          message: messageFor(item),
         })),
-        usedAi,
-        aiError: aiResult.error || "",
+        usedAi: false,
         snapshot,
         messageBase,
-        messageFinal,
+        messageFinal: recipients.length ? messageFor(recipients[0]) : messageBase,
       });
     }
 
@@ -233,6 +227,7 @@ Deno.serve(async (req) => {
 
     for (const owner of recipients) {
       const phone = normalizePhoneToZapi(owner.tel);
+      const messageFinal = messageFor(owner);
       const rowBase = {
         report_ref: reportRef,
         data_referencia: String(snapshot.report_date || now.toISOString().slice(0, 10)),
@@ -246,8 +241,8 @@ Deno.serve(async (req) => {
         snapshot_json: snapshot,
         message_base: messageBase,
         message_final: messageFinal,
-        used_ai: usedAi,
-        ai_error: aiResult.error || "",
+        used_ai: false,
+        ai_error: "",
         send_status: "pendente",
       };
 
@@ -308,8 +303,7 @@ Deno.serve(async (req) => {
     return jsonResponse({
       ok: true,
       reportRef,
-      usedAi,
-      aiError: aiResult.error || "",
+      usedAi: false,
       triggerReason,
       summary: reportStatusSummary(rows),
       reports: insertResp.data || [],
