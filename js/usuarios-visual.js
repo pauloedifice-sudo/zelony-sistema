@@ -198,7 +198,7 @@ function uxHtmlLista(d) {
         </label>
         ${uxSelect('uFiltroPerfil=this.value;renderUsuarios()', uFiltroPerfil, [['', 'Todos os perfis'], ['dono', 'Dono'], ['dir', 'Diretor'], ['ger', 'Gerente'], ['cap', 'Capitão'], ['cor', 'Corretor'], ['fin', 'Financeiro'], ['rh', 'RH']])}
         ${uxSelect('uFiltroStatus=this.value;renderUsuarios()', uFiltroStatus, [['', 'Todos os status'], ['Ativo', 'Ativos'], ['Pendente', 'Pendentes'], ['Inativo', 'Inativos']])}
-        ${uxSelect('uFiltroUnidade=this.value;renderUsuarios()', uFiltroUnidade, [['', 'Todas as unidades'], ['Centro', 'Centro'], ['Cristo Rei', 'Cristo Rei']])}
+        ${uxSelect('uFiltroUnidade=this.value;renderUsuarios()', uFiltroUnidade, [['', 'Todas as unidades'], ['Matriz', 'Matriz'], ['Centro', 'Centro'], ['Cristo Rei', 'Cristo Rei']])}
         ${uxSelect('uFiltroEquipe=this.value;renderUsuarios()', uFiltroEquipe, [['', 'Todas as equipes'], ['__sem_equipe__', 'Sem equipe'], ...d.equipes.map(e => [e, zUiText(e)])])}
         <button type="button" class="ux-chip ${uFiltroIncompleto ? 'on' : ''}" onclick="uFiltroIncompleto=!uFiltroIncompleto;renderUsuarios()" title="${zUiText('Sem telefone válido, sem conta ou sem Pix')}">${uxIcone('alert', 's')}${zUiText('Cadastro incompleto')}<b>${qtdIncompletos}</b></button>
         ${filtrosAtivos ? `<button class="ux-limpar" onclick="uBusca='';uFiltroUnidade='';uFiltroEquipe='';uFiltroPerfil='';uFiltroStatus='';uFiltroIncompleto=false;renderUsuarios();">${uxIcone('x', 's')}${zUiText('Limpar')}</button>` : ''}

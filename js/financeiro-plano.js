@@ -7,7 +7,7 @@ const FIN_PLANO_GRUPOS = [
   { id: 'receitas', nome: 'Receitas', tipo: 'entrada', bloco: 'Entradas', dre: 'outras_receitas' },
   { id: 'pessoal', nome: 'Pessoal', tipo: 'saida', bloco: 'Saídas', dre: 'pessoal' },
   { id: 'comissoes', nome: 'Comissões e repasses', tipo: 'saida', bloco: 'Saídas', dre: 'comissoes' },
-  { id: 'ocupacao', nome: 'Ocupação e consumo', tipo: 'saida', bloco: 'Saídas', dre: 'administrativas', dica: 'Despesas das unidades: use o campo Unidade para separar Centro e Cristo Rei.' },
+  { id: 'ocupacao', nome: 'Ocupação e consumo', tipo: 'saida', bloco: 'Saídas', dre: 'administrativas', dica: 'Despesas das unidades: use o campo Unidade (Matriz; Centro e Cristo Rei só no histórico).' },
   { id: 'administrativas', nome: 'Administrativas', tipo: 'saida', bloco: 'Saídas', dre: 'administrativas' },
   { id: 'comercial', nome: 'Comercial e marketing', tipo: 'saida', bloco: 'Saídas', dre: 'comerciais' },
   { id: 'impostos', nome: 'Impostos', tipo: 'saida', bloco: 'Saídas', dre: 'impostos' },

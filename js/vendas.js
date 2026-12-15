@@ -814,7 +814,7 @@ function lblCom(){
 
 // ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ FILTRO POR UNIDADE ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã‚ÂÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬
 function getUnidadeUsuario(){ return(!usuarioLogado)?'Ambas':(usuarioLogado.unidade||'Ambas'); }
-function vendaNaUnidade(v){ const u=getUnidadeUsuario(); if(u==='Ambas') return true; return v.unidade===u; }
+function vendaNaUnidade(v){ return zUnidadeVisivelPara(v.unidade,getUnidadeUsuario()); }
 function vendaNoFiltro(v){ if(filtroUnidade==='all') return true; return v.unidade===filtroUnidade; }
 function aplicarFiltroSituacao(lista){
   const vfSituacao=document.getElementById('vf-situacao')?.value;
@@ -833,10 +833,12 @@ function vendasU(l, somenteMinhas=false){
   l=(l||[]).map(normalizarVendaNumeros);
   const unid=getUnidadeUsuario();
   let base=l;
-  if(unid==='Ambas'){
+  if(zUnidadeAbrangeTodas(unid)){
     if(filtroUnidade!=='all') base=l.filter(v=>v.unidade===filtroUnidade);
   } else {
-    base=l.filter(v=>v.unidade===unid||!v.unidade);
+    // Quem ainda esta cadastrado em Centro ou Cristo Rei ve a propria unidade
+    // antiga e tudo o que e da Matriz.
+    base=l.filter(v=>zUnidadeVisivelPara(v.unidade,unid));
   }
   if(role==='dono') return base;
   if(role==='fin') return base;
@@ -845,7 +847,7 @@ function vendasU(l, somenteMinhas=false){
     return vendaPapelEhDoUsuario(v,campo,usuario);
   };
   if(role==='cor') return usuarioLogado?base.filter(v=>matchCampo(v,'corretor',usuarioLogado)):[];
-  if(role==='dir'&&(unid==='Ambas'||!unid)){
+  if(role==='dir'&&zUnidadeAbrangeTodas(unid)){
     if(somenteMinhas&&usuarioLogado){
       return base.filter(v=>matchCampo(v,'diretor',usuarioLogado)||matchCampo(v,'diretor2',usuarioLogado)||matchCampo(v,'gerente',usuarioLogado)||matchCampo(v,'corretor',usuarioLogado));
     }
@@ -1127,7 +1129,7 @@ function renderFiltros(){
   }
   document.getElementById('vfilters').innerHTML=`<div class="vx-stage-head">${hPainelEtapas}${hPrazo?`<div class="vf-chip-row">${hPrazo}</div>`:''}</div><div class="vf-chip-stage-row vx-stage-row">${h}</div>`;
   const unidEl=document.getElementById('unid-filter');
-  const temAmbas=['dono','fin','rh'].includes(role)||(usuarioLogado&&usuarioLogado.unidade==='Ambas');
+  const temAmbas=['dono','fin','rh'].includes(role)||(usuarioLogado&&zUnidadeAbrangeTodas(usuarioLogado.unidade));
   if(unidEl) unidEl.classList.toggle('hidden',!temAmbas);
   renderBtnNovaVenda();
   const todasVendas=base;
@@ -1258,7 +1260,7 @@ function setUnidade(u,el){
   filtroUnidade=u;
   zSetState('state.ui.filtroUnidade', filtroUnidade);
   document.querySelectorAll('.uf').forEach(b=>{b.className='uf';});
-  if(el){ if(u==='all')el.classList.add('active-all'); else if(u==='Centro')el.classList.add('active-centro'); else el.classList.add('active-cristo'); }
+  if(el){ if(u==='all')el.classList.add('active-all'); else if(u===Z_UNIDADE_PADRAO)el.classList.add('active-matriz'); else if(u==='Centro')el.classList.add('active-centro'); else el.classList.add('active-cristo'); }
   renderFiltros();
   renderVList();
 }
@@ -2038,7 +2040,7 @@ function abrirEditVenda(id){
   document.getElementById('ev-produto').value=v.produto;
   document.getElementById('ev-construtora').value=v.construtora;
   document.getElementById('ev-origem').value=v.origem||'IndicaÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o';
-  document.getElementById('ev-unidade').value=v.unidade||'Centro';
+  zPreencherSelectUnidade(document.getElementById('ev-unidade'), v.unidade||Z_UNIDADE_PADRAO);
   document.getElementById('ev-valor').value=Number(v.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
   document.getElementById('ev-pct').value=formatarNumeroInput(v.pct*100,2);
   document.getElementById('ev-imp').value=formatarNumeroInput((v.imp??0.11)*100,1);
@@ -2167,7 +2169,7 @@ function salvarEditVenda(){
 
 // ── TROCAR CORRETOR DE UMA VENDA EXISTENTE ──
 function montarOpcoesCorretorSelect(){
-  const filtrarUnid=(u)=>['dono','fin','rh'].includes(role)||(usuarioLogado&&usuarioLogado.unidade==='Ambas')||!u.unidade||u.unidade===usuarioLogado.unidade;
+  const filtrarUnid=(u)=>['dono','fin','rh'].includes(role)||!usuarioLogado||zUnidadeVisivelPara(u.unidade,usuarioLogado.unidade);
   const usuarioAtivo=(u)=>typeof usuarioEstaAtivo==='function'?usuarioEstaAtivo(u):String(u&&u.status||'Ativo')==='Ativo';
   const perfilRole=(u)=>typeof getPerfil==='function'?getPerfil(u.perfil):String(u.perfil||'').toLowerCase();
   const todos=USUARIOS.filter(u=>filtrarUnid(u)&&usuarioAtivo(u));
@@ -2324,7 +2326,7 @@ function setVendaModalLoading(loading){
 }
 
 function abrirModalVenda(){
-  const filtrarUnid=(u)=>['dono','fin','rh'].includes(role)||(usuarioLogado&&usuarioLogado.unidade==='Ambas')||!u.unidade||u.unidade===usuarioLogado.unidade;
+  const filtrarUnid=(u)=>['dono','fin','rh'].includes(role)||!usuarioLogado||zUnidadeVisivelPara(u.unidade,usuarioLogado.unidade);
   const perfilRole=(u)=>typeof getPerfil==='function'?getPerfil(u.perfil):String(u.perfil||'').toLowerCase();
   const usuarioAtivo=(u)=>typeof usuarioEstaAtivo==='function'?usuarioEstaAtivo(u):String(u&&u.status||'Ativo')==='Ativo';
   const todos=USUARIOS.filter(u=>filtrarUnid(u)&&usuarioAtivo(u));
@@ -2397,6 +2399,7 @@ function abrirModalVenda(){
   if(resumoRodapeMv) resumoRodapeMv.innerHTML='';
   document.getElementById('mv-data').value=new Date().toISOString().split('T')[0];
   document.getElementById('mv-origem').value='Indicação';
+  zPreencherSelectUnidade(document.getElementById('mv-unidade'), Z_UNIDADE_PADRAO, { somenteAtivas: true });
   setNovaVendaRefLocal(novaVendaCriarRefLocal());
   document.getElementById('mvenda').classList.add('show');
   setVendaModalLoading(false);

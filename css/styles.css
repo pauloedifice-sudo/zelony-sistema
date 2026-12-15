@@ -1927,6 +1927,7 @@ textarea::placeholder{color:#B8A880;}
 .uf.active-centro{background:rgba(185,74,58,0.14) !important;border-color:rgba(185,74,58,0.34) !important;color:#D88F83 !important;}
 .uf.active-cristo{background:rgba(78,116,191,0.16) !important;border-color:rgba(78,116,191,0.34) !important;color:#A9C2FF !important;}
 .uf.active-all{background:var(--gold);border-color:var(--gold);color:#fff;}
+.uf.active-matriz{background:var(--gold-bg) !important;border-color:var(--gold-bd) !important;color:var(--gold-l) !important;}
 .tag-dono{background:#1A1A1A;color:#B8902A;border:1px solid #B8902A;}
 /* Badge de unidade */
 .unidade-badge{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:600;padding:2px 8px;border-radius:99px;white-space:nowrap;}
@@ -7600,7 +7601,8 @@ tr:hover td{
 #mod-vendas .v-toolbar-main .uf.active,
 #mod-vendas .v-toolbar-main .uf.active-all,
 #mod-vendas .v-toolbar-main .uf.active-centro,
-#mod-vendas .v-toolbar-main .uf.active-cristo{background:var(--gold-bg) !important;border-color:var(--gold-bd) !important;color:var(--gold-l) !important;}
+#mod-vendas .v-toolbar-main .uf.active-cristo,
+#mod-vendas .v-toolbar-main .uf.active-matriz{background:var(--gold-bg) !important;border-color:var(--gold-bd) !important;color:var(--gold-l) !important;}
 #mod-vendas .v-toolbar-main .vf-quick{flex:0 0 auto;margin:0;}
 #mod-vendas .v-toolbar-main .vf-quick-btn{height:38px;border-radius:10px;padding:0 13px;font-size:12px;}
 #mod-vendas .v-toolbar-main .vf-addwrap{flex:0 0 auto;}

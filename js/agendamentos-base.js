@@ -469,10 +469,7 @@ function agMesmoTime(alvo, usuario = usuarioLogado) {
 
 function agMesmoTimeNaUnidade(alvo, usuario = usuarioLogado) {
   if (!agMesmoTime(alvo, usuario)) return false;
-  const unidadeUsuario = agTexto(usuario && usuario.unidade);
-  if (!unidadeUsuario || unidadeUsuario === 'Ambas') return true;
-  const unidadeAlvo = agTexto(alvo && alvo.unidade);
-  return !unidadeAlvo || unidadeAlvo === unidadeUsuario || unidadeAlvo === 'Ambas';
+  return zUnidadeVisivelPara(agTexto(alvo && alvo.unidade), agTexto(usuario && usuario.unidade));
 }
 
 function agPerfilUsuario(item) {
@@ -482,22 +479,18 @@ function agPerfilUsuario(item) {
 }
 
 function agUsuarioDisponivelNaUnidade(usuario, unidade) {
-  const unidadeUsuario = agTexto(usuario && usuario.unidade);
   if (!unidade) return true;
-  if (!unidadeUsuario || unidadeUsuario === 'Ambas') return true;
-  return unidadeUsuario === unidade;
+  return zUnidadeVisivelPara(agTexto(unidade), agTexto(usuario && usuario.unidade));
 }
 
 function agPermiteTodasUnidades() {
   return ['dono', 'fin', 'rh'].includes(role)
-    || (role === 'dir' && usuarioLogado && agTexto(usuarioLogado.unidade) === 'Ambas');
+    || (role === 'dir' && usuarioLogado && zUnidadeAbrangeTodas(agTexto(usuarioLogado.unidade)));
 }
 
 function agUnidadesPermitidasCriacao() {
-  if (agPermiteTodasUnidades()) return ['Centro', 'Cristo Rei'];
-  const unidadeUsuario = agTexto(usuarioLogado && usuarioLogado.unidade);
-  if (unidadeUsuario === 'Centro' || unidadeUsuario === 'Cristo Rei') return [unidadeUsuario];
-  return ['Centro', 'Cristo Rei'];
+  // Centro e Cristo Rei foram encerradas: agendamento novo vai para a Matriz.
+  return [Z_UNIDADE_PADRAO];
 }
 
 function agUsuariosComerciaisBase() {
@@ -512,7 +505,7 @@ function agUsuarioPodeGerenciarCorretor(usuario) {
   if (!usuario || !usuarioLogado) return false;
   if (['dono', 'fin', 'rh'].includes(role)) return true;
   if (role === 'dir') {
-    return agPermiteTodasUnidades() || agTexto(usuario.unidade) === agTexto(usuarioLogado.unidade);
+    return agPermiteTodasUnidades() || zUnidadeVisivelPara(agTexto(usuario.unidade), agTexto(usuarioLogado.unidade));
   }
   if (role === 'ger' || role === 'cap') {
     return agMesmoUsuario(usuario) || agMesmoTimeNaUnidade(usuario);
@@ -541,7 +534,7 @@ function agendamentoVisivel(item, opcoes = {}) {
     // encontrar/tratar o agendamento da outra unidade que estava causando
     // o bloqueio.
     if (opcoes.ignorarUnidadeDir) return true;
-    return agPermiteTodasUnidades() || agTexto(item.unidade) === agTexto(usuarioLogado.unidade);
+    return agPermiteTodasUnidades() || zUnidadeVisivelPara(agTexto(item.unidade), agTexto(usuarioLogado.unidade));
   }
   if (role === 'ger' || role === 'cap') {
     return agMesmoUsuario(item) || agMesmoTimeNaUnidade(item);
@@ -599,10 +592,10 @@ function agResumoPermissao() {
   if (role === 'cor') return 'Você visualiza apenas os seus próprios agendamentos.';
   if (role === 'cap') return 'Você visualiza os seus agendamentos e os da sua equipe.';
   if (role === 'ger') return 'Você acompanha os agendamentos da sua equipe com visão de gestão.';
-  if (role === 'dir' && usuarioLogado && agTexto(usuarioLogado.unidade) && agTexto(usuarioLogado.unidade) !== 'Ambas') {
-    return `Você visualiza todos os agendamentos da unidade ${agTexto(usuarioLogado.unidade)}.`;
+  if (role === 'dir' && usuarioLogado && !zUnidadeAbrangeTodas(agTexto(usuarioLogado.unidade))) {
+    return `Você visualiza todos os agendamentos da unidade ${agTexto(usuarioLogado.unidade)} e da Matriz.`;
   }
-  if (role === 'dir') return 'Você visualiza os agendamentos das duas unidades.';
+  if (role === 'dir') return 'Você visualiza os agendamentos de todas as unidades.';
   return 'Você tem visão ampliada da agenda comercial.';
 }
 

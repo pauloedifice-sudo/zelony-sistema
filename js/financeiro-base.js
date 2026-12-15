@@ -418,7 +418,9 @@ function finCategoriasPorTipo(tipo, adicionais = []) {
 function finUnidadesDisponiveis() {
   const registradas = finLancamentosRegistrados().map(item => item.unidade);
   const historicas = finComissoesRecebidasHistoricas().map(item => item.unidade);
-  return finOpcoes(['Centro', 'Cristo Rei', ...registradas, ...historicas]);
+  // Matriz sempre primeiro; Centro e Cristo Rei ficam para filtrar o historico.
+  const lista = finOpcoes([...Z_UNIDADES, ...registradas, ...historicas]);
+  return [Z_UNIDADE_PADRAO, ...lista.filter(item => item !== Z_UNIDADE_PADRAO)];
 }
 
 function finCategoriasDisponiveis() {

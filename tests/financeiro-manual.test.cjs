@@ -79,6 +79,7 @@ function makeContext(lancamentos = fixtures()) {
     role: 'dono'
   });
   vm.runInContext(sourceFunction(utilsSource, 'obterMomentoHistorico'), ctx);
+  vm.runInContext(utilsSource.match(/^const Z_UNIDADE_PADRAO[\s\S]*?^const Z_UNIDADES = .*$/m)[0], ctx);
   vm.runInContext(sourceFunction(vendasSource, 'histAfetaFluxo'), ctx);
   for (const name of ['tipoLancamentoFinanceiroNormalizado', 'statusLancamentoFinanceiroNormalizado', 'lancamentoFinanceiroAutomaticoLegado', 'lancamentoFinanceiroTemSyncPendente']) {
     vm.runInContext(supabaseFunction(name), ctx);
