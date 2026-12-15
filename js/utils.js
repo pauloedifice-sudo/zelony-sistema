@@ -3,6 +3,41 @@
 
 window.notifs = window.notifs || [];
 
+// Unidades: Centro e Cristo Rei foram encerradas (dez/2026) e ficam so no
+// historico. Tudo o que e novo (vendas, lancamentos do financeiro) vai para a
+// Matriz, que tambem e a unidade pre-selecionada nos formularios.
+const Z_UNIDADE_PADRAO = 'Matriz';
+const Z_UNIDADES_ENCERRADAS = ['Centro', 'Cristo Rei'];
+const Z_UNIDADES = [Z_UNIDADE_PADRAO, ...Z_UNIDADES_ENCERRADAS];
+
+// Usuario sem unidade, "Ambas" ou da Matriz enxerga todas as unidades; e um
+// registro sem unidade, "Ambas" ou da Matriz aparece para qualquer unidade.
+function zUnidadeAbrangeTodas(unidade) {
+  const u = String(unidade || '').trim();
+  return !u || u === 'Ambas' || u === Z_UNIDADE_PADRAO;
+}
+
+function zUnidadeVisivelPara(unidadeItem, unidadeUsuario) {
+  if (zUnidadeAbrangeTodas(unidadeUsuario) || zUnidadeAbrangeTodas(unidadeItem)) return true;
+  return String(unidadeItem).trim() === String(unidadeUsuario).trim();
+}
+
+// Monta as opcoes de unidade de um <select>: Matriz primeiro; Centro e Cristo
+// Rei so quando nao for "somenteAtivas" (ou quando o registro ja estiver nelas),
+// marcadas como encerradas. Seleciona "valor" (padrao: Matriz).
+function zPreencherSelectUnidade(select, valor, opcoes = {}) {
+  if (!select) return;
+  const atual = String(valor == null ? Z_UNIDADE_PADRAO : valor).trim();
+  const lista = opcoes.somenteAtivas ? [Z_UNIDADE_PADRAO] : Z_UNIDADES.slice();
+  if (atual && !lista.includes(atual)) lista.push(atual);
+  const esc = typeof zEscapeHtml === 'function' ? zEscapeHtml : (t => String(t));
+  select.innerHTML = lista.map(u => {
+    const rotulo = Z_UNIDADES_ENCERRADAS.includes(u) ? `${u} (encerrada)` : u;
+    return `<option value="${esc(u)}">${esc(rotulo)}</option>`;
+  }).join('');
+  select.value = atual || Z_UNIDADE_PADRAO;
+}
+
 function zNormalizarAliasSistema(texto) {
   if (typeof texto !== 'string') return texto;
   return texto.replace(/\bPERSY\b/gi, trecho => {

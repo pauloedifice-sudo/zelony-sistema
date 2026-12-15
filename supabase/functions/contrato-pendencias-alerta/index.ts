@@ -100,13 +100,15 @@ function cpaAlertaDevido(marcoIso, ultimoAlertaIso, agora) {
 // equipes, o gerente é o que está no cadastro da equipe e os capitães são os
 // ligados a ela pelo número; sem a tabela (ou equipe não achada), compara o
 // nome da equipe como antes. Quando o líder atende uma unidade específica,
-// ela precisa bater com a do corretor (sem unidade ou "Ambas" vale para as duas).
+// ela precisa bater com a do corretor (sem unidade, "Ambas" ou "Matriz" vale
+// para todas: Centro e Cristo Rei foram encerradas e tudo novo vai para a Matriz).
 function cpaLideresDaEquipe(usuarios, equipe, unidade, equipes, equipeId) {
   const lista = Array.isArray(usuarios) ? usuarios : [];
   const unidadeAlvo = cpaNormalizar(unidade);
   const unidadeBate = (u) => {
     const unidadeLider = cpaNormalizar(u.unidade);
-    if (!unidadeLider || unidadeLider === "ambas" || !unidadeAlvo) return true;
+    const abrangeTodas = (u) => !u || u === "ambas" || u === "matriz";
+    if (abrangeTodas(unidadeLider) || abrangeTodas(unidadeAlvo)) return true;
     return unidadeLider === unidadeAlvo;
   };
   const ativoLider = (u) => !!u && cpaNormalizar(u.status) === "ativo" && !!cpaPapelLider(u.perfil);

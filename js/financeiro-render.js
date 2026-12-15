@@ -668,7 +668,7 @@ function renderFinanceiro() {
             <label>Unidade</label>
             <select id="fin-lanc-unidade">
               <option value="">${zUiText('Geral / nao vinculada')}</option>
-              ${unidades.map(item => `<option value="${finEscapeAttr(item)}" ${itemEditando && itemEditando.unidade === item ? 'selected' : ''}>${zUiText(item)}</option>`).join('')}
+              ${unidades.map(item => `<option value="${finEscapeAttr(item)}" ${(itemEditando ? itemEditando.unidade === item : item === Z_UNIDADE_PADRAO) ? 'selected' : ''}>${zUiText(Z_UNIDADES_ENCERRADAS.includes(item) ? `${item} (encerrada)` : item)}</option>`).join('')}
             </select>
           </div>
         </div>
