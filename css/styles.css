@@ -7664,6 +7664,10 @@ tr:hover td{
 #mod-vendas .vx-det-id{display:flex;gap:12px;align-items:center;min-width:0;}
 #mod-vendas .vx-det-nome{font-family:'Playfair Display',serif;font-size:20px;font-weight:600;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 #mod-vendas .vx-acoes{display:flex;gap:6px;flex-shrink:0;}
+#mod-vendas .vx-chip.vx-tel{cursor:pointer;color:var(--gold-l);background:var(--gold-bg);border-color:var(--gold-bd);transition:filter .15s,border-color .15s;}
+#mod-vendas .vx-chip.vx-tel:hover{filter:brightness(1.15);}
+#mod-vendas .vx-chip.vx-tel.ok{color:var(--vx-grn);background:var(--vx-grnbg);border-color:var(--vx-grnbd);}
+#mod-vendas .vx-chip.vx-tel .vx-tel-num{font-variant-numeric:tabular-nums;}
 #mod-vendas .vx-row-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center;}
 #mod-vendas .vx-tabs{display:flex;gap:2px;border-bottom:1px solid var(--vx-bd2);overflow-x:auto;scrollbar-width:none;}
 #mod-vendas .vx-tab{padding:10px 14px;font-size:12.5px;color:var(--tm);font-weight:500;border:none;border-bottom:2px solid transparent;background:transparent;display:flex;gap:6px;align-items:center;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;}

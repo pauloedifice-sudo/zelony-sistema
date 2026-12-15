@@ -21,11 +21,57 @@ const VX_ICONES={
   alerta:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
   chave:'<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3"/>',
   copiar:'<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/>',
+  telefone:'<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/>',
   calendario:'<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>'
 };
 
 function vxIcon(nome,classe=''){
   return `<svg class="vx-i ${classe}" viewBox="0 0 24 24" aria-hidden="true">${VX_ICONES[nome]||''}</svg>`;
+}
+
+// Telefones do cliente no topo do detalhe da venda, cada um com botao de copiar.
+function vxTelefoneFormatado(valor){
+  const txt=String(valor||'').trim();
+  if(!txt) return '';
+  return typeof agFormatarTelefone==='function'?(agFormatarTelefone(txt)||txt):txt;
+}
+
+function vxTelefonesClienteHTML(v){
+  const lista=[
+    {nome:String(v.proponente1||'').trim(),tel:vxTelefoneFormatado(v.telefone1)},
+    {nome:String(v.proponente2||'').trim(),tel:vxTelefoneFormatado(v.telefone2)}
+  ].filter(t=>t.tel);
+  const comNome=lista.length>1;
+  return lista.map(t=>{
+    const primeiro=t.nome.split(/\s+/)[0]||'';
+    const rotulo=comNome&&primeiro?`${zEscapeHtml(primeiro)}: `:'';
+    const dica=zEscapeHtml(t.nome?`Copiar telefone de ${t.nome}`:'Copiar telefone do cliente');
+    return `<button type="button" class="vx-chip vx-tel" data-tel="${zEscapeHtml(t.tel)}" title="${dica}" aria-label="${dica}" onclick="vxCopiarTelefone(this)">${vxIcon('telefone','s')}${rotulo}<span class="vx-tel-num">${zEscapeHtml(t.tel)}</span>${vxIcon('copiar','s')}</button>`;
+  }).join('');
+}
+
+async function vxCopiarTelefone(btn){
+  const tel=btn?.dataset?.tel||'';
+  if(!tel) return;
+  let ok=false;
+  try{
+    if(navigator.clipboard&&window.isSecureContext){ await navigator.clipboard.writeText(tel); ok=true; }
+  }catch(e){ ok=false; }
+  if(!ok){
+    const area=document.createElement('textarea');
+    area.value=tel; area.setAttribute('readonly','');
+    area.style.position='fixed'; area.style.opacity='0';
+    document.body.appendChild(area); area.select();
+    try{ ok=document.execCommand('copy'); }catch(e){ ok=false; }
+    document.body.removeChild(area);
+  }
+  if(ok){
+    showToast('✅',zUiText('Telefone copiado:')+' '+tel);
+    btn.classList.add('ok');
+    setTimeout(()=>btn.classList.remove('ok'),1500);
+  }else{
+    showToast('❌',zUiText('Não foi possível copiar o telefone'));
+  }
 }
 
 function vxValorCurto(valor){
