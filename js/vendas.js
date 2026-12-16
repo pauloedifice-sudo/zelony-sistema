@@ -921,7 +921,7 @@ function renderBtnNovaVenda(){
   const wrap=document.getElementById('btn-nova-venda-wrap');
   if(!wrap) return;
   if(['dir','fin','dono'].includes(role)){
-    wrap.innerHTML=`<button class="btn-nova-venda" id="btn-nv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="8" y1="2" x2="8" y2="14"/><line x1="2" y1="8" x2="14" y2="8"/></svg>Nova venda</button>`;
+    wrap.innerHTML=(typeof vcadBotaoHtml==='function'?vcadBotaoHtml():'')+`<button class="btn-nova-venda" id="btn-nv"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="8" y1="2" x2="8" y2="14"/><line x1="2" y1="8" x2="14" y2="8"/></svg>Nova venda</button>`;
     document.getElementById('btn-nv').addEventListener('click',abrirModalVenda);
   } else {
     wrap.innerHTML='';
@@ -2037,8 +2037,8 @@ function abrirEditVenda(id){
   document.getElementById('ev-tel2').value=v.telefone2||'';
   const partes=v.data?v.data.split('/'):[]; const anoAtual=new Date().getFullYear();
   document.getElementById('ev-data').value=partes.length===2?`${anoAtual}-${partes[1]}-${partes[0]}`:'';
-  document.getElementById('ev-produto').value=v.produto;
-  document.getElementById('ev-construtora').value=v.construtora;
+  // Construtora, empreendimento e CCA: listas do cadastro (vendas-cadastros.js)
+  if(typeof vcadPreencherForm==='function') vcadPreencherForm('ev',v);
   document.getElementById('ev-origem').value=v.origem||'IndicaÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â§ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o';
   zPreencherSelectUnidade(document.getElementById('ev-unidade'), v.unidade||Z_UNIDADE_PADRAO);
   document.getElementById('ev-valor').value=Number(v.valor||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -2058,7 +2058,6 @@ function abrirEditVenda(id){
   document.getElementById('ev-bonus-dir2').value=formatarNumeroInput(v.bonus_pct_dir2||0,0);
   document.getElementById('ev-bonus-ger').value=formatarNumeroInput(v.bonus_pct_ger||0,0);
   document.getElementById('ev-bonus-cor').value=formatarNumeroInput(v.bonus_pct_cor||0,0);
-  document.getElementById('ev-cca').value=v.cca||'';
   document.getElementById('ev-motivo').value='';
   setEditVendaLoading(false);
   document.getElementById('m-edit-venda').classList.add('show');
@@ -2115,8 +2114,21 @@ function salvarEditVenda(){
   v.cliente=evProponente2?`${evProponente1} / ${evProponente2}`:evProponente1;
   v.data=`${d2.getDate().toString().padStart(2,'0')}/${(d2.getMonth()+1).toString().padStart(2,'0')}`;
   v.mes=meses[d2.getMonth()];
-  v.produto=document.getElementById('ev-produto').value.trim();
-  v.construtora=document.getElementById('ev-construtora').value.trim();
+  {
+    const cad=typeof vcadLerForm==='function'?vcadLerForm('ev'):null;
+    if(cad){
+      if(!cad.construtora){document.getElementById('ev-construtora').focus();showToast(zUiText('⚠️'),zUiText('Escolha a construtora.'));Object.assign(v, original);return;}
+      if(!cad.produto){document.getElementById('ev-produto').focus();showToast(zUiText('⚠️'),zUiText('Escolha o empreendimento.'));Object.assign(v, original);return;}
+      if(!cad.cca){document.getElementById('ev-cca').focus();showToast(zUiText('⚠️'),zUiText('Escolha o CCA.'));Object.assign(v, original);return;}
+      v.construtora=cad.construtora; v.construtoraId=cad.construtoraId;
+      v.produto=cad.produto; v.empreendimentoId=cad.empreendimentoId;
+      v.cca=cad.cca; v.ccaId=cad.ccaId;
+    }else{
+      v.produto=document.getElementById('ev-produto').value.trim();
+      v.construtora=document.getElementById('ev-construtora').value.trim();
+      v.cca=document.getElementById('ev-cca').value.trim();
+    }
+  }
   v.origem=document.getElementById('ev-origem').value;
   v.unidade=document.getElementById('ev-unidade').value;
   v.diretor2=document.getElementById('ev-diretor2').value||'';
@@ -2148,7 +2160,6 @@ function salvarEditVenda(){
   aplicarDefaultsBonusGestaoVenda(v);
   if(!validarSomaBonusVenda(v,'ev-bonus-dir')){ Object.assign(v, original); return; }
   normalizarVendaNumeros(v);
-  v.cca=typeof zNormalizarCampoTexto==='function'?zNormalizarCampoTexto(document.getElementById('ev-cca').value):document.getElementById('ev-cca').value.trim();
   const quem=usuarioLogado?usuarioLogado.nome.split(' ')[0]:'Sistema';
   v.hist.push(criarRegistroHistorico({e:v.etapa,u:quem,o:motivo,tipo:'edicao'}));
   setEditVendaLoading(true);
@@ -2379,6 +2390,11 @@ function abrirModalVenda(){
     calcularPrevV();
   };
   ['mv-prop1','mv-prop2','mv-tel1','mv-tel2','mv-produto','mv-construtora','mv-valor','mv-pct','mv-pct-cor','mv-pct-cap','mv-pct-ger','mv-pct-dir','mv-pct-dir2','mv-cca','mv-bonus','mv-bonus-dir','mv-bonus-dir2','mv-bonus-ger','mv-bonus-cor','mv-corretor-ext'].forEach(id=>{const el=document.getElementById(id);if(el)el.value='';});
+  // Construtora, empreendimento e CCA: só o que está no cadastro.
+  if(typeof vcadPreencherForm==='function'){
+    vcadPreencherForm('mv',null);
+    if(typeof vcadCarregar==='function') vcadCarregar().then(r=>{if(r&&document.getElementById('mvenda')?.classList.contains('show')){const el=document.getElementById('mv-construtora');if(el&&!el.value)vcadPreencherForm('mv',null);}});
+  }
   // Limpa os anexos (comprovante/contrato) da venda anterior — sem isso,
   // mvDocs e as caixas de upload continuavam mostrando o arquivo já
   // anexado no lançamento anterior ao abrir o modal para uma nova venda.
@@ -2422,8 +2438,14 @@ async function salvarVenda(){
   const telefone2=proponente2?document.getElementById('mv-tel2').value.trim():'';
   const cliente=proponente2?`${proponente1} / ${proponente2}`:proponente1;
   const dataVal=document.getElementById('mv-data').value;
-  const produto=document.getElementById('mv-produto').value.trim();
-  const construtora=document.getElementById('mv-construtora').value.trim();
+  // Construtora, empreendimento e CCA vêm das listas do cadastro.
+  const cadastro=typeof vcadLerForm==='function'?vcadLerForm('mv'):{
+    construtora:document.getElementById('mv-construtora').value.trim(),construtoraId:null,
+    produto:document.getElementById('mv-produto').value.trim(),empreendimentoId:null,
+    cca:document.getElementById('mv-cca').value.trim(),ccaId:null
+  };
+  const produto=cadastro.produto;
+  const construtora=cadastro.construtora;
   const origem=document.getElementById('mv-origem').value;
   const unidade=document.getElementById('mv-unidade').value;
   const corretorSelecionado=document.getElementById('mv-corretor').value;
@@ -2443,7 +2465,7 @@ async function salvarVenda(){
   const gerente=gerenteUsuario?gerenteUsuario.nome:'';
   const diretor=diretorUsuario?diretorUsuario.nome:'';
   const diretor2=diretor2Usuario?diretor2Usuario.nome:'';
-  const cca=typeof zNormalizarCampoTexto==='function'?zNormalizarCampoTexto(document.getElementById('mv-cca').value):document.getElementById('mv-cca').value.trim();
+  const cca=cadastro.cca;
   const valor=lerNumeroInput('mv-valor',0);
   const pct=lerPercentualInput('mv-pct',0);
   const imp=lerPercentualInput('mv-imp',IMPOSTO_PADRAO_NOVA_VENDA);
@@ -2459,8 +2481,9 @@ async function salvarVenda(){
   const bonus_pct_cor=lerNumeroInput('mv-bonus-cor',0);
   if(!proponente1){document.getElementById('mv-prop1').focus();showToast(zUiText('⚠️'),zUiText('Informe o nome do 1º proponente.'));return;}
   if(!dataVal){document.getElementById('mv-data').focus();showToast(zUiText('⚠️'),zUiText('Informe a data da venda.'));return;}
-  if(!produto){document.getElementById('mv-produto').focus();showToast(zUiText('⚠️'),zUiText('Informe o produto.'));return;}
-  if(!construtora){document.getElementById('mv-construtora').focus();showToast(zUiText('⚠️'),zUiText('Informe a construtora.'));return;}
+  if(!construtora){document.getElementById('mv-construtora').focus();showToast(zUiText('⚠️'),zUiText('Escolha a construtora.'));return;}
+  if(!produto){document.getElementById('mv-produto').focus();showToast(zUiText('⚠️'),zUiText('Escolha o empreendimento.'));return;}
+  if(!cca){document.getElementById('mv-cca').focus();showToast(zUiText('⚠️'),zUiText('Escolha o CCA (ou SEM CCA).'));return;}
   if(!unidade){showToast(zUiText('⚠️'),zUiText('Selecione a unidade.'));return;}
   if(!corretorExterno&&(!corretorUsuario||!usuarioAtivo(corretorUsuario))){showToast(zUiText('⚠️'),zUiText('Selecione um corretor ativo.'));return;}
   if(capitaoUsuario&&!usuarioAtivo(capitaoUsuario)){showToast(zUiText('⚠️'),zUiText('Selecione um capitão ativo.'));return;}
@@ -2488,6 +2511,8 @@ async function salvarVenda(){
   const novaVenda={
     id:nextVendaId++,refLocal,data,mes,cliente,proponente1,proponente2,telefone1,telefone2,produto,construtora,origem,unidade,
     corretor,capitao,gerente,diretor,diretor2,cca,
+    // números do cadastro de construtora, empreendimento e CCA
+    construtoraId:cadastro.construtoraId,empreendimentoId:cadastro.empreendimentoId,ccaId:cadastro.ccaId,
     // números de cadastro de cada pessoa e a equipe do dia da venda
     corretorId:corretorUsuario?corretorUsuario.id:null,
     capitaoId:capitaoUsuario?capitaoUsuario.id:null,
