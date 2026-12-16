@@ -9153,3 +9153,86 @@ tr:hover td{
 .fp-person .fp-cad.ok{color:#2f7d4f;}
 .fp-person .fp-cad.off{color:var(--ts);opacity:.75;}
 .fp-person .fp-cad.warn{display:inline-block;padding:1px 7px;border-radius:999px;background:rgba(214,138,30,.14);color:#a8640c;}
+
+/* ===================== VENDAS: CADASTROS (vcad-*) ===================== */
+.btn-vcad{display:inline-flex;align-items:center;gap:5px;background:transparent;color:var(--gold-l,#E2B95A);border:1px solid var(--gold-bd,rgba(201,154,46,.45));border-radius:6px;padding:5px 10px;font-size:10px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;margin-right:6px;}
+.btn-vcad svg{width:13px;height:13px;}
+.btn-vcad:hover{background:rgba(201,154,46,.1);}
+#btn-nova-venda-wrap{display:flex;align-items:center;}
+.vcad-dica{font-size:11px;color:var(--tm);margin-top:8px;}
+.vcad-link{background:none;border:none;color:var(--gold-l,#E2B95A);font-weight:600;cursor:pointer;padding:0;font-size:11px;text-decoration:underline;font-family:'Inter',sans-serif;}
+.vcad-back{z-index:120 !important;}
+.vcad-back2{z-index:130 !important;}
+.vcad-modal{max-width:560px !important;width:calc(100vw - 32px);background:#141414 !important;border:1px solid var(--gold-bd) !important;border-radius:16px !important;display:flex;flex-direction:column;max-height:calc(100dvh - 32px);padding:0 !important;overflow:hidden;}
+.vcad-modal.wide{max-width:980px !important;height:calc(100dvh - 48px);}
+.vcad-top{padding:16px 20px;display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid rgba(255,255,255,.06);}
+.vcad-kick{font-size:10px;letter-spacing:.16em;color:var(--gold);font-weight:700;text-transform:uppercase;}
+.vcad-title{font-family:'Playfair Display',serif;font-size:20px;font-weight:700;color:var(--tx);}
+.vcad-sub{font-size:12px;color:var(--tm);margin-top:4px;}
+.vcad-tabs{display:flex;gap:6px;padding:10px 20px 0;flex-wrap:wrap;}
+.vcad-tab{display:inline-flex;align-items:center;gap:8px;background:#1B1B1B;border:1px solid rgba(255,255,255,.08);color:var(--ts);border-radius:999px;padding:7px 14px;font-size:12px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;}
+.vcad-tab b{font-size:10.5px;background:#262626;border-radius:999px;padding:2px 7px;color:var(--tm);}
+.vcad-tab.on{border-color:var(--gold-bd);color:var(--gold-l,#E2B95A);background:rgba(201,154,46,.1);}
+.vcad-tab.alerta b{background:rgba(229,176,74,.18);color:#E5B04A;}
+.vcad-tools{display:flex;gap:8px;align-items:center;padding:12px 20px;flex-wrap:wrap;}
+.vcad-search{flex:1 1 220px;display:flex;align-items:center;gap:8px;background:#111;border:1px solid var(--bd);border-radius:10px;padding:0 12px;color:var(--tm);}
+.vcad-search input{flex:1;background:transparent !important;border:none !important;box-shadow:none !important;min-height:0 !important;outline:none;color:var(--tx);padding:9px 0;font-size:12.5px;font-family:'Inter',sans-serif;}
+.vcad-i{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;}
+.vcad-btn{display:inline-flex;align-items:center;gap:6px;background:#1B1B1B;border:1px solid rgba(255,255,255,.1);color:var(--ts);border-radius:9px;padding:8px 12px;font-size:12px;font-weight:600;cursor:pointer;font-family:'Inter',sans-serif;white-space:nowrap;}
+.vcad-btn.on{border-color:var(--gold-bd);color:var(--gold-l,#E2B95A);}
+.vcad-btn.gold{background:var(--gold);border-color:var(--gold);color:#111;}
+.vcad-btn.sm{padding:6px 10px;font-size:11.5px;}
+.vcad-ibtn{background:none;border:1px solid rgba(255,255,255,.08);border-radius:8px;color:var(--ts);width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;}
+.vcad-ibtn:hover{color:var(--gold-l,#E2B95A);border-color:var(--gold-bd);}
+.vcad-body{padding:16px 20px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;}
+.vcad-body.main{padding-top:0;flex:1;min-height:0;}
+.vcad-foot{padding:12px 20px;border-top:1px solid rgba(255,255,255,.06);display:flex;justify-content:flex-end;gap:10px;}
+.vcad-foot .btn-c,.vcad-foot .btn-s{padding:9px 16px;border-radius:9px;font-size:12px;}
+.vcad-lab{font-size:11px;color:var(--ts);font-weight:600;margin-top:8px;}
+.vcad-help,.vcad-nota{font-size:11px;color:var(--tm);line-height:1.45;}
+.vcad-nota{margin-bottom:10px;}
+.vcad-check{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--tx);margin-top:12px;}
+.vcad-select{background:#111;border:1px solid var(--bd);border-radius:10px;padding:9px 12px;color:var(--tx);font-size:12.5px;font-family:'Inter',sans-serif;outline:none;width:100%;-webkit-appearance:none;appearance:none;}
+.vcad-select.sm{padding:7px 10px;font-size:12px;min-width:220px;}
+.vcad-banner{display:flex;flex-direction:column;gap:3px;border:1px solid rgba(255,255,255,.08);background:#1B1B1B;border-radius:12px;padding:10px 14px;font-size:12px;color:var(--ts);margin-bottom:12px;}
+.vcad-banner.aviso{border-color:rgba(229,176,74,.4);background:rgba(229,176,74,.08);}
+.vcad-banner b{color:var(--tx);}
+.vcad-vazio{padding:30px 10px;text-align:center;color:var(--tm);font-size:12.5px;}
+.vcad-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;}
+.vcad-card{background:#1A1A1A;border:1px solid rgba(255,255,255,.07);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;}
+.vcad-card.off{opacity:.55;}
+.vcad-card-h{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;}
+.vcad-card-t{display:flex;gap:10px;align-items:flex-start;min-width:0;}
+.vcad-card-t b{font-size:13.5px;color:var(--tx);}
+.vcad-ic{width:30px;height:30px;border-radius:9px;background:rgba(201,154,46,.12);color:var(--gold-l,#E2B95A);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;}
+.vcad-card-m{display:flex;align-items:center;gap:6px;flex-shrink:0;}
+.vcad-num{font-size:11px;color:var(--tm);white-space:nowrap;}
+.vcad-al{font-size:10.5px;color:var(--tm);margin-top:2px;}
+.vcad-emps{display:flex;flex-wrap:wrap;gap:6px;}
+.vcad-emp{display:inline-flex;align-items:center;gap:6px;background:#222;border:1px solid rgba(255,255,255,.08);color:var(--ts);border-radius:999px;padding:5px 10px;font-size:11.5px;cursor:pointer;font-family:'Inter',sans-serif;}
+.vcad-emp small{font-size:10px;color:var(--tm);}
+.vcad-emp:hover{border-color:var(--gold-bd);color:var(--tx);}
+.vcad-emp.off{opacity:.5;text-decoration:line-through;}
+.vcad-emp.add{border-style:dashed;color:var(--gold-l,#E2B95A);background:transparent;}
+.vcad-emp.add .vcad-i{width:12px;height:12px;}
+.vcad-chip{display:inline-block;font-size:10.5px;font-weight:600;border-radius:999px;padding:3px 8px;background:#262626;color:var(--ts);white-space:nowrap;}
+.vcad-chip.grn{background:rgba(76,195,138,.12);color:#4CC38A;}
+.vcad-tab-scroll{overflow-x:auto;}
+.vcad-table{width:100%;border-collapse:collapse;}
+.vcad-table th{font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold);text-align:left;padding:9px 10px;background:rgba(201,154,46,.05);font-weight:700;white-space:nowrap;}
+.vcad-table td{padding:9px 10px;border-top:1px solid rgba(255,255,255,.06);font-size:12.5px;color:var(--ts);vertical-align:middle;}
+.vcad-table td b{color:var(--tx);font-weight:600;}
+.vcad-table tr.off{opacity:.55;}
+.vcad-table .r{text-align:right;}
+.vcad-old{display:inline-block;font-family:monospace;font-size:11px;background:#262626;border:1px solid rgba(255,255,255,.06);border-radius:6px;padding:3px 7px;color:var(--ts);}
+.vcad-ar{color:var(--gold);width:20px;text-align:center;}
+.vcad-row-end{display:flex;justify-content:flex-end;margin-bottom:10px;}
+@media (max-width:640px){
+  .vcad-modal.wide{height:calc(100dvh - 24px);}
+  .vcad-top,.vcad-tools{padding-left:14px;padding-right:14px;}
+  .vcad-tabs{padding:10px 14px 0;}
+  .vcad-body{padding:12px 14px;}
+  .vcad-cards{grid-template-columns:1fr;}
+  .btn-vcad{padding:5px 8px;}
+}
+select.vcad-select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23C99A2E' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px;}

@@ -337,6 +337,7 @@ function renderizarModulosBaseApp(){
   if(!document.getElementById('mod-reembolsos-ato')?.classList.contains('hidden')&&typeof renderReembolsosAto==='function') renderReembolsosAto();
   if(!document.getElementById('mod-folha-pagamento')?.classList.contains('hidden')&&typeof renderFolhaPagamento==='function') renderFolhaPagamento();
   if(typeof folhaPreCarregar==='function') folhaPreCarregar();
+  if(typeof vcadCarregar==='function') vcadCarregar();
   if(typeof atoPreCarregar==='function') atoPreCarregar();
   if(typeof catoPreCarregar==='function') catoPreCarregar();
   if(typeof zManterServidorProtegidoAcordado==='function') zManterServidorProtegidoAcordado();
@@ -951,7 +952,7 @@ const VENDAS_RODADA_CARGA=4;
 
 async function carregarVendasSupabase(){
   const VENDAS_COLS_BASE='id,data,mes,cliente,produto,construtora,origem,unidade,corretor,capitao,gerente,diretor,diretor2,cca,valor,pct,imp,pct_cor,pct_cap,pct_ger,pct_dir,pct_dir2,pct_rh,bonus,bonus_pct_dir,bonus_pct_dir2,bonus_pct_ger,bonus_pct_cor,bonus_forma,bonus_status,bonus_obs,etapa,hist,distratada,proponente1,proponente2,telefone1,telefone2,comissao_recebida_em';
-  let colunas=`${VENDAS_COLS_BASE},ref_local,${VENDA_COLUNAS_VINCULO.join(',')}`;
+  let colunas=`${VENDAS_COLS_BASE},ref_local,${VENDA_COLUNAS_VINCULO.join(',')},${VENDA_COLUNAS_CADASTRO.join(',')}`;
   try{
     // 200 vendas por pagina, 4 paginas por vez (antes: 20 por vez, em fila).
     while(true){
@@ -965,7 +966,7 @@ async function carregarVendasSupabase(){
         if(colunaAusente&&colunas.includes(colunaAusente)){
           // Antes da migração das equipes, as 6 colunas de vínculo faltam
           // juntas: tira todas de uma vez em vez de uma por tentativa.
-          const remover=VENDA_COLUNAS_VINCULO.includes(colunaAusente)?VENDA_COLUNAS_VINCULO:[colunaAusente];
+          const remover=VENDA_COLUNAS_VINCULO.includes(colunaAusente)?VENDA_COLUNAS_VINCULO:(VENDA_COLUNAS_CADASTRO.includes(colunaAusente)?VENDA_COLUNAS_CADASTRO:[colunaAusente]);
           remover.forEach(coluna=>registrarColunaAusenteSupabase('vendas',coluna));
           colunas=colunas.split(',').map(item=>item.trim()).filter(item=>item&&!remover.includes(item)).join(',');
           continue;

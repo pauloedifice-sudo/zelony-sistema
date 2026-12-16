@@ -177,6 +177,10 @@ function idCadastroOuNulo(valor){
 // e a equipe do dia da venda. Os nomes continuam gravados para exibição.
 const VENDA_COLUNAS_VINCULO=['corretor_id','capitao_id','gerente_id','diretor_id','diretor2_id','equipe_id'];
 const VENDA_CAMPOS_VINCULO={corretor_id:'corretorId',capitao_id:'capitaoId',gerente_id:'gerenteId',diretor_id:'diretorId',diretor2_id:'diretor2Id',equipe_id:'equipeId'};
+// Vínculos da venda com o cadastro de Vendas (construtora, empreendimento e
+// CCA). O nome continua gravado em construtora/produto/cca para os relatórios.
+const VENDA_COLUNAS_CADASTRO=['construtora_id','empreendimento_id','cca_id'];
+const VENDA_CAMPOS_CADASTRO={construtora_id:'construtoraId',empreendimento_id:'empreendimentoId',cca_id:'ccaId'};
 
 function mapUsuarioIn(u){
   const statusRaw=(u.status||'Ativo');
@@ -486,6 +490,7 @@ function mapVendaIn(v){
     distratada:!!v.distratada,
     refLocal:String(v&&(v.ref_local||v.refLocal)||'').trim(),
     ...vendaVinculosIn(v),
+    ...vendaCadastrosIn(v),
     anexos:[], // carregado sob demanda
     anexosCarregados:false
   };
@@ -500,6 +505,30 @@ function vendaVinculosIn(v){
     if(v&&(v[coluna]!==undefined||v[campo]!==undefined)){
       saida[campo]=idCadastroOuNulo(v[coluna]!==undefined?v[coluna]:v[campo]);
     }
+  });
+  return saida;
+}
+
+function vendaCadastrosIn(v){
+  const saida={};
+  VENDA_COLUNAS_CADASTRO.forEach(coluna=>{
+    const campo=VENDA_CAMPOS_CADASTRO[coluna];
+    if(v&&(v[coluna]!==undefined||v[campo]!==undefined)){
+      saida[campo]=idCadastroOuNulo(v[coluna]!==undefined?v[coluna]:v[campo]);
+    }
+  });
+  return saida;
+}
+
+// Envia o número do cadastro só quando a venda já conhece o campo (carregada
+// com ele ou escolhida na tela). null limpa: o nome gravado passou a ser um
+// nome fora do cadastro.
+function vendaCadastrosOut(v){
+  if(colunaAusenteSupabaseRegistrada('vendas','construtora_id')) return {};
+  const saida={};
+  VENDA_COLUNAS_CADASTRO.forEach(coluna=>{
+    const campo=VENDA_CAMPOS_CADASTRO[coluna];
+    if(v&&v[campo]!==undefined) saida[coluna]=idCadastroOuNulo(v[campo]);
   });
   return saida;
 }
@@ -545,7 +574,8 @@ function mapVendaOut(v){
     bonus_obs:v.bonus>0?String(v.bonus_obs||'').trim():null,
     etapa:v.etapa,hist:v.hist,
     ref_local:garantirRefLocalVenda(v,v&&v.id?'banco':'local')||null,
-    ...vendaVinculosOut(v)
+    ...vendaVinculosOut(v),
+    ...vendaCadastrosOut(v)
     // anexos: omitido — salvo separadamente via dbSalvarAnexos
   };
 }
@@ -580,8 +610,10 @@ function reduzirPayloadVendaPorSchema(payload,colunaAusente=''){
     bonus_obs:['bonus_obs']
   };
   VENDA_COLUNAS_VINCULO.forEach(coluna=>{ grupos[coluna]=VENDA_COLUNAS_VINCULO; });
+  VENDA_COLUNAS_CADASTRO.forEach(coluna=>{ grupos[coluna]=VENDA_COLUNAS_CADASTRO; });
   const lista=grupos[colunaAusente]||[colunaAusente];
   if(VENDA_COLUNAS_VINCULO.includes(colunaAusente)) VENDA_COLUNAS_VINCULO.forEach(coluna=>registrarColunaAusenteSupabase('vendas',coluna));
+  if(VENDA_COLUNAS_CADASTRO.includes(colunaAusente)) VENDA_COLUNAS_CADASTRO.forEach(coluna=>registrarColunaAusenteSupabase('vendas',coluna));
   lista.forEach(coluna=>delete reduzido[coluna]);
   return reduzido;
 }
