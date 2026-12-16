@@ -1281,11 +1281,32 @@ function setVTab(t,el){
 function filtrarPrazo(tipo){
   setFiltroPrazoRapido(tipo);
 }
+// Busca da lista de Vendas: cliente, produto, construtora e a pessoa em
+// qualquer papel (corretor, capitão, gerente, diretor, diretor 2). Usa o nome
+// gravado na venda e também o nome atual do cadastro pelo número (id manda).
+const VENDA_PAPEIS_BUSCA=['corretor','capitao','gerente','diretor','diretor2'];
+function vendaTextosBusca(v){
+  if(!v) return [];
+  const textos=[v.cliente,v.prop1,v.prop2,v.produto,v.construtora];
+  VENDA_PAPEIS_BUSCA.forEach(campo=>{
+    textos.push(v[campo]);
+    const u=campo==='corretor'
+      ? getUsuarioCorretorDaVenda(v,{permitirAproximado:false})
+      : usuarioPorIdCadastro(vendaVinculoId(v,campo));
+    if(u) textos.push(u.nome);
+  });
+  return textos.filter(t=>t!=null&&String(t).trim()!=='');
+}
+function vendaBateBusca(v,busca){
+  const q=normalizarTextoBusca(busca);
+  if(!q) return true;
+  return vendaTextosBusca(v).some(t=>normalizarTextoBusca(t).includes(q));
+}
 function renderVList(){
   let l=aplicarFiltroPendencia(aplicarFiltroSituacao(vendasU(VENDAS)));
   l=l.filter(vendaPassaFiltroEtapa);
   const q=(document.getElementById('vsearch')||{value:''}).value.toLowerCase();
-  if(q) l=l.filter(v=>v.cliente.toLowerCase().includes(q)||v.produto.toLowerCase().includes(q)||v.construtora.toLowerCase().includes(q)||v.corretor.toLowerCase().includes(q));
+  if(q.trim()) l=l.filter(v=>vendaBateBusca(v,q));
   const vfMes=document.getElementById('vf-mes')?.value;
   const vfConst=document.getElementById('vf-construtora')?.value;
   const vfEq=document.getElementById('vf-equipe')?.value;
