@@ -9236,3 +9236,9 @@ tr:hover td{
   .btn-vcad{padding:5px 8px;}
 }
 select.vcad-select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23C99A2E' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px;}
+
+/* CRM (privado, em construção) */
+.crm-vazio{max-width:560px;margin:48px auto;padding:32px;border:1px solid var(--bd);border-radius:14px;background:var(--bg2);text-align:center;}
+.crm-vazio h2{margin:12px 0 8px;font-size:20px;}
+.crm-vazio p{margin:0;color:var(--ts);line-height:1.5;}
+.crm-vazio-tag{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(220,38,38,.08);color:#b91c1c;}

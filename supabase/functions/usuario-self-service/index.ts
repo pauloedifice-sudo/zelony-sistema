@@ -2759,6 +2759,43 @@ async function fpPluggyAcaoItem(req: Request, body: Record<string, unknown>) {
   return jsonResponse({ ok: true });
 }
 
+// ===================== CRM (crm_*) =====================
+// Módulo em construção. Só quem está em crm_acessos (por id do usuário)
+// enxerga; o perfil não basta (há vários Diretores e Donos). Toda action
+// crm_* nova tem que passar por authorizeCrm antes de tocar em dados.
+
+type CrmAuth = { supabase: ReturnType<typeof createServiceClient>; usuario: UsuarioRow };
+
+async function crmTemAcesso(supabase: ReturnType<typeof createServiceClient>, usuarioId: number) {
+  if (!Number.isFinite(usuarioId) || usuarioId <= 0) return false;
+  const { data, error } = await supabase.from("crm_acessos").select("usuario_id").eq("usuario_id", usuarioId).maybeSingle();
+  if (error) throw error;
+  return !!data;
+}
+
+// deno-lint-ignore no-unused-vars
+async function authorizeCrm(req: Request): Promise<CrmAuth | { response: Response }> {
+  const supabase = createServiceClient();
+  const auth = await requireAuthenticatedUsuario(req, supabase);
+  if ("response" in auth) return auth;
+  if (!(await crmTemAcesso(supabase, Number(auth.usuario.id)))) {
+    return { response: jsonResponse({ error: "Módulo não disponível." }, { status: 403 }) };
+  }
+  return auth as CrmAuth;
+}
+
+async function crmAcesso(req: Request) {
+  const supabase = createServiceClient();
+  const auth = await requireAuthenticatedUsuario(req, supabase);
+  if ("response" in auth) return jsonResponse({ ok: true, permitido: false });
+  try {
+    return jsonResponse({ ok: true, permitido: await crmTemAcesso(supabase, Number(auth.usuario.id)) });
+  } catch (_erro) {
+    // Em qualquer falha (ex.: tabela ainda não criada) a resposta é "não".
+    return jsonResponse({ ok: true, permitido: false });
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -2771,6 +2808,10 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const action = String(body?.action || "").trim().toLowerCase();
+
+    if (action === "crm_acesso") {
+      return await crmAcesso(req);
+    }
 
     if (action === "fp_acesso") {
       return await fpAcesso(req);
