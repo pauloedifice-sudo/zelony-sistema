@@ -342,6 +342,7 @@ function renderizarModulosBaseApp(){
   if(typeof catoPreCarregar==='function') catoPreCarregar();
   if(typeof zManterServidorProtegidoAcordado==='function') zManterServidorProtegidoAcordado();
   if(typeof pfVerificarAcesso==='function'&&!pfPodeAcessar()) pfVerificarAcesso();
+  if(typeof crmVerificarAcesso==='function'&&!crmPodeAcessar()) crmVerificarAcesso();
   if(!document.getElementById('mod-conta-ato')?.classList.contains('hidden')&&typeof renderContaAto==='function') renderContaAto();
   if(!document.getElementById('mod-dashboard')?.classList.contains('hidden')&&typeof renderDashboard==='function') renderDashboard();
   if(!document.getElementById('mod-rh')?.classList.contains('hidden')&&typeof renderRhDashboard==='function') renderRhDashboard();
@@ -532,6 +533,7 @@ function usuarioSelfServiceLimparSessao(){
   if(typeof atoResetarCargaProtegida==='function') atoResetarCargaProtegida();
   if(typeof catoResetarCargaProtegida==='function') catoResetarCargaProtegida();
   if(typeof pfLimpar==='function') pfLimpar();
+  if(typeof crmLimpar==='function') crmLimpar();
 }
 
 async function usuarioSelfServiceEncerrarSessao(){
