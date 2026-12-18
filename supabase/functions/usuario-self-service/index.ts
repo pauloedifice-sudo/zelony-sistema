@@ -2773,7 +2773,6 @@ async function crmTemAcesso(supabase: ReturnType<typeof createServiceClient>, us
   return !!data;
 }
 
-// deno-lint-ignore no-unused-vars
 async function authorizeCrm(req: Request): Promise<CrmAuth | { response: Response }> {
   const supabase = createServiceClient();
   const auth = await requireAuthenticatedUsuario(req, supabase);
@@ -2789,11 +2788,384 @@ async function crmAcesso(req: Request) {
   const auth = await requireAuthenticatedUsuario(req, supabase);
   if ("response" in auth) return jsonResponse({ ok: true, permitido: false });
   try {
-    return jsonResponse({ ok: true, permitido: await crmTemAcesso(supabase, Number(auth.usuario.id)) });
+    const permitido = await crmTemAcesso(supabase, Number(auth.usuario.id));
+    const config = permitido && ["dono", "diretor"].includes(normalizeProfile(auth.usuario.perfil));
+    return jsonResponse({ ok: true, permitido, config });
   } catch (_erro) {
     // Em qualquer falha (ex.: tabela ainda não criada) a resposta é "não".
     return jsonResponse({ ok: true, permitido: false });
   }
+}
+
+// ---------- CRM etapa 1: leads, funil, histórico e configuração ----------
+// Regras de quem vê o quê (valem depois que o CRM for liberado para outros):
+// gestor (dono, diretor, gerente) vê e mexe em todos os leads; os demais só
+// nos leads em que são o corretor. Configuração: só dono e diretor.
+
+const CRM_LIMITE_PAGINA = 1000;
+const CRM_LIMITE_LEADS = 20000;
+const CRM_CAMPOS_LEAD = "id,nome,telefone,email,origem,campanha,interesse,valor,temperatura,etapa_id,corretor_id,proxima_acao,proxima_acao_tipo,proxima_acao_em,motivo_perda_id,observacao,etapa_desde,ultima_interacao_em,criado_em,atualizado_em";
+const CRM_TIPOS_ACAO = ["ligar", "whatsapp", "visita", "documento", "outro"];
+const CRM_TEMPERATURAS = ["quente", "morno", "frio"];
+
+type CrmCtx = CrmAuth & { gestor: boolean; config: boolean; eu: number };
+
+function crmContexto(auth: CrmAuth): CrmCtx {
+  const perfil = normalizeProfile(auth.usuario.perfil);
+  return {
+    ...auth,
+    eu: Number(auth.usuario.id),
+    gestor: ["dono", "diretor", "gerente"].includes(perfil),
+    config: ["dono", "diretor"].includes(perfil),
+  };
+}
+
+async function crmAuth(req: Request): Promise<CrmCtx | { response: Response }> {
+  const auth = await authorizeCrm(req);
+  if ("response" in auth) return auth;
+  return crmContexto(auth);
+}
+
+function crmTexto(v: unknown, max = 160) {
+  const t = normalizeText(v, max);
+  return t ? t : null;
+}
+
+function crmSoDigitos(v: unknown) {
+  return String(v || "").replace(/\D+/g, "").slice(0, 20);
+}
+
+function crmIdNum(v: unknown) {
+  const n = Number(v);
+  return Number.isInteger(n) && n > 0 ? n : 0;
+}
+
+function crmDataHora(v: unknown) {
+  if (v === null || v === undefined || v === "") return null;
+  const d = new Date(String(v));
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
+async function crmLerPaginado(montar: (de: number, ate: number) => PromiseLike<{ data: unknown[] | null; error: unknown }>, limite = CRM_LIMITE_LEADS) {
+  const tudo: unknown[] = [];
+  for (let de = 0; de < limite; de += CRM_LIMITE_PAGINA) {
+    const { data, error } = await montar(de, de + CRM_LIMITE_PAGINA - 1);
+    if (error) throw error;
+    const linhas = data || [];
+    tudo.push(...linhas);
+    if (linhas.length < CRM_LIMITE_PAGINA) break;
+  }
+  return tudo;
+}
+
+async function crmEtapas(sb: CrmCtx["supabase"]) {
+  const { data, error } = await sb.from("crm_etapas").select("id,nome,cor,tipo,ordem,expira_regra,expira_minutos,ativa").order("ordem").order("id");
+  if (error) throw error;
+  return (data || []) as Array<Record<string, unknown>>;
+}
+
+async function crmLeadVisivel(ctx: CrmCtx, leadId: number) {
+  if (!leadId) return null;
+  const { data, error } = await ctx.supabase.from("crm_leads").select(CRM_CAMPOS_LEAD).eq("id", leadId).maybeSingle();
+  if (error) throw error;
+  if (!data) return null;
+  if (!ctx.gestor && Number(data.corretor_id) !== ctx.eu) return null;
+  return data as Record<string, unknown>;
+}
+
+async function crmEvento(ctx: CrmCtx, leadId: number, tipo: string, texto: string | null) {
+  const { error } = await ctx.supabase.from("crm_eventos").insert({ lead_id: leadId, usuario_id: ctx.eu, tipo, texto: texto ? texto.slice(0, 1000) : null });
+  if (error) throw error;
+}
+
+async function crmCarregar(req: Request) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const sb = ctx.supabase;
+  const etapas = await crmEtapas(sb);
+  // O funil traz só leads em etapas de andamento e vendas dos últimos 90
+  // dias. Perdidos ficam na aba Descartados e são buscados à parte.
+  const abertas = etapas.filter((e) => e.tipo === "andamento").map((e) => Number(e.id));
+  const ganhas = etapas.filter((e) => e.tipo === "ganho").map((e) => Number(e.id));
+  const desde = new Date(Date.now() - 90 * 86400000).toISOString();
+  const filtro = (q: any) => ctx.gestor ? q : q.eq("corretor_id", ctx.eu);
+  const leads = [
+    ...(abertas.length ? await crmLerPaginado((de, ate) => filtro(sb.from("crm_leads").select(CRM_CAMPOS_LEAD).in("etapa_id", abertas)).order("id").range(de, ate)) : []),
+    ...(ganhas.length ? await crmLerPaginado((de, ate) => filtro(sb.from("crm_leads").select(CRM_CAMPOS_LEAD).in("etapa_id", ganhas).gte("etapa_desde", desde)).order("id").range(de, ate)) : []),
+  ];
+  const { data: motivos, error: em } = await sb.from("crm_motivos_perda").select("id,nome,ordem,ativo").order("ordem").order("id");
+  if (em) throw em;
+  const { data: usuarios, error: eu } = await sb.from("usuarios").select("id,nome,perfil,status").order("nome");
+  if (eu) throw eu;
+  const corretores = (usuarios || [])
+    .filter((u) => isUsuarioAtivo(u.status))
+    .map((u) => ({ id: u.id, nome: u.nome, perfil: u.perfil }));
+  return jsonResponse({
+    ok: true,
+    agora: new Date().toISOString(),
+    eu: { id: ctx.eu, nome: ctx.usuario.nome, gestor: ctx.gestor, config: ctx.config },
+    etapas, motivos: motivos || [], corretores, leads,
+  });
+}
+
+async function crmDescartados(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const etapas = await crmEtapas(ctx.supabase);
+  const perdidas = etapas.filter((e) => e.tipo === "perdido").map((e) => Number(e.id));
+  if (!perdidas.length) return jsonResponse({ ok: true, leads: [], total: 0 });
+  const pagina = Math.max(1, Math.min(1000, Number(body.pagina) || 1));
+  let q = ctx.supabase.from("crm_leads").select(CRM_CAMPOS_LEAD, { count: "exact" }).in("etapa_id", perdidas);
+  if (!ctx.gestor) q = q.eq("corretor_id", ctx.eu);
+  const { data, error, count } = await q.order("etapa_desde", { ascending: false }).range((pagina - 1) * 50, pagina * 50 - 1);
+  if (error) throw error;
+  return jsonResponse({ ok: true, leads: data || [], total: count || 0, pagina });
+}
+
+async function crmHistorico(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const lead = await crmLeadVisivel(ctx, crmIdNum(body.lead_id));
+  if (!lead) return jsonResponse({ error: "Lead não encontrado." }, { status: 404 });
+  const { data, error } = await ctx.supabase.from("crm_eventos").select("id,tipo,texto,usuario_id,criado_em").eq("lead_id", lead.id).order("criado_em", { ascending: false }).limit(200);
+  if (error) throw error;
+  return jsonResponse({ ok: true, lead, eventos: data || [] });
+}
+
+async function crmSalvarLead(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const sb = ctx.supabase;
+  const l = (body.lead || {}) as Record<string, unknown>;
+  const id = crmIdNum(l.id);
+  const nome = normalizeText(l.nome, 120);
+  if (!nome) return jsonResponse({ error: "Informe o nome do lead." }, { status: 400 });
+  const telefone = crmSoDigitos(l.telefone);
+  const email = crmTexto(l.email, 160);
+  if (!telefone && !email) return jsonResponse({ error: "Informe o telefone ou o e-mail." }, { status: 400 });
+  const valorNum = l.valor === null || l.valor === undefined || l.valor === "" ? null : Number(l.valor);
+  if (valorNum !== null && (!Number.isFinite(valorNum) || valorNum < 0)) return jsonResponse({ error: "Valor inválido." }, { status: 400 });
+  const temperatura = CRM_TEMPERATURAS.includes(String(l.temperatura)) ? String(l.temperatura) : "morno";
+  const campos: Record<string, unknown> = {
+    nome, telefone: telefone || null, email,
+    origem: crmTexto(l.origem, 60) || "Manual",
+    campanha: crmTexto(l.campanha, 120),
+    interesse: crmTexto(l.interesse, 160),
+    valor: valorNum,
+    temperatura,
+    observacao: crmTexto(l.observacao, 1000),
+    atualizado_em: new Date().toISOString(),
+  };
+  // Só gestor escolhe/troca o corretor; corretor cria sempre para si.
+  let corretor = ctx.gestor ? (crmIdNum(l.corretor_id) || null) : ctx.eu;
+  if (id) {
+    const atual = await crmLeadVisivel(ctx, id);
+    if (!atual) return jsonResponse({ error: "Lead não encontrado." }, { status: 404 });
+    if (!ctx.gestor) corretor = Number(atual.corretor_id) || ctx.eu;
+    campos.corretor_id = corretor;
+    const { error } = await sb.from("crm_leads").update(campos).eq("id", id);
+    if (error) throw error;
+    await crmEvento(ctx, id, Number(atual.corretor_id) !== Number(corretor) ? "transferido" : "editado", Number(atual.corretor_id) !== Number(corretor) ? "Lead transferido" : "Dados atualizados");
+    return jsonResponse({ ok: true, id });
+  }
+  // Lead novo: avisa se o telefone já existe (a pessoa decide se cria mesmo assim).
+  if (telefone && body.forcar !== true) {
+    const { data: dup, error: ed } = await sb.from("crm_leads").select("id,nome,corretor_id").eq("telefone", telefone).limit(1);
+    if (ed) throw ed;
+    if (dup && dup.length) {
+      const visivel = ctx.gestor || Number(dup[0].corretor_id) === ctx.eu;
+      return jsonResponse({ ok: true, duplicado: true, nome: visivel ? dup[0].nome : null });
+    }
+  }
+  const etapas = await crmEtapas(sb);
+  const pedida = crmIdNum(l.etapa_id);
+  const etapa = etapas.find((e) => Number(e.id) === pedida && e.ativa && e.tipo === "andamento") || etapas.find((e) => e.ativa && e.tipo === "andamento");
+  if (!etapa) return jsonResponse({ error: "Configure ao menos uma etapa em andamento." }, { status: 400 });
+  const agora = new Date().toISOString();
+  const { data, error } = await sb.from("crm_leads").insert({ ...campos, corretor_id: corretor, etapa_id: etapa.id, criado_por: ctx.eu, etapa_desde: agora, ultima_interacao_em: agora }).select("id").single();
+  if (error) throw error;
+  await crmEvento(ctx, Number(data.id), "criado", "Lead cadastrado · origem " + campos.origem);
+  return jsonResponse({ ok: true, id: data.id });
+}
+
+async function crmMoverLead(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const lead = await crmLeadVisivel(ctx, crmIdNum(body.lead_id));
+  if (!lead) return jsonResponse({ error: "Lead não encontrado." }, { status: 404 });
+  const etapas = await crmEtapas(ctx.supabase);
+  const destino = etapas.find((e) => Number(e.id) === crmIdNum(body.etapa_id) && e.ativa);
+  if (!destino) return jsonResponse({ error: "Etapa inválida." }, { status: 400 });
+  if (Number(destino.id) === Number(lead.etapa_id)) return jsonResponse({ ok: true });
+  const motivo = crmIdNum(body.motivo_perda_id) || null;
+  if (destino.tipo === "perdido" && !motivo) return jsonResponse({ error: "Escolha o motivo da perda." }, { status: 400 });
+  const agora = new Date().toISOString();
+  const { error } = await ctx.supabase.from("crm_leads").update({
+    etapa_id: destino.id, etapa_desde: agora, ultima_interacao_em: agora, atualizado_em: agora,
+    motivo_perda_id: destino.tipo === "perdido" ? motivo : null,
+  }).eq("id", lead.id);
+  if (error) throw error;
+  const origem = etapas.find((e) => Number(e.id) === Number(lead.etapa_id));
+  let texto = `${origem ? origem.nome : "?"} → ${destino.nome}`;
+  if (destino.tipo === "perdido") {
+    const { data: m } = await ctx.supabase.from("crm_motivos_perda").select("nome").eq("id", motivo).maybeSingle();
+    texto += " · " + (m?.nome || "motivo");
+    const obs = crmTexto(body.observacao, 500);
+    if (obs) texto += " · " + obs;
+  }
+  await crmEvento(ctx, Number(lead.id), destino.tipo === "perdido" ? "perdido" : "etapa", texto);
+  return jsonResponse({ ok: true });
+}
+
+async function crmAcao(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const lead = await crmLeadVisivel(ctx, crmIdNum(body.lead_id));
+  if (!lead) return jsonResponse({ error: "Lead não encontrado." }, { status: 404 });
+  const agora = new Date().toISOString();
+  const concluir = body.concluir === true;
+  const nota = crmTexto(body.nota, 1000);
+  if (concluir && lead.proxima_acao) await crmEvento(ctx, Number(lead.id), "acao_concluida", String(lead.proxima_acao) + (nota ? " · " + nota : ""));
+  else if (nota) await crmEvento(ctx, Number(lead.id), "nota", nota);
+  const texto = crmTexto(body.texto, 160);
+  const campos: Record<string, unknown> = { ultima_interacao_em: agora, atualizado_em: agora };
+  if (texto) {
+    const tipo = CRM_TIPOS_ACAO.includes(String(body.tipo)) ? String(body.tipo) : "outro";
+    const em = crmDataHora(body.em);
+    if (em === undefined || em === null) return jsonResponse({ error: "Informe a data e a hora da próxima ação." }, { status: 400 });
+    Object.assign(campos, { proxima_acao: texto, proxima_acao_tipo: tipo, proxima_acao_em: em });
+    await crmEvento(ctx, Number(lead.id), "acao", `${texto} · ${em}`);
+  } else if (concluir) {
+    Object.assign(campos, { proxima_acao: null, proxima_acao_tipo: null, proxima_acao_em: null });
+  }
+  const { error } = await ctx.supabase.from("crm_leads").update(campos).eq("id", lead.id);
+  if (error) throw error;
+  return jsonResponse({ ok: true });
+}
+
+async function crmNota(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const lead = await crmLeadVisivel(ctx, crmIdNum(body.lead_id));
+  if (!lead) return jsonResponse({ error: "Lead não encontrado." }, { status: 404 });
+  const texto = crmTexto(body.texto, 1000);
+  if (!texto) return jsonResponse({ error: "Escreva a anotação." }, { status: 400 });
+  await crmEvento(ctx, Number(lead.id), "nota", texto);
+  const agora = new Date().toISOString();
+  const { error } = await ctx.supabase.from("crm_leads").update({ ultima_interacao_em: agora, atualizado_em: agora }).eq("id", lead.id);
+  if (error) throw error;
+  return jsonResponse({ ok: true });
+}
+
+async function crmTransferir(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  if (!ctx.gestor) return jsonResponse({ error: "Só gestores transferem leads." }, { status: 403 });
+  const ids = Array.isArray(body.ids) ? [...new Set(body.ids.map(crmIdNum).filter(Boolean))].slice(0, 500) : [];
+  const corretor = crmIdNum(body.corretor_id);
+  if (!ids.length || !corretor) return jsonResponse({ error: "Escolha os leads e o corretor." }, { status: 400 });
+  const { data: u, error: eu } = await ctx.supabase.from("usuarios").select("id,nome,status").eq("id", corretor).maybeSingle();
+  if (eu) throw eu;
+  if (!u || !isUsuarioAtivo(u.status)) return jsonResponse({ error: "Corretor inválido." }, { status: 400 });
+  const agora = new Date().toISOString();
+  const { error } = await ctx.supabase.from("crm_leads").update({ corretor_id: corretor, atualizado_em: agora }).in("id", ids);
+  if (error) throw error;
+  const { error: ee } = await ctx.supabase.from("crm_eventos").insert(ids.map((id) => ({ lead_id: id, usuario_id: ctx.eu, tipo: "transferido", texto: "Transferido para " + u.nome })));
+  if (ee) throw ee;
+  return jsonResponse({ ok: true, total: ids.length });
+}
+
+async function crmConfigSalvar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  if (!ctx.config) return jsonResponse({ error: "Só Dono e Diretor alteram a configuração." }, { status: 403 });
+  const sb = ctx.supabase;
+  const lista = Array.isArray(body.etapas) ? body.etapas as Array<Record<string, unknown>> : [];
+  if (!lista.length || lista.length > 30) return jsonResponse({ error: "Lista de etapas inválida." }, { status: 400 });
+  const atuais = await crmEtapas(sb);
+  const etapas = lista.map((e, i) => {
+    const regra = ["sem_atualizacao", "apos_acao", "nao_expira"].includes(String(e.expira_regra)) ? String(e.expira_regra) : "sem_atualizacao";
+    const min = regra === "nao_expira" ? null : Math.round(Number(e.expira_minutos));
+    return {
+      id: crmIdNum(e.id) || null,
+      nome: normalizeText(e.nome, 60),
+      cor: /^#[0-9a-fA-F]{6}$/.test(String(e.cor)) ? String(e.cor) : "#C99A2E",
+      tipo: ["andamento", "ganho", "perdido"].includes(String(e.tipo)) ? String(e.tipo) : "andamento",
+      ordem: i + 1,
+      expira_regra: regra,
+      expira_minutos: min,
+      ativa: e.ativa !== false,
+    };
+  });
+  if (etapas.some((e) => !e.nome)) return jsonResponse({ error: "Toda etapa precisa de nome." }, { status: 400 });
+  if (etapas.some((e) => e.expira_regra !== "nao_expira" && !(Number(e.expira_minutos) >= 5 && Number(e.expira_minutos) <= 525600))) {
+    return jsonResponse({ error: "Tempo de expiração inválido (mínimo 5 minutos)." }, { status: 400 });
+  }
+  if (etapas.some((e) => e.id && !atuais.some((a) => Number(a.id) === e.id))) return jsonResponse({ error: "Etapa desconhecida." }, { status: 400 });
+  const ativas = etapas.filter((e) => e.ativa);
+  if (!ativas.some((e) => e.tipo === "andamento")) return jsonResponse({ error: "Deixe ao menos uma etapa em andamento ativa." }, { status: 400 });
+  if (ativas.filter((e) => e.tipo === "ganho").length !== 1) return jsonResponse({ error: "Deixe exatamente uma etapa ativa do tipo Ganho (venda)." }, { status: 400 });
+  if (ativas.filter((e) => e.tipo === "perdido").length !== 1) return jsonResponse({ error: "Deixe exatamente uma etapa ativa do tipo Perdido." }, { status: 400 });
+  // Etapa que sai do funil (desativada) com leads: precisa dizer para onde vão.
+  const mover = (body.mover || {}) as Record<string, unknown>;
+  for (const e of etapas.filter((x) => x.id && !x.ativa)) {
+    const antes = atuais.find((a) => Number(a.id) === e.id);
+    if (!antes?.ativa) continue;
+    const { count, error } = await sb.from("crm_leads").select("id", { count: "exact", head: true }).eq("etapa_id", e.id);
+    if (error) throw error;
+    if (!count) continue;
+    const destinoId = crmIdNum(mover[String(e.id)]);
+    const destino = etapas.find((x) => x.id === destinoId && x.ativa);
+    if (!destino) return jsonResponse({ error: `A etapa "${e.nome}" tem ${count} lead(s). Escolha para qual etapa eles vão.`, precisa_mover: e.id, leads: count }, { status: 400 });
+  }
+  const agora = new Date().toISOString();
+  for (const e of etapas) {
+    const { id, ...campos } = e;
+    if (id) {
+      const { error } = await sb.from("crm_etapas").update({ ...campos, atualizado_em: agora }).eq("id", id);
+      if (error) throw error;
+    } else {
+      const { error } = await sb.from("crm_etapas").insert(campos);
+      if (error) throw error;
+    }
+  }
+  for (const [de, para] of Object.entries(mover)) {
+    const a = crmIdNum(de), b = crmIdNum(para);
+    const e = etapas.find((x) => x.id === a);
+    if (!a || !b || !e || e.ativa) continue;
+    const { error } = await sb.from("crm_leads").update({ etapa_id: b, etapa_desde: agora, atualizado_em: agora }).eq("etapa_id", a);
+    if (error) throw error;
+  }
+  // Motivos de perda.
+  const motivos = Array.isArray(body.motivos) ? (body.motivos as Array<Record<string, unknown>>).slice(0, 60) : null;
+  if (motivos) {
+    const { data: ma, error: em } = await sb.from("crm_motivos_perda").select("id");
+    if (em) throw em;
+    const existentes = new Set((ma || []).map((m) => Number(m.id)));
+    const mantidos = new Set<number>();
+    let ordem = 0;
+    for (const m of motivos) {
+      const nome = normalizeText(m.nome, 80);
+      if (!nome) continue;
+      ordem++;
+      const id = crmIdNum(m.id);
+      if (id && existentes.has(id)) {
+        mantidos.add(id);
+        const { error } = await sb.from("crm_motivos_perda").update({ nome, ordem, ativo: true }).eq("id", id);
+        if (error) throw error;
+      } else {
+        const { error } = await sb.from("crm_motivos_perda").insert({ nome, ordem, ativo: true });
+        if (error) throw error;
+      }
+    }
+    // Removidos viram inativos (leads antigos continuam com o motivo).
+    const sair = [...existentes].filter((id) => !mantidos.has(id));
+    if (sair.length) {
+      const { error } = await sb.from("crm_motivos_perda").update({ ativo: false }).in("id", sair);
+      if (error) throw error;
+    }
+  }
+  return jsonResponse({ ok: true });
 }
 
 Deno.serve(async (req) => {
@@ -2811,6 +3183,42 @@ Deno.serve(async (req) => {
 
     if (action === "crm_acesso") {
       return await crmAcesso(req);
+    }
+
+    if (action === "crm_carregar") {
+      return await crmCarregar(req);
+    }
+
+    if (action === "crm_descartados") {
+      return await crmDescartados(req, body);
+    }
+
+    if (action === "crm_historico") {
+      return await crmHistorico(req, body);
+    }
+
+    if (action === "crm_salvar_lead") {
+      return await crmSalvarLead(req, body);
+    }
+
+    if (action === "crm_mover_lead") {
+      return await crmMoverLead(req, body);
+    }
+
+    if (action === "crm_acao") {
+      return await crmAcao(req, body);
+    }
+
+    if (action === "crm_nota") {
+      return await crmNota(req, body);
+    }
+
+    if (action === "crm_transferir") {
+      return await crmTransferir(req, body);
+    }
+
+    if (action === "crm_config_salvar") {
+      return await crmConfigSalvar(req, body);
     }
 
     if (action === "fp_acesso") {

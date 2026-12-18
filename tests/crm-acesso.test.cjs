@@ -71,3 +71,72 @@ test('setMod bloqueia o CRM sem permissão e a função confere o id em crm_aces
   assert.match(sql, /revoke all on public\.crm_acessos from anon, authenticated/);
   assert.doesNotMatch(sql, /create policy/i);
 });
+
+function puro() {
+  const ctx = { console, document: undefined, Date };
+  vm.createContext(ctx);
+  vm.runInContext(ler('js/crm.js'), ctx);
+  return ctx;
+}
+
+const H = 3600000;
+const AGORA = Date.parse('2026-12-18T15:00:00-03:00');
+const ETAPAS = [
+  { id: 1, nome: 'Novo', tipo: 'andamento', ordem: 1, expira_regra: 'sem_atualizacao', expira_minutos: 30, ativa: true },
+  { id: 2, nome: 'Em contato', tipo: 'andamento', ordem: 2, expira_regra: 'sem_atualizacao', expira_minutos: 2880, ativa: true },
+  { id: 3, nome: 'Visita', tipo: 'andamento', ordem: 3, expira_regra: 'apos_acao', expira_minutos: 1440, ativa: true },
+  { id: 5, nome: 'Venda', tipo: 'ganho', ordem: 5, expira_regra: 'nao_expira', expira_minutos: null, ativa: true },
+  { id: 6, nome: 'Perdido', tipo: 'perdido', ordem: 6, expira_regra: 'nao_expira', expira_minutos: null, ativa: true }
+];
+const iso = ms => new Date(ms).toISOString();
+
+test('lead fica vencido pela regra da etapa', () => {
+  const ctx = puro();
+  const novo = { id: 1, etapa_id: 1, ultima_interacao_em: iso(AGORA - 40 * 60000), proxima_acao: null };
+  assert.equal(ctx.crmSituacao(novo, ETAPAS[0], AGORA).vencido, true);
+  const recente = { id: 2, etapa_id: 1, ultima_interacao_em: iso(AGORA - 10 * 60000), proxima_acao: 'Ligar', proxima_acao_em: iso(AGORA + H) };
+  const s = ctx.crmSituacao(recente, ETAPAS[0], AGORA);
+  assert.equal(s.vencido, false); assert.equal(s.semAcao, false); assert.equal(s.atrasada, false);
+  const visita = { id: 3, etapa_id: 3, ultima_interacao_em: iso(AGORA - 50 * H), proxima_acao: 'Visita', proxima_acao_em: iso(AGORA - 2 * H) };
+  const sv = ctx.crmSituacao(visita, ETAPAS[2], AGORA);
+  assert.equal(sv.atrasada, true); assert.equal(sv.vencido, false);
+  assert.equal(ctx.crmSituacao(Object.assign({}, visita, { proxima_acao_em: iso(AGORA - 25 * H) }), ETAPAS[2], AGORA).vencido, true);
+  const venda = { id: 4, etapa_id: 5, ultima_interacao_em: iso(AGORA - 900 * H) };
+  assert.equal(ctx.crmSituacao(venda, ETAPAS[3], AGORA).vencido, false);
+});
+
+test('filtro esconde perdidos, respeita "meu funil" e ordena por urgência', () => {
+  const ctx = puro();
+  const leads = [
+    { id: 1, nome: 'Ana', etapa_id: 2, corretor_id: 7, ultima_interacao_em: iso(AGORA - H), proxima_acao: 'Ligar', proxima_acao_em: iso(AGORA + 5 * H) },
+    { id: 2, nome: 'Bruno', etapa_id: 2, corretor_id: 7, ultima_interacao_em: iso(AGORA - 72 * H), proxima_acao: null },
+    { id: 3, nome: 'Carla', etapa_id: 6, corretor_id: 7, ultima_interacao_em: iso(AGORA) },
+    { id: 4, nome: 'Davi', etapa_id: 1, corretor_id: 9, telefone: '41999887766', ultima_interacao_em: iso(AGORA - 5 * 60000), proxima_acao: null }
+  ];
+  const todos = ctx.crmFiltrar(leads, { etapas: ETAPAS, eu: 7, escopo: 'equipe', busca: '', filtro: '' }, AGORA);
+  assert.deepEqual(Array.from(todos.map(i => i.lead.id)), [2, 4, 1]);
+  const meus = ctx.crmFiltrar(leads, { etapas: ETAPAS, eu: 7, escopo: 'meu', busca: '', filtro: '' }, AGORA);
+  assert.deepEqual(Array.from(meus.map(i => i.lead.id)), [2, 1]);
+  assert.deepEqual(Array.from(ctx.crmFiltrar(leads, { etapas: ETAPAS, eu: 7, escopo: 'equipe', busca: '9988', filtro: '' }, AGORA).map(i => i.lead.id)), [4]);
+  assert.deepEqual(Array.from(ctx.crmFiltrar(leads, { etapas: ETAPAS, eu: 7, escopo: 'equipe', busca: '', filtro: 'vencidos' }, AGORA).map(i => i.lead.id)), [2]);
+});
+
+test('Configurações só abre com CRM liberado e perfil de configuração', () => {
+  const auth = ler('js/auth.js');
+  assert.match(auth, /m === 'configuracoes' && !\(typeof crmPodeAcessar === 'function' && crmPodeAcessar\(\) && crmPodeConfigurar\)/);
+  assert.match(ler('index.html'), /id="sb-configuracoes"[^>]*style="display:none;"/);
+});
+
+test('todas as tabelas crm_* ficam fechadas e toda action crm_* passa pela trava', () => {
+  const sql = ler('supabase/migrations/20261218150000_crm_base_leads.sql');
+  for (const t of ['crm_etapas', 'crm_motivos_perda', 'crm_leads', 'crm_eventos']) assert.match(sql, new RegExp(`alter table public\\.${t} enable row level security`));
+  assert.match(sql, /revoke all on public\.crm_etapas, public\.crm_motivos_perda, public\.crm_leads, public\.crm_eventos from anon, authenticated/);
+  assert.doesNotMatch(sql, /create policy/i);
+  const fn = ler('supabase/functions/usuario-self-service/index.ts');
+  const nomes = [...fn.matchAll(/async function (crm[A-Z]\w*)\(req: Request/g)].map(m => m[1]).filter(n => n !== 'crmAcesso' && n !== 'crmAuth');
+  assert.ok(nomes.length >= 9);
+  for (const n of nomes) {
+    const corpo = fn.slice(fn.indexOf(`async function ${n}(`)).split('\nasync function ')[0];
+    assert.match(corpo, /await crmAuth\(req\)/, n + ' sem trava');
+  }
+});
