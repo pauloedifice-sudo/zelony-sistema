@@ -86,7 +86,7 @@ function forcarDashboardInicial() {
     setMod('dashboard', btnDashboard || undefined);
     return;
   }
-  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento','conta-ato','financas-pessoais','crm']
+  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento','conta-ato','financas-pessoais','crm','configuracoes']
     .forEach(x => document.getElementById('mod-' + x)?.classList.add('hidden'));
   document.getElementById('mod-dashboard')?.classList.remove('hidden');
   document.querySelectorAll('.sb-item').forEach(t => t.classList.remove('active'));
@@ -410,7 +410,7 @@ const modTitles = {
   dashboard:'Dashboard',
   rh:'Dash RH',
   agendamentos:'Agendamentos', envios:'Envios WhatsApp', trein:'Treinamentos', documentos:'Documentos', proc:'Processos Operacionais',
-  usuarios:'Usuários', financeiro:'Financeiro', 'reembolsos-ato':'Reembolsos de ATO', 'conta-ato':'Conta de ATO', 'folha-pagamento':'Folha de Pagamento', 'financas-pessoais':'Finanças pessoais', crm:'CRM'
+  usuarios:'Usuários', financeiro:'Financeiro', 'reembolsos-ato':'Reembolsos de ATO', 'conta-ato':'Conta de ATO', 'folha-pagamento':'Folha de Pagamento', 'financas-pessoais':'Finanças pessoais', crm:'CRM', configuracoes:'Configurações'
 };
 
 function appMobileNavAtivo() {
@@ -471,12 +471,16 @@ function setMod(m, el) {
     if (typeof forcarDashboardInicial === 'function') forcarDashboardInicial();
     return;
   }
+  if (m === 'configuracoes' && !(typeof crmPodeAcessar === 'function' && crmPodeAcessar() && crmPodeConfigurar)) {
+    if (typeof forcarDashboardInicial === 'function') forcarDashboardInicial();
+    return;
+  }
   if (m === 'agendamentos' && !AG_PERFIS_PERMITIDOS_AGENDAMENTOS.includes(role)) {
     showToast(zUiText('🔒'), zUiText('O modulo de Agendamentos esta temporariamente disponivel apenas para o Dono.'));
     return;
   }
   try { localStorage.setItem('zel_ultimo_modulo', m); } catch (e) {}
-  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento','conta-ato','financas-pessoais','crm']
+  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento','conta-ato','financas-pessoais','crm','configuracoes']
     .forEach(x => document.getElementById('mod-' + x).classList.add('hidden'));
   document.getElementById('mod-' + m).classList.remove('hidden');
   document.querySelectorAll('.sb-item').forEach(t => t.classList.remove('active'));
@@ -505,6 +509,7 @@ function setMod(m, el) {
   if (m === 'conta-ato' && typeof renderContaAto === 'function') renderContaAto();
   if (m === 'financas-pessoais' && typeof pfAoAbrirModulo === 'function') pfAoAbrirModulo();
   if (m === 'crm' && typeof crmAoAbrirModulo === 'function') crmAoAbrirModulo();
+  if (m === 'configuracoes' && typeof configuracoesAoAbrirModulo === 'function') configuracoesAoAbrirModulo();
 }
 
 // BIND DE EVENTOS DO LOGIN
