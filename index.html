@@ -8,6 +8,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <!-- CSS modular -->
 <link rel="stylesheet" href="css/styles.css?v=20261219.7">
+<meta name="theme-color" content="#0B0B0B">
+<!-- Tema claro/escuro: precisa vir logo depois do CSS para não piscar -->
+<script src="js/tema.js?v=20261219.7"></script>
 </head>
 <body>
 <body>
@@ -423,6 +426,7 @@
     <div class="tb-logo">ZELONY <small>Imóveis</small></div>
   </div>
   <div class="tb-right">
+    <div data-z-tema-toggle></div>
     <!-- Info do usuÃ¡rio logado -->
     <div id="tb-user-info" class="tb-user-chip" style="display:flex;align-items:center;gap:7px;background:var(--gold-bg);border:1px solid var(--gold-bd);border-radius:7px;padding:4px 12px;cursor:default;">
       <span id="tb-user-avatar" style="width:22px;height:22px;border-radius:50%;background:var(--gold);display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#fff;flex-shrink:0;"></span>
