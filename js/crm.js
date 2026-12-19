@@ -40,7 +40,8 @@ let crmSel = new Set();
 let crmLead = null;      // { id, eventos, carregando }
 let crmModal = null;     // { tipo, ... }
 let crmDesc = { leads: [], total: 0, pagina: 1, carregando: false, carregado: false };
-let crmDescF = { de: '', ate: '', motivo: 0, origem: '' }; // filtros do relatório de descartados
+let crmDescF = { de: '', ate: '', motivo: 0, origem: '', busca: '' }; // filtros do relatório de descartados
+let crmBG = { termo: '', res: [], carregando: false, aberto: false, local: false, seq: 0 }; // busca geral de leads
 let crmDescExportando = false;
 let crmArrastando = 0;
 let crmCfg = null;       // rascunho da configuração
@@ -152,7 +153,8 @@ function crmLimpar() {
   crmSel = new Set();
   crmCfg = null;
   crmDesc = { leads: [], total: 0, pagina: 1, carregando: false, carregado: false };
-  crmDescF = { de: '', ate: '', motivo: 0, origem: '' };
+  crmDescF = { de: '', ate: '', motivo: 0, origem: '', busca: '' };
+  crmBG = { termo: '', res: [], carregando: false, aberto: false, local: false, seq: 0 };
   crmConv = { lista: [], carregando: false, carregado: false, sel: 0, msgs: [], msgsCarregando: false, busca: '', etapa: 0, atualizadoEm: 0 };
   crmMsg = { leadId: 0, texto: '' };
   crmImportados = new Set();
@@ -528,14 +530,90 @@ function crmToggleSelTodos(ids) {
 }
 
 function crmDescPayload(extra) {
-  return Object.assign({ de: crmDescF.de || undefined, ate: crmDescF.ate || undefined, motivo_id: crmDescF.motivo || undefined, origem: crmDescF.origem || undefined }, extra || {});
+  return Object.assign({ de: crmDescF.de || undefined, ate: crmDescF.ate || undefined, motivo_id: crmDescF.motivo || undefined, origem: crmDescF.origem || undefined, busca: crmDescF.busca.trim() || undefined }, extra || {});
 }
-function crmDescFiltrando() { return !!(crmDescF.de || crmDescF.ate || crmDescF.motivo || crmDescF.origem); }
+function crmDescFiltrando() { return !!(crmDescF.de || crmDescF.ate || crmDescF.motivo || crmDescF.origem || crmDescF.busca.trim()); }
+// Termo de busca: nome/e-mail sem acento ou só os dígitos do telefone (sem o 55).
+function crmTermoLocal(v) {
+  const t = String(v || '').trim();
+  let d = t.replace(/\D+/g, '');
+  if (d.length >= 12 && d.startsWith('55')) d = d.slice(2);
+  const soNumero = d.length >= 3 && !/[a-zA-ZÀ-ÿ]/.test(t);
+  return { nome: soNumero ? '' : crmSemAcento(t), digitos: soNumero ? d : '' };
+}
+function crmBateTermo(l, termo) {
+  if (termo.digitos) return String(l.telefone || '').replace(/\D+/g, '').includes(termo.digitos);
+  if (termo.nome) return crmSemAcento([l.nome, l.email].join(' ')).includes(termo.nome);
+  return true;
+}
+let crmDescBuscaTimer = null;
+function crmDescSetBusca(v) {
+  crmDescF.busca = String(v || '');
+  clearTimeout(crmDescBuscaTimer);
+  crmDescBuscaTimer = setTimeout(() => crmCarregarDescartados(1), 350);
+}
 function crmDescSetF(campo, valor) {
   crmDescF[campo] = campo === 'motivo' ? Number(valor) || 0 : String(valor || '');
   crmCarregarDescartados(1);
 }
-function crmDescLimparF() { crmDescF = { de: '', ate: '', motivo: 0, origem: '' }; crmCarregarDescartados(1); }
+function crmDescLimparF() { crmDescF = { de: '', ate: '', motivo: 0, origem: '', busca: '' }; crmCarregarDescartados(1); }
+
+// ---------- Busca geral (todos os leads: funil, vendas e descartados) ----------
+let crmBGTimer = null;
+function crmBGLocal(termo) {
+  const vistos = new Set(), res = [];
+  for (const l of [...crmDados.leads, ...crmDesc.leads]) {
+    if (vistos.has(Number(l.id)) || !crmBateTermo(l, termo)) continue;
+    vistos.add(Number(l.id)); res.push(l);
+  }
+  return res.sort((a, b) => String(b.atualizado_em || '').localeCompare(String(a.atualizado_em || ''))).slice(0, 30);
+}
+function crmBGSet(v) {
+  crmBG.termo = String(v || '');
+  crmBG.aberto = true;
+  clearTimeout(crmBGTimer);
+  const termo = crmTermoLocal(crmBG.termo);
+  if (termo.nome.length < 2 && termo.digitos.length < 3) { crmBG.res = []; crmBG.carregando = false; crmBGAtualizarPn(); return; }
+  crmBG.carregando = true; crmBGAtualizarPn();
+  const seq = ++crmBG.seq;
+  crmBGTimer = setTimeout(async () => {
+    let res, local = false;
+    try { res = (await crmInvocar('crm_buscar', { termo: crmBG.termo.trim() })).leads || []; }
+    catch (e) { res = crmBGLocal(termo); local = true; }
+    if (seq !== crmBG.seq) return;
+    crmBG.res = res; crmBG.local = local; crmBG.carregando = false;
+    crmBGAtualizarPn();
+  }, 300);
+}
+function crmBGFechar() { if (!crmBG.aberto) return; crmBG.aberto = false; crmBGAtualizarPn(); }
+function crmBGAbrir(id) {
+  crmBG.aberto = false;
+  crmBGAtualizarPn();
+  crmAbrirLead(id);
+}
+function crmBGListaHtml() {
+  if (!crmBG.aberto) return '';
+  const termo = crmTermoLocal(crmBG.termo);
+  if (termo.nome.length < 2 && termo.digitos.length < 3) return crmBG.termo.trim() ? '<div class="crm-bg-msg">Digite pelo menos 2 letras ou 3 números.</div>' : '';
+  if (crmBG.carregando && !crmBG.res.length) return '<div class="crm-bg-msg">Buscando…</div>';
+  if (!crmBG.res.length) return '<div class="crm-bg-msg">Nenhum lead encontrado.</div>';
+  const itens = crmBG.res.map(l => {
+    const et = crmEtapaDe(l, crmDados.etapas);
+    const tag = !et ? '' : et.tipo === 'perdido' ? '<span class="crm-bg-tag des">Descartado</span>' : et.tipo === 'ganho' ? `<span class="crm-bg-tag gan">${crmEsc(et.nome)}</span>` : `<span class="crm-bg-tag">${crmEsc(et.nome)}</span>`;
+    return `<button type="button" class="crm-bg-it" onmousedown="event.preventDefault()" onclick="crmBGAbrir(${Number(l.id)})"><span class="crm-av">${crmEsc(crmIniciais(l.nome))}</span><span class="crm-bg-tx"><b>${crmEsc(l.nome)}</b><small>${crmEsc([crmTelefoneFmt(l.telefone) || l.email || '', crmNomeCorretor(l.corretor_id)].filter(Boolean).join(' · '))}</small></span>${tag}</button>`;
+  }).join('');
+  return `<div class="crm-bg-l">${itens}</div>${crmBG.local ? '<div class="crm-bg-msg sm">Mostrando só os leads já carregados na tela.</div>' : ''}`;
+}
+function crmBGAtualizarPn() {
+  const pn = crmEl('crm-bg-pn');
+  if (!pn) return;
+  const html = crmBGListaHtml();
+  pn.innerHTML = html;
+  pn.classList.toggle('on', !!html);
+}
+if (typeof document !== 'undefined' && document.addEventListener) {
+  document.addEventListener('mousedown', e => { if (crmBG.aberto && !(e.target.closest && e.target.closest('.crm-bg'))) crmBGFechar(); });
+}
 function crmDataBR(iso) {
   if (!iso) return '';
   const d = new Date(iso);
@@ -561,7 +639,7 @@ async function crmExportarDescartados() {
     const conta = (f) => { const m = new Map(); leads.forEach(l => { const k = f(l); m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
     const pct = n => String(Math.round(n * 1000 / leads.length) / 10).replace('.', ',') + '%';
     const filtros = [crmDescF.de || crmDescF.ate ? 'Período: ' + (crmDescF.de ? crmDescF.de.split('-').reverse().join('/') : 'início') + ' a ' + (crmDescF.ate ? crmDescF.ate.split('-').reverse().join('/') : 'hoje') : 'Período: todos',
-      'Motivo: ' + (crmDescF.motivo ? motivo(crmDescF.motivo) : 'todos'), 'Origem: ' + (crmDescF.origem || 'todas')];
+      'Motivo: ' + (crmDescF.motivo ? motivo(crmDescF.motivo) : 'todos'), 'Origem: ' + (crmDescF.origem || 'todas'), ...(crmDescF.busca.trim() ? ['Busca: ' + crmDescF.busca.trim()] : [])];
     const resumo = [['Relatório de descartados'], ...filtros.map(f => [f]), ['Total', leads.length], [],
       ['Por motivo', 'Leads', '%'], ...conta(l => motivo(l.motivo_perda_id)).map(([k, n]) => [k, n, pct(n)]), [],
       ['Por origem', 'Leads', '%'], ...conta(l => l.origem || 'Sem origem').map(([k, n]) => [k, n, pct(n)])];
@@ -593,7 +671,7 @@ async function crmCarregarDescartados(pagina) {
 
 async function crmAbrirLead(id, silencioso) {
   id = Number(id);
-  const lead = crmDados.leads.find(l => Number(l.id) === id) || crmDesc.leads.find(l => Number(l.id) === id);
+  const lead = crmDados.leads.find(l => Number(l.id) === id) || crmDesc.leads.find(l => Number(l.id) === id) || crmBG.res.find(l => Number(l.id) === id);
   const mesmo = silencioso && crmLead && crmLead.id === id;
   if (!mesmo) crmConversaToda = false;
   crmLead = { id, eventos: mesmo ? crmLead.eventos : [], mensagens: mesmo ? crmLead.mensagens : [], carregando: true, lead: lead || (crmLead && crmLead.lead) };
@@ -1182,15 +1260,17 @@ function renderCrm() {
   const boxTopo = boxAntes ? boxAntes.scrollTop : 0;
   const convBusca = document.activeElement && document.activeElement.id === 'crm-conv-busca';
   const rspBusca = document.activeElement && document.activeElement.id === 'crm-rsp-busca';
+  const bgBusca = document.activeElement && document.activeElement.id === 'crm-bg-in';
+  const descBusca = document.activeElement && document.activeElement.id === 'crm-desc-busca';
   if (crmAba === 'descartados') corpo = crmDescartadosHtml();
   else if (crmAba === 'conversas') corpo = crmConversasHtml(agora);
   else corpo = (visao === 'lista' ? crmListaHtml(itens, agora, gestor) : crmKanbanHtml(itens, agora));
   alvo.innerHTML = `<div class="crm-wrap">
     <div class="crm-top"><div><div class="crm-row"><span class="crm-kick">Comercial</span><span class="crm-priv">Privado · só você vê</span></div><div class="crm-h1">CRM · Leads</div></div>
-      <div class="crm-row"><button class="crm-btn sm crm-wa-bt ${crmWa.status === 'conectado' ? 'on' : ''}" onclick="crmWaAbrir()" title="WhatsApp no CRM">${crmIcone('wa')}${crmWa.status === 'conectado' ? 'WhatsApp conectado' : 'Conectar WhatsApp'}</button><button class="crm-btn sm" onclick="crmCarregar()" title="Atualizar">${crmIcone('refresh')}</button><button class="crm-btn gold" onclick="crmNovoLead()">${crmIcone('plus')}Novo lead</button></div></div>
+      <div class="crm-row"><div class="crm-bg"><label class="crm-search">${crmIcone('search')}<input id="crm-bg-in" placeholder="Buscar lead por nome ou telefone" autocomplete="off" value="${crmEsc(crmBG.termo)}" oninput="crmBGSet(this.value)" onfocus="if(this.value.trim()){crmBG.aberto=true;crmBGAtualizarPn()}" onkeydown="if(event.key==='Escape'){crmBGFechar();this.blur()}"></label><div id="crm-bg-pn" class="crm-bg-pn ${crmBGListaHtml() ? 'on' : ''}">${crmBGListaHtml()}</div></div><button class="crm-btn sm crm-wa-bt ${crmWa.status === 'conectado' ? 'on' : ''}" onclick="crmWaAbrir()" title="WhatsApp no CRM">${crmIcone('wa')}${crmWa.status === 'conectado' ? 'WhatsApp conectado' : 'Conectar WhatsApp'}</button><button class="crm-btn sm" onclick="crmCarregar()" title="Atualizar">${crmIcone('refresh')}</button><button class="crm-btn gold" onclick="crmNovoLead()">${crmIcone('plus')}Novo lead</button></div></div>
     <div class="crm-tabs"><button class="${crmAba === 'leads' ? 'on' : ''}" onclick="crmSetAba('leads')">Leads</button><button class="${crmAba === 'conversas' ? 'on' : ''}" onclick="crmSetAba('conversas')">Conversas${crmConv.carregado && crmConv.lista.filter(c => !c.de_mim).length ? ` <b class="gold">${crmConv.lista.filter(c => !c.de_mim).length}</b>` : ''}</button><button class="${crmAba === 'descartados' ? 'on' : ''}" onclick="crmSetAba('descartados')">Descartados${crmDesc.carregado ? ` <b>${crmDesc.total}</b>` : ''}</button></div>
     ${crmAba === 'leads' ? `<div class="crm-tb">
-      <label class="crm-search">${crmIcone('search')}<input id="crm-busca" placeholder="Buscar nome, telefone ou e-mail" value="${crmEsc(crmBusca)}" oninput="crmSetBusca(this.value)"></label>
+      <label class="crm-search">${crmIcone('search')}<input id="crm-busca" placeholder="Filtrar o funil por nome ou telefone" value="${crmEsc(crmBusca)}" oninput="crmSetBusca(this.value)"></label>
       ${cel && !gestor ? '' : `<div class="crm-seg"><button class="${visao === 'kanban' ? 'on' : ''}" onclick="crmSetVisao('kanban')">${crmIcone('kan')}Kanban</button><button class="${visao === 'lista' ? 'on' : ''}" onclick="crmSetVisao('lista')">${crmIcone('list')}Lista</button></div>`}
       ${gestor ? `<div class="crm-seg"><button class="${escopo === 'meu' ? 'on' : ''}" onclick="crmSetEscopo('meu')">Meu funil</button><button class="${escopo === 'equipe' ? 'on' : ''}" onclick="crmSetEscopo('equipe')">Equipe</button></div>` : ''}
       ${verEquipe ? crmRespHtml(daEquipe) : ''}
@@ -1199,6 +1279,7 @@ function renderCrm() {
     <div class="crm-cnts">${cnt('', c.ativos, 'Ativos', 'acc')}${cnt('vencidos', c.vencidos, 'Vencidos', c.vencidos ? 'al' : '')}${cnt('sem_acao', c.semAcao, 'Sem próxima ação', c.semAcao ? 'warn' : '')}${cnt('hoje', c.hoje, 'Ações hoje')}</div>` : ''}
     ${corpo}
   </div>${crmLead ? crmGavetaHtml(agora) : ''}${crmModal ? crmModalHtml() : ''}`;
+  for (const [ok, id] of [[bgBusca, 'crm-bg-in'], [descBusca, 'crm-desc-busca']]) if (ok) { const el = crmEl(id); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
   if (rspBusca) { const el = crmEl('crm-rsp-busca'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
   if (busca) { const el = crmEl('crm-busca'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
   if (notaFoco) { const el = crmEl('crm-nota-in'); if (el) { el.focus(); el.setSelectionRange(notaFoco[0], notaFoco[1]); el.scrollTop = notaFoco[2]; } }
@@ -1269,11 +1350,15 @@ function crmListaHtml(itens, agora, gestor) {
 function crmDescartadosHtml() {
   if (crmDesc.carregando && !crmDesc.carregado && !crmDescFiltrando()) return '<div class="crm-vazio"><p>Carregando…</p></div>';
   const motivo = id => (crmDados.motivos.find(m => Number(m.id) === Number(id)) || {}).nome || '—';
-  const linhas = crmDesc.leads.map(l => `<tr onclick="crmAbrirLead(${l.id})"><td><div class="crm-who"><div><b>${crmEsc(l.nome)}</b><small>${crmEsc(crmTelefoneFmt(l.telefone) || l.email || '')}</small></div></div></td><td>${crmEsc(motivo(l.motivo_perda_id))}</td><td>${crmEsc(crmNomeCorretor(l.corretor_id))}</td><td>${crmEsc(l.origem || '—')}</td><td class="muted">${crmEsc(crmQuando(l.etapa_desde, crmAgora()))}</td><td class="r"><button class="crm-btn sm" onclick="event.stopPropagation();crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></td></tr>`).join('');
+  const termo = crmTermoLocal(crmDescF.busca);
+  const visiveis = crmDesc.leads.filter(l => crmBateTermo(l, termo));
+  const totalDesc = visiveis.length < crmDesc.leads.length ? visiveis.length : crmDesc.total;
+  const linhas = visiveis.map(l => `<tr onclick="crmAbrirLead(${l.id})"><td><div class="crm-who"><div><b>${crmEsc(l.nome)}</b><small>${crmEsc(crmTelefoneFmt(l.telefone) || l.email || '')}</small></div></div></td><td>${crmEsc(motivo(l.motivo_perda_id))}</td><td>${crmEsc(crmNomeCorretor(l.corretor_id))}</td><td>${crmEsc(l.origem || '—')}</td><td class="muted">${crmEsc(crmQuando(l.etapa_desde, crmAgora()))}</td><td class="r"><button class="crm-btn sm" onclick="event.stopPropagation();crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></td></tr>`).join('');
   const paginas = Math.max(1, Math.ceil(crmDesc.total / 50));
   const origens = [...new Set([...CRM_ORIGENS, ...crmDesc.leads.map(l => l.origem).filter(Boolean), crmDescF.origem].filter(Boolean))];
   const motivosOpc = crmDados.motivos.filter(m => m.ativo !== false || Number(m.id) === crmDescF.motivo);
   const filtros = `<div class="crm-dsf">
+      <label class="crm-search crm-dsf-b">${crmIcone('search')}<input id="crm-desc-busca" placeholder="Buscar descartado por nome ou telefone" autocomplete="off" value="${crmEsc(crmDescF.busca)}" oninput="crmDescSetBusca(this.value)"></label>
       <label class="crm-dsf-c"><span>De</span><input type="date" class="crm-in" value="${crmEsc(crmDescF.de)}" onchange="crmDescSetF('de',this.value)"></label>
       <label class="crm-dsf-c"><span>Até</span><input type="date" class="crm-in" value="${crmEsc(crmDescF.ate)}" onchange="crmDescSetF('ate',this.value)"></label>
       <label class="crm-dsf-c"><span>Motivo</span><select class="crm-in" onchange="crmDescSetF('motivo',this.value)"><option value="0">Todos</option>${motivosOpc.map(m => `<option value="${m.id}" ${Number(m.id) === crmDescF.motivo ? 'selected' : ''}>${crmEsc(m.nome)}</option>`).join('')}</select></label>
@@ -1281,8 +1366,8 @@ function crmDescartadosHtml() {
       ${crmDescFiltrando() ? `<button class="crm-btn sm" onclick="crmDescLimparF()">${crmIcone('x')}Limpar</button>` : ''}
       <button class="crm-btn gold sm crm-dsf-xl" onclick="crmExportarDescartados()" ${crmDescExportando || !crmDesc.total ? 'disabled' : ''}>${crmIcone('down')}${crmDescExportando ? 'Gerando…' : 'Exportar Excel'}</button>
     </div>`;
-  return `${filtros}<div class="crm-tblw"><table class="crm-tbl"><thead><tr><th>Lead</th><th>Motivo do descarte</th><th>Corretor</th><th>Origem</th><th>Descartado em</th><th></th></tr></thead><tbody>${linhas || `<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">${crmDescFiltrando() ? 'Nenhum lead descartado com esses filtros.' : 'Nenhum lead descartado.'}</td></tr>`}</tbody></table></div>
-    <div class="crm-pg"><span>${crmDesc.total} descartado${crmDesc.total === 1 ? '' : 's'}</span><div class="crm-row">${crmDesc.pagina > 1 ? `<button onclick="crmCarregarDescartados(${crmDesc.pagina - 1})">‹</button>` : ''}${paginas > 1 ? `<span class="muted">${crmDesc.pagina} de ${paginas}</span>` : ''}${crmDesc.pagina < paginas ? `<button onclick="crmCarregarDescartados(${crmDesc.pagina + 1})">›</button>` : ''}</div></div>`;
+  return `${filtros}<div class="crm-tblw"><table class="crm-tbl"><thead><tr><th>Lead</th><th>Motivo do descarte</th><th>Corretor</th><th>Origem</th><th>Descartado em</th><th></th></tr></thead><tbody>${linhas || `<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">${crmDescF.busca.trim() ? 'Nenhum descartado com esse nome ou telefone.' : crmDescFiltrando() ? 'Nenhum lead descartado com esses filtros.' : 'Nenhum lead descartado.'}</td></tr>`}</tbody></table></div>
+    <div class="crm-pg"><span>${totalDesc} descartado${totalDesc === 1 ? '' : 's'}${crmDescF.busca.trim() ? ' encontrado' + (totalDesc === 1 ? '' : 's') : ''}</span><div class="crm-row">${crmDesc.pagina > 1 ? `<button onclick="crmCarregarDescartados(${crmDesc.pagina - 1})">‹</button>` : ''}${paginas > 1 ? `<span class="muted">${crmDesc.pagina} de ${paginas}</span>` : ''}${crmDesc.pagina < paginas ? `<button onclick="crmCarregarDescartados(${crmDesc.pagina + 1})">›</button>` : ''}</div></div>`;
 }
 
 function crmEventoIcone(tipo) {

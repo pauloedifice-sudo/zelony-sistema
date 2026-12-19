@@ -2912,6 +2912,34 @@ async function crmCarregar(req: Request) {
   });
 }
 
+// Busca por nome (sem diferenciar maiúsculas) ou por telefone (só dígitos, com ou sem 55).
+function crmTermoBusca(v: unknown) {
+  const t = String(v || "").normalize("NFC").replace(/[%_,()*\\]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+  let d = t.replace(/\D+/g, "");
+  if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
+  const soNumero = d.length >= 3 && !/[a-zA-ZÀ-ÿ]/.test(t);
+  return { nome: soNumero ? "" : t, digitos: soNumero ? d : "" };
+}
+function crmAplicarBusca(q: any, termo: { nome: string; digitos: string }) {
+  if (termo.digitos) return q.ilike("telefone", "%" + termo.digitos + "%");
+  if (termo.nome) return q.or(`nome.ilike.%${termo.nome}%,email.ilike.%${termo.nome}%`);
+  return q;
+}
+
+// Busca geral do CRM: todos os leads (funil, vendas antigas e descartados) que a pessoa pode ver.
+async function crmBuscar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const termo = crmTermoBusca(body.termo);
+  if (termo.nome.length < 2 && termo.digitos.length < 3) return jsonResponse({ ok: true, leads: [] });
+  let q = ctx.supabase.from("crm_leads").select(CRM_CAMPOS_LEAD);
+  if (!ctx.gestor) q = q.eq("corretor_id", ctx.eu);
+  q = crmAplicarBusca(q, termo);
+  const { data, error } = await q.order("atualizado_em", { ascending: false }).limit(30);
+  if (error) throw error;
+  return jsonResponse({ ok: true, leads: data || [] });
+}
+
 async function crmDescartados(req: Request, body: Record<string, unknown>) {
   const ctx = await crmAuth(req);
   if ("response" in ctx) return ctx.response;
@@ -2931,6 +2959,7 @@ async function crmDescartados(req: Request, body: Record<string, unknown>) {
   if (ate) q = q.lte("etapa_desde", ate + "T23:59:59.999-03:00");
   if (motivo) q = q.eq("motivo_perda_id", motivo);
   if (origem) q = q.eq("origem", origem);
+  q = crmAplicarBusca(q, crmTermoBusca(body.busca));
   q = q.order("etapa_desde", { ascending: false });
   const { data, error, count } = exportar ? await q.range(0, 4999) : await q.range((pagina - 1) * 50, pagina * 50 - 1);
   if (error) throw error;
@@ -3476,6 +3505,10 @@ Deno.serve(async (req) => {
 
     if (action === "crm_carregar") {
       return await crmCarregar(req);
+    }
+
+    if (action === "crm_buscar") {
+      return await crmBuscar(req, body);
     }
 
     if (action === "crm_descartados") {
