@@ -140,3 +140,21 @@ test('todas as tabelas crm_* ficam fechadas e toda action crm_* passa pela trava
     assert.match(corpo, /await crmAuth\(req\)/, n + ' sem trava');
   }
 });
+
+test('WhatsApp do CRM: tabelas fechadas, webhook autenticado e só grava lead do corretor', () => {
+  const sql = ler('supabase/migrations/20261219150000_crm_whatsapp.sql');
+  for (const t of ['crm_wa_instancias', 'crm_mensagens']) assert.match(sql, new RegExp(`alter table public\\.${t} enable row level security`));
+  assert.match(sql, /revoke all on public\.crm_wa_instancias, public\.crm_mensagens from anon, authenticated/);
+  assert.doesNotMatch(sql, /create policy/i);
+  const wh = ler('supabase/functions/crm-whatsapp-webhook/index.ts');
+  assert.match(wh, /iguais\(String\(req\.headers\.get\("x-crm-token"\)/);
+  assert.match(wh, /\.eq\("corretor_id", inst\.usuario_id\)\.in\("telefone", variantes\)/);
+  assert.match(ler('supabase/config.toml'), /\[functions\.crm-whatsapp-webhook\]\nverify_jwt = false/);
+  // As variações do número (com/sem 55 e com/sem 9) batem com o telefone do lead.
+  const src = wh.slice(wh.indexOf('export function crmWaVariantes')).split('\n}\n')[0].replace('export ', '') + '\n}';
+  const variantes = new Function(src.replace(/: string/g, '').replace(/new Set<string>\(\)/, 'new Set()') + '\nreturn crmWaVariantes;')();
+  assert.ok(variantes('5541999998888').includes('41999998888'));
+  assert.ok(variantes('554199998888').includes('41999998888'));
+  assert.ok(variantes('41999998888').includes('5541999998888'));
+  assert.deepEqual(variantes('123'), []);
+});

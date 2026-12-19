@@ -2931,7 +2931,9 @@ async function crmHistorico(req: Request, body: Record<string, unknown>) {
   if (!lead) return jsonResponse({ error: "Lead não encontrado." }, { status: 404 });
   const { data, error } = await ctx.supabase.from("crm_eventos").select("id,tipo,texto,usuario_id,criado_em").eq("lead_id", lead.id).order("criado_em", { ascending: false }).limit(200);
   if (error) throw error;
-  return jsonResponse({ ok: true, lead, eventos: data || [] });
+  // Conversa do WhatsApp (últimas 300). Se a tabela ainda não existir, segue sem.
+  const { data: msgs, error: em } = await ctx.supabase.from("crm_mensagens").select("id,de_mim,tipo,texto,arquivo_nome,enviado_em").eq("lead_id", lead.id).order("enviado_em", { ascending: false }).limit(300);
+  return jsonResponse({ ok: true, lead, eventos: data || [], mensagens: em ? [] : (msgs || []).reverse() });
 }
 
 async function crmSalvarLead(req: Request, body: Record<string, unknown>) {
@@ -3057,6 +3059,132 @@ async function crmNota(req: Request, body: Record<string, unknown>) {
   const { error } = await ctx.supabase.from("crm_leads").update({ ultima_interacao_em: agora, atualizado_em: agora }).eq("id", lead.id);
   if (error) throw error;
   return jsonResponse({ ok: true });
+}
+
+// ---------- CRM: WhatsApp do corretor (Evolution API) ----------
+// Cada usuário tem uma instância "zelony-u<id>" na Evolution. Ela manda as
+// mensagens para a função crm-whatsapp-webhook, que confere o x-crm-token
+// (HMAC da instância com a EVOLUTION_API_KEY) e grava só conversas com leads.
+
+const CRM_WA_URL = (Deno.env.get("EVOLUTION_API_URL") || "https://evolution-api-sfg6.srv2291475.hstgr.cloud").replace(/\/+$/, "");
+
+function crmWaInstancia(usuarioId: number) {
+  return "zelony-u" + usuarioId;
+}
+
+async function crmWaToken(instancia: string) {
+  const chave = Deno.env.get("EVOLUTION_API_KEY") || "";
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(chave), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("crm-wa:" + instancia));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function crmWaApi(path: string, init: { method?: string; body?: unknown } = {}) {
+  const chave = Deno.env.get("EVOLUTION_API_KEY") || "";
+  if (!chave) throw new Error("WhatsApp ainda não configurado (falta a chave EVOLUTION_API_KEY no Supabase).");
+  const res = await fetch(CRM_WA_URL + path, {
+    method: init.method || "GET",
+    headers: { apikey: chave, "Content-Type": "application/json" },
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+  });
+  const texto = await res.text();
+  let data: any = null;
+  try { data = texto ? JSON.parse(texto) : null; } catch { data = { message: texto.slice(0, 300) }; }
+  return { ok: res.ok, status: res.status, data };
+}
+
+function crmWaQr(data: any) {
+  const q = data?.qrcode || data;
+  const b64 = q?.base64 ? String(q.base64) : "";
+  return b64 ? (b64.startsWith("data:") ? b64 : "data:image/png;base64," + b64) : null;
+}
+
+async function crmWaWebhookConfig(instancia: string) {
+  const anon = Deno.env.get("SUPABASE_ANON_KEY") || "";
+  const headers: Record<string, string> = { "x-crm-token": await crmWaToken(instancia) };
+  if (anon) { headers.Authorization = "Bearer " + anon; headers.apikey = anon; }
+  return {
+    enabled: true,
+    url: (Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "") + "/functions/v1/crm-whatsapp-webhook",
+    byEvents: false,
+    base64: false,
+    headers,
+    events: ["MESSAGES_UPSERT", "CONNECTION_UPDATE"],
+  };
+}
+
+async function crmWaEstado(ctx: CrmCtx, comQr: boolean) {
+  const { data: row, error } = await ctx.supabase.from("crm_wa_instancias").select("instancia,status,numero,conectado_em").eq("usuario_id", ctx.eu).maybeSingle();
+  if (error) throw error;
+  if (!row) return { status: "desconectado", numero: null, qr: null };
+  const st = await crmWaApi("/instance/connectionState/" + encodeURIComponent(row.instancia));
+  if (!st.ok) {
+    if (st.status === 404) {
+      await ctx.supabase.from("crm_wa_instancias").update({ status: "desconectado", atualizado_em: new Date().toISOString() }).eq("usuario_id", ctx.eu);
+      return { status: "desconectado", numero: null, qr: null };
+    }
+    throw new Error("Servidor do WhatsApp não respondeu (" + st.status + ").");
+  }
+  const estado = String(st.data?.instance?.state || st.data?.state || "");
+  const status = estado === "open" ? "conectado" : estado === "connecting" ? "conectando" : "desconectado";
+  let numero = row.numero || null;
+  if (status === "conectado" && !numero) {
+    const f = await crmWaApi("/instance/fetchInstances?instanceName=" + encodeURIComponent(row.instancia));
+    const it = Array.isArray(f.data) ? f.data[0] : null;
+    const jid = String(it?.ownerJid || it?.instance?.owner || "");
+    numero = jid ? jid.split("@")[0].split(":")[0] : null;
+  }
+  if (status !== row.status || numero !== row.numero) {
+    await ctx.supabase.from("crm_wa_instancias").update({ status, numero, conectado_em: status === "conectado" && row.status !== "conectado" ? new Date().toISOString() : row.conectado_em, atualizado_em: new Date().toISOString() }).eq("usuario_id", ctx.eu);
+  }
+  let qr = null;
+  if (comQr && status !== "conectado") {
+    const c = await crmWaApi("/instance/connect/" + encodeURIComponent(row.instancia));
+    qr = crmWaQr(c.data);
+  }
+  return { status, numero: status === "conectado" ? numero : null, qr };
+}
+
+async function crmWaStatus(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  return jsonResponse({ ok: true, ...(await crmWaEstado(ctx, body.qr === true)) });
+}
+
+async function crmWaConectar(req: Request) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const instancia = crmWaInstancia(ctx.eu);
+  const webhook = await crmWaWebhookConfig(instancia);
+  const criar = await crmWaApi("/instance/create", {
+    method: "POST",
+    body: { instanceName: instancia, integration: "WHATSAPP-BAILEYS", qrcode: true, groupsIgnore: true, alwaysOnline: false, readMessages: false, syncFullHistory: false, webhook },
+  });
+  if (!criar.ok) {
+    // Já existe na Evolution: só garante o webhook e segue para o QR.
+    const set = await crmWaApi("/webhook/set/" + encodeURIComponent(instancia), { method: "POST", body: { webhook } });
+    if (!set.ok) throw new Error("Não foi possível preparar o WhatsApp (" + criar.status + "/" + set.status + ").");
+  }
+  const agora = new Date().toISOString();
+  const { error } = await ctx.supabase.from("crm_wa_instancias").upsert({ usuario_id: ctx.eu, instancia, status: "conectando", numero: null, atualizado_em: agora }, { onConflict: "usuario_id" });
+  if (error) throw error;
+  let qr = criar.ok ? crmWaQr(criar.data) : null;
+  if (!qr) {
+    const c = await crmWaApi("/instance/connect/" + encodeURIComponent(instancia));
+    qr = crmWaQr(c.data);
+  }
+  return jsonResponse({ ok: true, status: "conectando", qr });
+}
+
+async function crmWaDesconectar(req: Request) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const instancia = crmWaInstancia(ctx.eu);
+  await crmWaApi("/instance/logout/" + encodeURIComponent(instancia), { method: "DELETE" }).catch(() => null);
+  await crmWaApi("/instance/delete/" + encodeURIComponent(instancia), { method: "DELETE" }).catch(() => null);
+  const { error } = await ctx.supabase.from("crm_wa_instancias").update({ status: "desconectado", numero: null, atualizado_em: new Date().toISOString() }).eq("usuario_id", ctx.eu);
+  if (error) throw error;
+  return jsonResponse({ ok: true, status: "desconectado" });
 }
 
 async function crmTransferir(req: Request, body: Record<string, unknown>) {
@@ -3217,6 +3345,18 @@ Deno.serve(async (req) => {
 
     if (action === "crm_transferir") {
       return await crmTransferir(req, body);
+    }
+
+    if (action === "crm_wa_status") {
+      return await crmWaStatus(req, body);
+    }
+
+    if (action === "crm_wa_conectar") {
+      return await crmWaConectar(req);
+    }
+
+    if (action === "crm_wa_desconectar") {
+      return await crmWaDesconectar(req);
     }
 
     if (action === "crm_config_salvar") {

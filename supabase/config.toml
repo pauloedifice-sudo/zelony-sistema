@@ -6,3 +6,6 @@ verify_jwt = false
 
 [functions.clicksign-webhook]
 verify_jwt = false
+
+[functions.crm-whatsapp-webhook]
+verify_jwt = false

@@ -22,6 +22,10 @@ let crmSalvando = false;
 const CRM_NOTA_MAX = 20000;
 let crmNota = { leadId: 0, texto: '' };
 let crmHistAberto = new Set();
+// WhatsApp do usuário conectado pela Evolution API (status vem do servidor).
+let crmWa = { status: '', numero: null, qr: null, carregando: false, erro: '' };
+let crmWaTimer = null;
+let crmConversaToda = false;
 let crmVisao = '';
 let crmEscopo = 'equipe';
 let crmBusca = '';
@@ -337,6 +341,7 @@ async function crmCarregar(opcoes = {}) {
     crmCarregado = true;
     crmCarregadoEm = Date.now();
     crmErro = '';
+    if (!crmWa.status) crmWaAtualizar(false);
   } catch (erro) {
     console.error('CRM: falha ao carregar.', erro);
     if (!opcoes.silencioso || !crmCarregado) crmErro = String(erro && erro.message || erro || 'Não foi possível carregar o CRM.');
@@ -442,12 +447,14 @@ async function crmCarregarDescartados(pagina) {
 async function crmAbrirLead(id, silencioso) {
   id = Number(id);
   const lead = crmDados.leads.find(l => Number(l.id) === id) || crmDesc.leads.find(l => Number(l.id) === id);
-  crmLead = { id, eventos: silencioso && crmLead && crmLead.id === id ? crmLead.eventos : [], carregando: true, lead: lead || (crmLead && crmLead.lead) };
+  const mesmo = silencioso && crmLead && crmLead.id === id;
+  if (!mesmo) crmConversaToda = false;
+  crmLead = { id, eventos: mesmo ? crmLead.eventos : [], mensagens: mesmo ? crmLead.mensagens : [], carregando: true, lead: lead || (crmLead && crmLead.lead) };
   renderCrm();
   try {
     const data = await crmInvocar('crm_historico', { lead_id: id });
     if (!crmLead || crmLead.id !== id) return;
-    crmLead = { id, eventos: data.eventos || [], carregando: false, lead: data.lead || lead };
+    crmLead = { id, eventos: data.eventos || [], mensagens: Array.isArray(data.mensagens) ? data.mensagens : [], carregando: false, lead: data.lead || lead };
   } catch (erro) {
     if (crmLead && crmLead.id === id) crmLead.carregando = false;
     if (typeof showToast === 'function') showToast('⚠', String(erro && erro.message || erro));
@@ -456,7 +463,107 @@ async function crmAbrirLead(id, silencioso) {
 }
 
 function crmFecharLead() { crmLead = null; renderCrm(); }
-function crmFecharModal() { crmModal = null; crmRenderTudo(); }
+function crmFecharModal() { crmModal = null; crmWaPararTimer(); crmRenderTudo(); }
+
+// ---------- WhatsApp (Evolution API) ----------
+async function crmWaAtualizar(comQr) {
+  try {
+    const data = await crmInvocar('crm_wa_status', { qr: !!comQr });
+    const antes = crmWa.status;
+    crmWa = { status: data.status || 'desconectado', numero: data.numero || null, qr: data.qr || (comQr ? crmWa.qr : null), carregando: false, erro: '' };
+    if (antes && antes !== 'conectado' && crmWa.status === 'conectado') {
+      crmWaPararTimer();
+      if (typeof showToast === 'function') showToast('✓', 'WhatsApp conectado. As conversas com seus leads vão aparecer no CRM.');
+    }
+  } catch (erro) {
+    crmWa = Object.assign({}, crmWa, { status: crmWa.status || 'desconectado', carregando: false, erro: String(erro && erro.message || erro) });
+  }
+  renderCrm();
+}
+
+function crmWaPararTimer() { if (crmWaTimer) { clearInterval(crmWaTimer); crmWaTimer = null; } }
+
+function crmWaAbrir() {
+  crmModal = { tipo: 'wa' };
+  renderCrm();
+  if (crmWa.status !== 'conectado') {
+    crmWaAtualizar(true);
+    crmWaPararTimer();
+    // Enquanto a janela está aberta, confere a cada 4s se o QR foi lido.
+    crmWaTimer = setInterval(() => {
+      if (!crmModal || crmModal.tipo !== 'wa' || crmWa.status === 'conectado') { crmWaPararTimer(); return; }
+      crmWaAtualizar(true);
+    }, 4000);
+  }
+}
+
+async function crmWaConectar() {
+  crmWa = Object.assign({}, crmWa, { carregando: true, erro: '', qr: null });
+  renderCrm();
+  try {
+    const data = await crmInvocar('crm_wa_conectar', {});
+    crmWa = { status: data.status || 'conectando', numero: null, qr: data.qr || null, carregando: false, erro: '' };
+  } catch (erro) {
+    crmWa = Object.assign({}, crmWa, { carregando: false, erro: String(erro && erro.message || erro) });
+  }
+  renderCrm();
+  crmWaAbrir();
+}
+
+async function crmWaDesconectar() {
+  if (typeof window !== 'undefined' && typeof window.confirm === 'function' && !window.confirm('Desconectar o WhatsApp do CRM? As conversas já gravadas continuam no CRM.')) return;
+  crmWa = Object.assign({}, crmWa, { carregando: true });
+  renderCrm();
+  try {
+    await crmInvocar('crm_wa_desconectar', {});
+    crmWa = { status: 'desconectado', numero: null, qr: null, carregando: false, erro: '' };
+    if (typeof showToast === 'function') showToast('✓', 'WhatsApp desconectado.');
+  } catch (erro) {
+    crmWa = Object.assign({}, crmWa, { carregando: false, erro: String(erro && erro.message || erro) });
+  }
+  renderCrm();
+}
+
+function crmWaNumeroFmt(n) {
+  const d = String(n || '').replace(/\D+/g, '');
+  const l = d.startsWith('55') && d.length >= 12 ? d.slice(2) : d;
+  return typeof crmTelefoneFmt === 'function' ? crmTelefoneFmt(l) : l;
+}
+
+function crmWaModalHtml() {
+  const w = crmWa;
+  let corpo;
+  if (w.status === 'conectado') {
+    corpo = `<div class="crm-wa-ok">${crmIcone('wa')}<div><b>WhatsApp conectado</b><div class="muted sm">${crmEsc(crmWaNumeroFmt(w.numero) || 'Número conectado')}</div></div></div>
+      <div class="muted sm">As mensagens trocadas com números que são seus leads aparecem no lead aberto, em "Conversa no WhatsApp". Conversas com quem não é lead não são gravadas.</div>
+      <div class="crm-row end"><button type="button" class="crm-btn red" onclick="crmWaDesconectar()" ${w.carregando ? 'disabled' : ''}>Desconectar</button><button type="button" class="crm-btn gold" onclick="crmFecharModal()">Fechar</button></div>`;
+  } else if (w.status === 'conectando' || w.qr) {
+    corpo = `<div class="crm-wa-qr">${w.qr ? `<img src="${crmEsc(w.qr)}" alt="QR Code do WhatsApp">` : '<div class="muted">Gerando o QR Code…</div>'}</div>
+      <ol class="crm-wa-passos"><li>Abra o WhatsApp no seu celular.</li><li>Toque em <b>Mais opções</b> ou <b>Configurações</b> e depois em <b>Dispositivos conectados</b>.</li><li>Toque em <b>Conectar dispositivo</b> e aponte a câmera para este QR Code.</li></ol>
+      <div class="muted sm">O QR Code se renova sozinho. Quando o celular ler o código, esta tela mostra que o WhatsApp está conectado.</div>
+      <div class="crm-row end"><button type="button" class="crm-btn" onclick="crmWaConectar()" ${w.carregando ? 'disabled' : ''}>Gerar outro QR Code</button><button type="button" class="crm-btn" onclick="crmFecharModal()">Fechar</button></div>`;
+  } else {
+    corpo = `<div class="muted">Conecte o seu WhatsApp ao CRM para que as conversas com os seus leads fiquem gravadas no histórico de cada lead. O seu celular continua funcionando normalmente.</div>
+      <div class="crm-row end"><button type="button" class="crm-btn" onclick="crmFecharModal()">Agora não</button><button type="button" class="crm-btn gold" onclick="crmWaConectar()" ${w.carregando ? 'disabled' : ''}>${w.carregando ? 'Preparando…' : 'Conectar meu WhatsApp'}</button></div>`;
+  }
+  const erro = w.erro ? `<div class="crm-aviso">${crmIcone('alert')}<div>${crmEsc(w.erro)}</div></div>` : '';
+  return crmModalBase('WhatsApp no CRM', 'Conexão', `<div class="crm-form">${erro}${corpo}</div>`, 460);
+}
+
+function crmConversaHtml(agora) {
+  const msgs = (crmLead && crmLead.mensagens) || [];
+  if (!msgs.length) return '';
+  const LIMITE = 30;
+  const lista = crmConversaToda ? msgs : msgs.slice(-LIMITE);
+  const rotulo = { imagem: '📷 Foto', documento: '📄 Documento', audio: '🎤 Áudio', video: '🎬 Vídeo', figurinha: 'Figurinha', outro: 'Mensagem' };
+  const bolhas = lista.map(m => {
+    const extra = m.tipo !== 'texto' ? `<span class="crm-msg-tipo">${crmEsc(rotulo[m.tipo] || 'Mensagem')}${m.arquivo_nome ? ' · ' + crmEsc(m.arquivo_nome) : ''}</span>` : '';
+    const texto = m.texto ? `<span class="crm-msg-tx">${crmEsc(m.texto)}</span>` : '';
+    return `<div class="crm-msg ${m.de_mim ? 'eu' : ''}">${extra}${texto}<small>${crmEsc(crmQuando(m.enviado_em, agora))}</small></div>`;
+  }).join('');
+  const mais = msgs.length > LIMITE ? `<button class="crm-it-more" onclick="crmConversaToda=!crmConversaToda;renderCrm()">${crmConversaToda ? 'Mostrar só as últimas' : `Ver conversa inteira (${msgs.length} mensagens)`}</button>` : '';
+  return `<div class="crm-conv"><div class="crm-between"><div class="crm-kick">Conversa no WhatsApp</div>${mais}</div><div class="crm-conv-box">${bolhas}</div></div>`;
+}
 function crmFecharModalFundo(ev) { if (ev && ev.target === ev.currentTarget) crmFecharModal(); }
 
 function crmLeadAtual() {
@@ -679,7 +786,7 @@ function renderCrm() {
   else corpo = (visao === 'lista' ? crmListaHtml(itens, agora, gestor) : crmKanbanHtml(itens, agora));
   alvo.innerHTML = `<div class="crm-wrap">
     <div class="crm-top"><div><div class="crm-row"><span class="crm-kick">Comercial</span><span class="crm-priv">Privado · só você vê</span></div><div class="crm-h1">CRM · Leads</div></div>
-      <div class="crm-row"><button class="crm-btn sm" onclick="crmCarregar()" title="Atualizar">${crmIcone('refresh')}</button><button class="crm-btn gold" onclick="crmNovoLead()">${crmIcone('plus')}Novo lead</button></div></div>
+      <div class="crm-row"><button class="crm-btn sm crm-wa-bt ${crmWa.status === 'conectado' ? 'on' : ''}" onclick="crmWaAbrir()" title="WhatsApp no CRM">${crmIcone('wa')}${crmWa.status === 'conectado' ? 'WhatsApp conectado' : 'Conectar WhatsApp'}</button><button class="crm-btn sm" onclick="crmCarregar()" title="Atualizar">${crmIcone('refresh')}</button><button class="crm-btn gold" onclick="crmNovoLead()">${crmIcone('plus')}Novo lead</button></div></div>
     <div class="crm-tabs"><button class="${crmAba === 'leads' ? 'on' : ''}" onclick="crmSetAba('leads')">Leads</button><button class="${crmAba === 'descartados' ? 'on' : ''}" onclick="crmSetAba('descartados')">Descartados${crmDesc.carregado ? ` <b>${crmDesc.total}</b>` : ''}</button></div>
     ${crmAba === 'leads' ? `<div class="crm-tb">
       <label class="crm-search">${crmIcone('search')}<input id="crm-busca" placeholder="Buscar nome, telefone ou e-mail" value="${crmEsc(crmBusca)}" oninput="crmSetBusca(this.value)"></label>
@@ -790,6 +897,7 @@ function crmGavetaHtml(agora) {
     ${nota}
     <div class="crm-acts">${l.telefone ? `<a class="w" href="${crmLinkWhats(l.telefone)}" target="_blank" rel="noopener">${crmIcone('wa')}WhatsApp</a><a href="tel:${crmEsc(String(l.telefone).replace(/\D+/g, ''))}">${crmIcone('phone')}Ligar</a>` : ''}<button onclick="crmPedirAcao(false)">${crmIcone('cal')}Agendar</button></div>
     ${proxima}
+    ${crmConversaHtml(agora)}
     <div><div class="crm-kick" style="margin-bottom:4px">Histórico</div><div class="crm-tl">${hist}</div></div>
     ${!perdido ? `<div class="crm-row" style="justify-content:space-between;margin-top:auto">${crmDados.eu.gestor ? `<button class="crm-btn sm" onclick="crmPedirTransferencia([${l.id}])">${crmIcone('swap')}Transferir</button>` : '<span></span>'}<button class="crm-btn sm red" onclick="crmPedirPerda(${l.id})">${crmIcone('xc')}Marcar como perdido</button></div>` : ''}
   </aside>`;
@@ -810,6 +918,7 @@ function crmOpcoesAcao(sel) {
 
 function crmModalHtml() {
   const m = crmModal;
+  if (m.tipo === 'wa') return crmWaModalHtml();
   if (m.tipo === 'lead') {
     const l = m.lead;
     const editando = !!l.id;
