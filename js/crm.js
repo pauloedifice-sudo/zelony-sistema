@@ -18,6 +18,10 @@ let crmCarregando = false;
 let crmCarregadoEm = 0;
 let crmErro = '';
 let crmSalvando = false;
+// Anotação do lead aberto: tamanho para caber uma conversa de WhatsApp colada.
+const CRM_NOTA_MAX = 20000;
+let crmNota = { leadId: 0, texto: '' };
+let crmHistAberto = new Set();
 let crmVisao = '';
 let crmEscopo = 'equipe';
 let crmBusca = '';
@@ -572,14 +576,55 @@ async function crmSalvarAcao(ev) {
   await crmExecutar('crm_acao', payload, { ok: crmModal.concluir ? 'Ação concluída.' : 'Próxima ação marcada.' });
 }
 
-function crmPedirNota() { crmModal = { tipo: 'nota' }; renderCrm(); }
+function crmNotaDigitar(el) {
+  const l = crmLeadAtual();
+  crmNota = { leadId: l ? Number(l.id) : 0, texto: el.value };
+  crmNotaAjustar();
+}
+
+// A caixa cresce com o texto (até um limite) e mostra quantos caracteres restam.
+function crmNotaAjustar() {
+  const el = crmEl('crm-nota-in');
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = Math.min(Math.max(el.scrollHeight, 96), 320) + 'px';
+  const cont = crmEl('crm-nota-cont');
+  if (cont) cont.textContent = el.value.length ? `${el.value.length.toLocaleString('pt-BR')} / ${CRM_NOTA_MAX.toLocaleString('pt-BR')}` : 'Ctrl+Enter salva';
+  const bt = crmEl('crm-nota-bt');
+  if (bt) bt.disabled = crmSalvando || !el.value.trim();
+}
+
+function crmNotaTecla(ev) {
+  if (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey)) { ev.preventDefault(); crmSalvarNota(); }
+}
 
 async function crmSalvarNota(ev) {
   if (ev) ev.preventDefault();
   const l = crmLeadAtual();
-  const texto = crmValor('crm-f-nota').trim();
+  const el = crmEl('crm-nota-in');
+  const texto = (el ? el.value : '').trim();
   if (!l || !texto) return;
-  await crmExecutar('crm_nota', { lead_id: l.id, texto }, { ok: 'Anotação salva.' });
+  const res = await crmExecutar('crm_nota', { lead_id: l.id, texto }, { ok: 'Anotação salva.' });
+  if (res) { crmNota = { leadId: 0, texto: '' }; renderCrm(); }
+}
+
+function crmToggleHist(id) {
+  id = Number(id);
+  if (crmHistAberto.has(id)) crmHistAberto.delete(id); else crmHistAberto.add(id);
+  renderCrm();
+}
+
+// Datas gravadas em ISO no texto do histórico (ex.: próxima ação) viram "hoje 21:23".
+function crmTextoHistorico(texto, agora) {
+  return String(texto || '').replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?Z/g, iso => crmQuando(iso, agora));
+}
+
+function crmItemHistoricoHtml(ev, agora) {
+  const texto = crmTextoHistorico(ev.texto || ev.tipo, agora);
+  const longo = texto.length > 360 || texto.split('\n').length > 6;
+  const aberto = crmHistAberto.has(Number(ev.id));
+  const corpo = `<div class="crm-it-tx ${longo && !aberto ? 'cut' : ''}">${crmEsc(texto)}</div>${longo ? `<button class="crm-it-more" onclick="crmToggleHist(${Number(ev.id)})">${aberto ? 'Mostrar menos' : 'Ver anotação inteira'}</button>` : ''}`;
+  return `<div class="crm-it ${ev.tipo === 'nota' ? 'nota' : ''}"><span class="crm-itic">${crmIcone(crmEventoIcone(ev.tipo))}</span><div style="min-width:0;flex:1">${corpo}<small>${crmEsc(crmNomeCorretor(ev.usuario_id).split(' ')[0])} · ${crmEsc(crmQuando(ev.criado_em, agora))}</small></div></div>`;
 }
 
 function crmPedirTransferencia(ids) {
@@ -626,6 +671,8 @@ function renderCrm() {
   const cel = typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 760;
   const visao = cel && !gestor ? 'kanban' : crmVisao;
   const busca = document.activeElement && document.activeElement.id === 'crm-busca';
+  const notaEl = crmEl('crm-nota-in');
+  const notaFoco = notaEl && document.activeElement === notaEl ? [notaEl.selectionStart, notaEl.selectionEnd, notaEl.scrollTop] : null;
   const cnt = (k, n, rot, cls) => `<button type="button" class="crm-cnt ${cls || ''} ${crmFiltro === k ? 'on' : ''}" onclick="crmSetFiltro('${k}')"><b>${n}</b><span>${rot}</span></button>`;
   let corpo = '';
   if (crmAba === 'descartados') corpo = crmDescartadosHtml();
@@ -644,6 +691,8 @@ function renderCrm() {
     ${corpo}
   </div>${crmLead ? crmGavetaHtml(agora) : ''}${crmModal ? crmModalHtml() : ''}`;
   if (busca) { const el = crmEl('crm-busca'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+  if (notaFoco) { const el = crmEl('crm-nota-in'); if (el) { el.focus(); el.setSelectionRange(notaFoco[0], notaFoco[1]); el.scrollTop = notaFoco[2]; } }
+  crmNotaAjustar();
 }
 
 function crmCartaoHtml(it, agora) {
@@ -724,7 +773,11 @@ function crmGavetaHtml(agora) {
   const perdido = etapa.tipo === 'perdido';
   const steps = funil.map((e, i) => `<button class="${i < idx ? 'd' : i === idx ? 'c' : ''}" ${perdido ? 'disabled' : ''} onclick="crmMover(${l.id},${e.id})" title="Mover para ${crmEsc(e.nome)}">${crmEsc(e.nome)}</button>`).join('');
   const hist = crmLead.carregando && !crmLead.eventos.length ? '<div class="muted">Carregando histórico…</div>'
-    : crmLead.eventos.map(ev => `<div class="crm-it"><span class="crm-itic">${crmIcone(crmEventoIcone(ev.tipo))}</span><div>${crmEsc(ev.texto || ev.tipo)}<br><small>${crmEsc(crmNomeCorretor(ev.usuario_id).split(' ')[0])} · ${crmEsc(crmQuando(ev.criado_em, agora))}</small></div></div>`).join('') || '<div class="muted">Sem histórico.</div>';
+    : crmLead.eventos.map(ev => crmItemHistoricoHtml(ev, agora)).join('') || '<div class="muted">Sem histórico.</div>';
+  const rascunho = crmNota.leadId === Number(l.id) ? crmNota.texto : '';
+  const nota = `<div class="crm-nota"><div class="crm-kick">Anotação</div>
+    <textarea id="crm-nota-in" class="crm-in" maxlength="${CRM_NOTA_MAX}" placeholder="Como está esse lead? Escreva a atualização ou cole aqui a conversa do WhatsApp." oninput="crmNotaDigitar(this)" onkeydown="crmNotaTecla(event)">${crmEsc(rascunho)}</textarea>
+    <div class="crm-between"><span id="crm-nota-cont" class="muted sm"></span><button id="crm-nota-bt" class="crm-btn gold sm" onclick="crmSalvarNota()" ${crmSalvando || !rascunho.trim() ? 'disabled' : ''}>${crmIcone('check')}Salvar anotação</button></div></div>`;
   const proxima = etapa.tipo === 'andamento' ? `<div class="crm-nxt ${sit.vencido || sit.atrasada ? 'late' : ''}"><div class="crm-kick">Próxima ação</div>
     ${l.proxima_acao ? `<div class="crm-nxt-t">${crmEsc(l.proxima_acao)} · ${crmEsc(crmQuando(l.proxima_acao_em, agora))}</div><div class="muted sm">${crmEsc(CRM_ACOES[l.proxima_acao_tipo] || '')}${sit.atrasada ? ' · atrasada' : ''}</div>
       <div class="crm-row" style="margin-top:10px"><button class="crm-btn gold sm" onclick="crmPedirAcao(true)">${crmIcone('check')}Concluir</button><button class="crm-btn sm" onclick="crmPedirAcao(false)">${crmIcone('clock')}Remarcar</button></div>`
@@ -733,9 +786,10 @@ function crmGavetaHtml(agora) {
     <div class="crm-between"><div class="crm-row"><span class="crm-av lg">${crmEsc(crmIniciais(l.nome))}</span><div><div class="crm-drw-n">${crmEsc(l.nome)}</div><div class="muted sm">${crmEsc([crmTelefoneFmt(l.telefone), l.email].filter(Boolean).join(' · '))}</div></div></div>
       <div class="crm-row"><button class="crm-ibtn" onclick="crmEditarLead()" title="Editar">${crmIcone('edit')}</button><button class="crm-ibtn" onclick="crmFecharLead()" title="Fechar">${crmIcone('x')}</button></div></div>
     ${perdido ? `<div class="crm-perdido">${crmIcone('xc')}Lead perdido · ${crmEsc((crmDados.motivos.find(m => Number(m.id) === Number(l.motivo_perda_id)) || {}).nome || '')}<button class="crm-btn sm" onclick="crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></div>` : `<div class="crm-steps">${steps}</div>`}
-    <div class="crm-acts">${l.telefone ? `<a class="w" href="${crmLinkWhats(l.telefone)}" target="_blank" rel="noopener">${crmIcone('wa')}WhatsApp</a><a href="tel:${crmEsc(String(l.telefone).replace(/\D+/g, ''))}">${crmIcone('phone')}Ligar</a>` : ''}<button onclick="crmPedirAcao(false)">${crmIcone('cal')}Agendar</button><button onclick="crmPedirNota()">${crmIcone('note')}Anotar</button></div>
-    ${proxima}
     <div class="crm-info"><div><small>Origem</small>${crmEsc([l.origem, l.campanha].filter(Boolean).join(' · '))}</div><div><small>Corretor</small>${crmEsc(crmNomeCorretor(l.corretor_id))}</div><div><small>Entrou em</small>${crmEsc(crmQuando(l.criado_em, agora))}</div>${l.observacao ? `<div style="grid-column:1/-1"><small>Observação</small>${crmEsc(l.observacao)}</div>` : ''}</div>
+    ${nota}
+    <div class="crm-acts">${l.telefone ? `<a class="w" href="${crmLinkWhats(l.telefone)}" target="_blank" rel="noopener">${crmIcone('wa')}WhatsApp</a><a href="tel:${crmEsc(String(l.telefone).replace(/\D+/g, ''))}">${crmIcone('phone')}Ligar</a>` : ''}<button onclick="crmPedirAcao(false)">${crmIcone('cal')}Agendar</button></div>
+    ${proxima}
     <div><div class="crm-kick" style="margin-bottom:4px">Histórico</div><div class="crm-tl">${hist}</div></div>
     ${!perdido ? `<div class="crm-row" style="justify-content:space-between;margin-top:auto">${crmDados.eu.gestor ? `<button class="crm-btn sm" onclick="crmPedirTransferencia([${l.id}])">${crmIcone('swap')}Transferir</button>` : '<span></span>'}<button class="crm-btn sm red" onclick="crmPedirPerda(${l.id})">${crmIcone('xc')}Marcar como perdido</button></div>` : ''}
   </aside>`;
@@ -775,9 +829,6 @@ function crmModalHtml() {
       <div class="crm-g3"><div class="crm-fld"><label>Tipo</label><select id="crm-f-acao-tipo" class="crm-in">${crmOpcoesAcao(a.tipo)}</select></div><div class="crm-fld"><label>O que fazer</label><input id="crm-f-acao-texto" class="crm-in" maxlength="160" value="${crmEsc(a.texto)}" ${m.concluir ? '' : 'required'}></div><div class="crm-fld"><label>Quando</label><input id="crm-f-acao-em" class="crm-in" type="datetime-local" value="${crmEsc(a.em)}"></div></div>
       ${m.concluir ? '<div class="muted sm">Deixe "O que fazer" em branco se não houver próxima ação agora (o lead fica marcado como sem próxima ação).</div>' : ''}
       ${crmBotoesModal(m.concluir ? 'Concluir' : 'Salvar')}</form>`);
-  }
-  if (m.tipo === 'nota') {
-    return crmModalBase('Anotar', crmLeadAtual() ? crmLeadAtual().nome : 'Lead', `<form class="crm-form" onsubmit="crmSalvarNota(event)"><div class="crm-fld"><label>Anotação</label><textarea id="crm-f-nota" class="crm-in" rows="4" maxlength="1000" required></textarea></div>${crmBotoesModal('Salvar')}</form>`, 480);
   }
   if (m.tipo === 'perda') {
     const motivos = crmDados.motivos.filter(x => x.ativo !== false);
