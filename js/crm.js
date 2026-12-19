@@ -1138,7 +1138,7 @@ function crmGavetaHtml(agora) {
     <div class="crm-info"><div><small>Origem</small>${crmEsc([l.origem, l.campanha].filter(Boolean).join(' · '))}</div><div><small>Corretor</small>${crmEsc(crmNomeCorretor(l.corretor_id))}</div><div><small>Entrou em</small>${crmEsc(crmQuando(l.criado_em, agora))}</div>${l.observacao ? `<div style="grid-column:1/-1"><small>Observação</small>${crmEsc(l.observacao)}</div>` : ''}</div>
     <div class="crm-sec"><div class="crm-between"><div class="crm-kick">Conversa no WhatsApp</div>${crmChatPodeEnviar(l) ? '<span class="crm-wa-on">● pelo seu WhatsApp</span>' : ''}</div>${crmChatHtml(l, crmLead.mensagens || [], agora, crmLead.carregando)}</div>
     ${nota}
-    <div class="crm-acts">${l.telefone ? `${crmChatPodeEnviar(l) ? `<button class="w" onclick="crmFocarChat()">${crmIcone('wa')}Mensagem</button>` : `<a class="w" href="${crmLinkWhats(l.telefone)}" target="_blank" rel="noopener">${crmIcone('wa')}WhatsApp</a>`}<a href="tel:${crmEsc(String(l.telefone).replace(/\D+/g, ''))}">${crmIcone('phone')}Ligar</a>` : ''}<button onclick="crmPedirAcao(false)">${crmIcone('cal')}Agendar</button></div>
+    <div class="crm-acts"><button onclick="crmPedirAcao(false)">${crmIcone('cal')}Agendar</button></div>
     ${proxima}
     <div><div class="crm-kick" style="margin-bottom:4px">Histórico</div><div class="crm-tl">${hist}</div></div>
     ${!perdido ? `<div class="crm-row" style="justify-content:space-between;margin-top:auto">${crmDados.eu.gestor ? `<button class="crm-btn sm" onclick="crmPedirTransferencia([${l.id}])">${crmIcone('swap')}Transferir</button>` : '<span></span>'}<button class="crm-btn sm red" onclick="crmPedirPerda(${l.id})">${crmIcone('xc')}Marcar como perdido</button></div>` : ''}
