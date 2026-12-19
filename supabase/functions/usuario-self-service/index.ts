@@ -2919,11 +2919,22 @@ async function crmDescartados(req: Request, body: Record<string, unknown>) {
   const perdidas = etapas.filter((e) => e.tipo === "perdido").map((e) => Number(e.id));
   if (!perdidas.length) return jsonResponse({ ok: true, leads: [], total: 0 });
   const pagina = Math.max(1, Math.min(1000, Number(body.pagina) || 1));
+  // Filtros do relatório: período do descarte (datas no fuso de Brasília), motivo e origem.
+  const dataOk = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || "")) ? String(v) : "";
+  const de = dataOk(body.de), ate = dataOk(body.ate);
+  const motivo = crmIdNum(body.motivo_id);
+  const origem = crmTexto(body.origem, 60);
+  const exportar = body.exportar === true;
   let q = ctx.supabase.from("crm_leads").select(CRM_CAMPOS_LEAD, { count: "exact" }).in("etapa_id", perdidas);
   if (!ctx.gestor) q = q.eq("corretor_id", ctx.eu);
-  const { data, error, count } = await q.order("etapa_desde", { ascending: false }).range((pagina - 1) * 50, pagina * 50 - 1);
+  if (de) q = q.gte("etapa_desde", de + "T00:00:00-03:00");
+  if (ate) q = q.lte("etapa_desde", ate + "T23:59:59.999-03:00");
+  if (motivo) q = q.eq("motivo_perda_id", motivo);
+  if (origem) q = q.eq("origem", origem);
+  q = q.order("etapa_desde", { ascending: false });
+  const { data, error, count } = exportar ? await q.range(0, 4999) : await q.range((pagina - 1) * 50, pagina * 50 - 1);
   if (error) throw error;
-  return jsonResponse({ ok: true, leads: data || [], total: count || 0, pagina });
+  return jsonResponse({ ok: true, leads: data || [], total: count || 0, pagina: exportar ? 1 : pagina });
 }
 
 async function crmHistorico(req: Request, body: Record<string, unknown>) {

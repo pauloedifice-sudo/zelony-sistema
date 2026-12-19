@@ -9326,6 +9326,11 @@ div.crm-cnt{cursor:default;}
 .crm-ck.on::after{content:'';position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid #1A1406;border-width:0 2px 2px 0;transform:rotate(45deg);}
 .crm-who{display:flex;align-items:center;gap:9px;}.crm-who b{display:block;font-size:12.5px;font-weight:600;}.crm-who small{color:var(--tm);font-size:11px;}
 .crm-stg{font-size:11px;font-weight:600;padding:3px 9px;border-radius:999px;white-space:nowrap;border:1px solid;}
+.crm-dsf{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
+.crm-dsf-c{display:flex;flex-direction:column;gap:4px;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--tm);font-weight:600;}
+.crm-dsf-c .crm-in{height:36px;min-width:150px;text-transform:none;letter-spacing:0;font-weight:400;}
+.crm-dsf .crm-btn{height:36px;}
+.crm-dsf-xl{margin-left:auto;}
 .crm-pg{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--tm);gap:10px;flex-wrap:wrap;}
 .crm-pg button{padding:5px 10px;border-radius:7px;border:1px solid var(--c-bd2);background:none;color:var(--ts);cursor:pointer;}
 .crm-pg button.on{border-color:var(--c-goldbd);color:var(--gold-l);}

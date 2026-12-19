@@ -40,6 +40,8 @@ let crmSel = new Set();
 let crmLead = null;      // { id, eventos, carregando }
 let crmModal = null;     // { tipo, ... }
 let crmDesc = { leads: [], total: 0, pagina: 1, carregando: false, carregado: false };
+let crmDescF = { de: '', ate: '', motivo: 0, origem: '' }; // filtros do relatório de descartados
+let crmDescExportando = false;
 let crmArrastando = 0;
 let crmCfg = null;       // rascunho da configuração
 let crmCfgSec = 'etapas';
@@ -150,6 +152,7 @@ function crmLimpar() {
   crmSel = new Set();
   crmCfg = null;
   crmDesc = { leads: [], total: 0, pagina: 1, carregando: false, carregado: false };
+  crmDescF = { de: '', ate: '', motivo: 0, origem: '' };
   crmConv = { lista: [], carregando: false, carregado: false, sel: 0, msgs: [], msgsCarregando: false, busca: '', etapa: 0, atualizadoEm: 0 };
   crmMsg = { leadId: 0, texto: '' };
   crmImportados = new Set();
@@ -524,11 +527,62 @@ function crmToggleSelTodos(ids) {
   renderCrm();
 }
 
+function crmDescPayload(extra) {
+  return Object.assign({ de: crmDescF.de || undefined, ate: crmDescF.ate || undefined, motivo_id: crmDescF.motivo || undefined, origem: crmDescF.origem || undefined }, extra || {});
+}
+function crmDescFiltrando() { return !!(crmDescF.de || crmDescF.ate || crmDescF.motivo || crmDescF.origem); }
+function crmDescSetF(campo, valor) {
+  crmDescF[campo] = campo === 'motivo' ? Number(valor) || 0 : String(valor || '');
+  crmCarregarDescartados(1);
+}
+function crmDescLimparF() { crmDescF = { de: '', ate: '', motivo: 0, origem: '' }; crmCarregarDescartados(1); }
+function crmDataBR(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  return d.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+// Excel com todos os descartados do filtro (até 5 mil), uma aba com a lista e outra com o resumo por motivo e origem.
+async function crmExportarDescartados() {
+  if (crmDescExportando) return;
+  if (typeof XLSX === 'undefined') { if (typeof showToast === 'function') showToast('⚠', 'Excel indisponível. Recarregue a página.'); return; }
+  crmDescExportando = true; renderCrm();
+  try {
+    const data = await crmInvocar('crm_descartados', crmDescPayload({ exportar: true }));
+    const leads = data.leads || [];
+    if (!leads.length) { if (typeof showToast === 'function') showToast('⚠', 'Nenhum lead descartado com esses filtros.'); return; }
+    const motivo = id => (crmDados.motivos.find(m => Number(m.id) === Number(id)) || {}).nome || 'Sem motivo';
+    const cab = ['Lead', 'Telefone', 'E-mail', 'Origem', 'Campanha', 'Motivo do descarte', 'Corretor', 'Entrou em', 'Descartado em'];
+    const linhas = leads.map(l => [l.nome || '', crmTelefoneFmt(l.telefone) || '', l.email || '', l.origem || '', l.campanha || '', motivo(l.motivo_perda_id), crmNomeCorretor(l.corretor_id), crmDataBR(l.criado_em), crmDataBR(l.etapa_desde)]);
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet([cab, ...linhas]);
+    ws['!cols'] = [28, 18, 28, 14, 22, 26, 22, 17, 17].map(w => ({ wch: w }));
+    XLSX.utils.book_append_sheet(wb, ws, 'Descartados');
+    const conta = (f) => { const m = new Map(); leads.forEach(l => { const k = f(l); m.set(k, (m.get(k) || 0) + 1); }); return [...m.entries()].sort((a, b) => b[1] - a[1]); };
+    const pct = n => String(Math.round(n * 1000 / leads.length) / 10).replace('.', ',') + '%';
+    const filtros = [crmDescF.de || crmDescF.ate ? 'Período: ' + (crmDescF.de ? crmDescF.de.split('-').reverse().join('/') : 'início') + ' a ' + (crmDescF.ate ? crmDescF.ate.split('-').reverse().join('/') : 'hoje') : 'Período: todos',
+      'Motivo: ' + (crmDescF.motivo ? motivo(crmDescF.motivo) : 'todos'), 'Origem: ' + (crmDescF.origem || 'todas')];
+    const resumo = [['Relatório de descartados'], ...filtros.map(f => [f]), ['Total', leads.length], [],
+      ['Por motivo', 'Leads', '%'], ...conta(l => motivo(l.motivo_perda_id)).map(([k, n]) => [k, n, pct(n)]), [],
+      ['Por origem', 'Leads', '%'], ...conta(l => l.origem || 'Sem origem').map(([k, n]) => [k, n, pct(n)])];
+    const wr = XLSX.utils.aoa_to_sheet(resumo);
+    wr['!cols'] = [{ wch: 32 }, { wch: 10 }, { wch: 8 }];
+    XLSX.utils.book_append_sheet(wb, wr, 'Resumo');
+    const hoje = new Date().toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }).split('/').reverse().join('-');
+    XLSX.writeFile(wb, 'crm-descartados-' + hoje + '.xlsx');
+    if (data.total > leads.length && typeof showToast === 'function') showToast('⚠', 'O Excel saiu com os ' + leads.length + ' mais recentes. Use um período menor para ver todos.');
+  } catch (erro) {
+    if (typeof showToast === 'function') showToast('⚠', String(erro && erro.message || erro));
+  } finally {
+    crmDescExportando = false; renderCrm();
+  }
+}
+
 async function crmCarregarDescartados(pagina) {
   crmDesc.carregando = true;
   renderCrm();
   try {
-    const data = await crmInvocar('crm_descartados', { pagina });
+    const data = await crmInvocar('crm_descartados', crmDescPayload({ pagina }));
     crmDesc = { leads: data.leads || [], total: data.total || 0, pagina: data.pagina || pagina, carregando: false, carregado: true };
   } catch (erro) {
     crmDesc.carregando = false;
@@ -981,7 +1035,7 @@ async function crmSalvarPerda(ev) {
   const perdido = crmDados.etapas.find(e => e.tipo === 'perdido' && e.ativa !== false);
   const motivo = crmValor('crm-f-motivo');
   if (!motivo) { if (typeof showToast === 'function') showToast('⚠', 'Escolha o motivo.'); return; }
-  const ok = await crmExecutar('crm_mover_lead', { lead_id: crmModal.leadId, etapa_id: perdido && perdido.id, motivo_perda_id: Number(motivo), observacao: crmValor('crm-f-perda-obs') }, { ok: 'Lead marcado como perdido.', historico: false });
+  const ok = await crmExecutar('crm_mover_lead', { lead_id: crmModal.leadId, etapa_id: perdido && perdido.id, motivo_perda_id: Number(motivo), observacao: crmValor('crm-f-perda-obs') }, { ok: 'Lead descartado.', historico: false });
   if (ok) { crmLead = null; crmDesc.carregado = false; renderCrm(); }
 }
 
@@ -1213,11 +1267,21 @@ function crmListaHtml(itens, agora, gestor) {
 }
 
 function crmDescartadosHtml() {
-  if (crmDesc.carregando && !crmDesc.carregado) return '<div class="crm-vazio"><p>Carregando…</p></div>';
+  if (crmDesc.carregando && !crmDesc.carregado && !crmDescFiltrando()) return '<div class="crm-vazio"><p>Carregando…</p></div>';
   const motivo = id => (crmDados.motivos.find(m => Number(m.id) === Number(id)) || {}).nome || '—';
-  const linhas = crmDesc.leads.map(l => `<tr onclick="crmAbrirLead(${l.id})"><td><div class="crm-who"><div><b>${crmEsc(l.nome)}</b><small>${crmEsc(crmTelefoneFmt(l.telefone) || l.email || '')}</small></div></div></td><td>${crmEsc(motivo(l.motivo_perda_id))}</td><td>${crmEsc(crmNomeCorretor(l.corretor_id))}</td><td class="muted">${crmEsc(crmQuando(l.etapa_desde, crmAgora()))}</td><td class="r"><button class="crm-btn sm" onclick="event.stopPropagation();crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></td></tr>`).join('');
+  const linhas = crmDesc.leads.map(l => `<tr onclick="crmAbrirLead(${l.id})"><td><div class="crm-who"><div><b>${crmEsc(l.nome)}</b><small>${crmEsc(crmTelefoneFmt(l.telefone) || l.email || '')}</small></div></div></td><td>${crmEsc(motivo(l.motivo_perda_id))}</td><td>${crmEsc(crmNomeCorretor(l.corretor_id))}</td><td>${crmEsc(l.origem || '—')}</td><td class="muted">${crmEsc(crmQuando(l.etapa_desde, crmAgora()))}</td><td class="r"><button class="crm-btn sm" onclick="event.stopPropagation();crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></td></tr>`).join('');
   const paginas = Math.max(1, Math.ceil(crmDesc.total / 50));
-  return `<div class="crm-tblw"><table class="crm-tbl"><thead><tr><th>Lead</th><th>Motivo da perda</th><th>Corretor</th><th>Perdido em</th><th></th></tr></thead><tbody>${linhas || '<tr><td colspan="5" class="muted" style="text-align:center;padding:30px">Nenhum lead descartado.</td></tr>'}</tbody></table></div>
+  const origens = [...new Set([...CRM_ORIGENS, ...crmDesc.leads.map(l => l.origem).filter(Boolean), crmDescF.origem].filter(Boolean))];
+  const motivosOpc = crmDados.motivos.filter(m => m.ativo !== false || Number(m.id) === crmDescF.motivo);
+  const filtros = `<div class="crm-dsf">
+      <label class="crm-dsf-c"><span>De</span><input type="date" class="crm-in" value="${crmEsc(crmDescF.de)}" onchange="crmDescSetF('de',this.value)"></label>
+      <label class="crm-dsf-c"><span>Até</span><input type="date" class="crm-in" value="${crmEsc(crmDescF.ate)}" onchange="crmDescSetF('ate',this.value)"></label>
+      <label class="crm-dsf-c"><span>Motivo</span><select class="crm-in" onchange="crmDescSetF('motivo',this.value)"><option value="0">Todos</option>${motivosOpc.map(m => `<option value="${m.id}" ${Number(m.id) === crmDescF.motivo ? 'selected' : ''}>${crmEsc(m.nome)}</option>`).join('')}</select></label>
+      <label class="crm-dsf-c"><span>Origem</span><select class="crm-in" onchange="crmDescSetF('origem',this.value)"><option value="">Todas</option>${origens.map(o => `<option ${o === crmDescF.origem ? 'selected' : ''}>${crmEsc(o)}</option>`).join('')}</select></label>
+      ${crmDescFiltrando() ? `<button class="crm-btn sm" onclick="crmDescLimparF()">${crmIcone('x')}Limpar</button>` : ''}
+      <button class="crm-btn gold sm crm-dsf-xl" onclick="crmExportarDescartados()" ${crmDescExportando || !crmDesc.total ? 'disabled' : ''}>${crmIcone('down')}${crmDescExportando ? 'Gerando…' : 'Exportar Excel'}</button>
+    </div>`;
+  return `${filtros}<div class="crm-tblw"><table class="crm-tbl"><thead><tr><th>Lead</th><th>Motivo do descarte</th><th>Corretor</th><th>Origem</th><th>Descartado em</th><th></th></tr></thead><tbody>${linhas || `<tr><td colspan="6" class="muted" style="text-align:center;padding:30px">${crmDescFiltrando() ? 'Nenhum lead descartado com esses filtros.' : 'Nenhum lead descartado.'}</td></tr>`}</tbody></table></div>
     <div class="crm-pg"><span>${crmDesc.total} descartado${crmDesc.total === 1 ? '' : 's'}</span><div class="crm-row">${crmDesc.pagina > 1 ? `<button onclick="crmCarregarDescartados(${crmDesc.pagina - 1})">‹</button>` : ''}${paginas > 1 ? `<span class="muted">${crmDesc.pagina} de ${paginas}</span>` : ''}${crmDesc.pagina < paginas ? `<button onclick="crmCarregarDescartados(${crmDesc.pagina + 1})">›</button>` : ''}</div></div>`;
 }
 
@@ -1251,14 +1315,14 @@ function crmGavetaHtml(agora) {
   return `<div class="crm-ov" onclick="crmFecharLead()"></div><aside class="crm-drw">
     <div class="crm-between"><div class="crm-row"><span class="crm-av lg">${crmEsc(crmIniciais(l.nome))}</span><div><div class="crm-drw-n">${crmEsc(l.nome)}</div><div class="muted sm">${crmEsc([crmTelefoneFmt(l.telefone), l.email].filter(Boolean).join(' · '))}</div></div></div>
       <div class="crm-row"><button class="crm-ibtn" onclick="crmEditarLead()" title="Editar">${crmIcone('edit')}</button><button class="crm-ibtn" onclick="crmFecharLead()" title="Fechar">${crmIcone('x')}</button></div></div>
-    ${perdido ? `<div class="crm-perdido">${crmIcone('xc')}Lead perdido · ${crmEsc((crmDados.motivos.find(m => Number(m.id) === Number(l.motivo_perda_id)) || {}).nome || '')}<button class="crm-btn sm" onclick="crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></div>` : steps}
+    ${perdido ? `<div class="crm-perdido">${crmIcone('xc')}Lead descartado · ${crmEsc((crmDados.motivos.find(m => Number(m.id) === Number(l.motivo_perda_id)) || {}).nome || '')}<button class="crm-btn sm" onclick="crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></div>` : steps}
     <div class="crm-info"><div><small>Origem</small>${crmEsc([l.origem, l.campanha].filter(Boolean).join(' · '))}</div><div><small>Corretor</small>${crmEsc(crmNomeCorretor(l.corretor_id))}</div><div><small>Entrou em</small>${crmEsc(crmQuando(l.criado_em, agora))}</div>${l.observacao ? `<div style="grid-column:1/-1"><small>Observação</small>${crmEsc(l.observacao)}</div>` : ''}</div>
     <div class="crm-sec"><div class="crm-between"><div class="crm-kick">Conversa no WhatsApp</div>${crmChatPodeEnviar(l) ? '<span class="crm-wa-on">● pelo seu WhatsApp</span>' : ''}</div>${crmChatHtml(l, crmLead.mensagens || [], agora, crmLead.carregando)}</div>
     ${nota}
     <div class="crm-acts"><button onclick="crmPedirAcao(false)">${crmIcone('cal')}Agendar</button></div>
     ${proxima}
     <div><div class="crm-kick" style="margin-bottom:4px">Histórico</div><div class="crm-tl">${hist}</div></div>
-    ${!perdido ? `<div class="crm-row" style="justify-content:space-between;margin-top:auto">${crmDados.eu.gestor ? `<button class="crm-btn sm" onclick="crmPedirTransferencia([${l.id}])">${crmIcone('swap')}Transferir</button>` : '<span></span>'}<button class="crm-btn sm red" onclick="crmPedirPerda(${l.id})">${crmIcone('xc')}Marcar como perdido</button></div>` : ''}
+    ${!perdido ? `<div class="crm-row" style="justify-content:space-between;margin-top:auto">${crmDados.eu.gestor ? `<button class="crm-btn sm" onclick="crmPedirTransferencia([${l.id}])">${crmIcone('swap')}Transferir</button>` : '<span></span>'}<button class="crm-btn sm red" onclick="crmPedirPerda(${l.id})">${crmIcone('xc')}Descartar lead</button></div>` : ''}
   </aside>`;
 }
 
@@ -1300,7 +1364,7 @@ function crmModalHtml() {
   }
   if (m.tipo === 'perda') {
     const motivos = crmDados.motivos.filter(x => x.ativo !== false);
-    return crmModalBase('Marcar como perdido', 'Lead', `<form class="crm-form" onsubmit="crmSalvarPerda(event)"><div class="crm-fld"><label>Motivo</label><select id="crm-f-motivo" class="crm-in" required><option value="">Escolha…</option>${motivos.map(x => `<option value="${x.id}">${crmEsc(x.nome)}</option>`).join('')}</select></div><div class="crm-fld"><label>Observação (opcional)</label><input id="crm-f-perda-obs" class="crm-in" maxlength="500"></div><div class="muted sm">O lead sai do funil e fica na aba Descartados. Dá para reativar depois.</div>${crmBotoesModal('Marcar como perdido')}</form>`, 480);
+    return crmModalBase('Descartar lead', 'Lead', `<form class="crm-form" onsubmit="crmSalvarPerda(event)"><div class="crm-fld"><label>Motivo do descarte</label><select id="crm-f-motivo" class="crm-in" required><option value="">Escolha…</option>${motivos.map(x => `<option value="${x.id}">${crmEsc(x.nome)}</option>`).join('')}</select></div><div class="crm-fld"><label>Observação (opcional)</label><input id="crm-f-perda-obs" class="crm-in" maxlength="500"></div><div class="muted sm">O lead sai do funil e fica na aba Descartados. Dá para reativar depois.</div>${crmBotoesModal('Descartar lead')}</form>`, 480);
   }
   if (m.tipo === 'transferir') {
     return crmModalBase('Transferir', m.ids.length + (m.ids.length === 1 ? ' lead' : ' leads'), `<form class="crm-form" onsubmit="crmSalvarTransferencia(event)"><div class="crm-fld"><label>Para qual corretor?</label><select id="crm-f-transf" class="crm-in" required><option value="">Escolha…</option>${crmDados.corretores.map(u => `<option value="${u.id}">${crmEsc(u.nome)}</option>`).join('')}</select></div>${crmBotoesModal('Transferir')}</form>`, 460);
@@ -1429,13 +1493,13 @@ function renderConfiguracoes() {
     <div class="crm-stg-row h"><span></span><span></span><span>Etapa</span><span>Tipo</span><span>Expira quando</span><span>Leads</span><span>Ativa</span></div>${linhas}
     <div class="crm-note">${crmIcone('alert')}<div>Etapa com leads não é apagada, só desativada. Ao desativar, escolha para qual etapa os leads dela vão. Deixe uma etapa ativa do tipo Ganho e uma do tipo Perdido.</div></div>
     <div class="crm-prev"><span class="muted">Como fica o funil:</span>${prev}</div></div>`;
-  const motivosCard = `<div class="crm-card-cfg"><div class="crm-between pad"><div><div class="crm-cfg-t">Motivos de perda</div><div class="muted sm">O corretor escolhe um ao marcar o lead como perdido. Vira relatório.</div></div><button class="crm-btn sm" onclick="crmCfgMotivo('novo')">${crmIcone('plus')}Novo motivo</button></div><div class="crm-mots">${motivos || '<div class="muted">Nenhum motivo.</div>'}</div></div>`;
+  const motivosCard = `<div class="crm-card-cfg"><div class="crm-between pad"><div><div class="crm-cfg-t">Motivos de descarte</div><div class="muted sm">O corretor escolhe um ao descartar o lead. Vira relatório na aba Descartados.</div></div><button class="crm-btn sm" onclick="crmCfgMotivo('novo')">${crmIcone('plus')}Novo motivo</button></div><div class="crm-mots">${motivos || '<div class="muted">Nenhum motivo.</div>'}</div></div>`;
   alvo.innerHTML = `<div class="crm-wrap">
     <div class="crm-top"><div><div class="crm-row"><span class="crm-kick">Sistema</span><span class="crm-priv">CRM privado · só você vê</span></div><div class="crm-h1">Configurações</div><div class="muted sm">Só Dono e Diretor veem este item. Vale para todos assim que salvar.</div></div>
       <div class="crm-row"><button class="crm-btn" onclick="crmCfgDescartar()" ${c.alterado ? '' : 'disabled'}>Descartar</button><button class="crm-btn gold" onclick="crmCfgSalvar()" ${crmSalvando ? 'disabled' : ''}>${crmIcone('check')}${crmSalvando ? 'Salvando…' : 'Salvar alterações'}</button></div></div>
     <div class="crm-tabs"><button class="on">${crmIcone('kan')}CRM</button></div>
     ${c.erro ? `<div class="crm-aviso">${crmIcone('alert')}<div>${crmEsc(c.erro)}</div></div>` : ''}
-    <div class="crm-cfgwrap"><div class="crm-cfgnav"><button class="${crmCfgSec === 'etapas' ? 'on' : ''}" onclick="crmCfgSetSec('etapas')">${crmIcone('kan')}Etapas do funil</button><button class="${crmCfgSec === 'motivos' ? 'on' : ''}" onclick="crmCfgSetSec('motivos')">${crmIcone('xc')}Motivos de perda</button><span class="soon">Roleta<small>em breve</small></span><span class="soon">Lead expirado<small>em breve</small></span><span class="soon">Origens e campanhas<small>em breve</small></span><span class="soon">Etiquetas<small>em breve</small></span></div>
+    <div class="crm-cfgwrap"><div class="crm-cfgnav"><button class="${crmCfgSec === 'etapas' ? 'on' : ''}" onclick="crmCfgSetSec('etapas')">${crmIcone('kan')}Etapas do funil</button><button class="${crmCfgSec === 'motivos' ? 'on' : ''}" onclick="crmCfgSetSec('motivos')">${crmIcone('xc')}Motivos de descarte</button><span class="soon">Roleta<small>em breve</small></span><span class="soon">Lead expirado<small>em breve</small></span><span class="soon">Origens e campanhas<small>em breve</small></span><span class="soon">Etiquetas<small>em breve</small></span></div>
       <div class="crm-cfgcol">${crmCfgSec === 'motivos' ? motivosCard : etapasCard}</div></div>
   </div>`;
 }
