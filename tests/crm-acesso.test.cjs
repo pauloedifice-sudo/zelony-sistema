@@ -158,3 +158,14 @@ test('WhatsApp do CRM: tabelas fechadas, webhook autenticado e só grava lead do
   assert.ok(variantes('41999998888').includes('5541999998888'));
   assert.deepEqual(variantes('123'), []);
 });
+
+test('conversa pelo CRM: só o corretor do lead envia e a caixa respeita quem vê o lead', () => {
+  const fn = ler('supabase/functions/usuario-self-service/index.ts');
+  const corpo = n => fn.slice(fn.indexOf(`async function ${n}(`)).split('\nasync function ')[0];
+  assert.match(corpo('crmWaEnviar'), /crmLeadVisivel\(ctx/);
+  assert.match(corpo('crmWaEnviar'), /Number\(lead\.corretor_id\) !== ctx\.eu\) return jsonResponse\(\{ error/);
+  assert.match(corpo('crmWaImportar'), /Number\(lead\.corretor_id\) !== ctx\.eu\) return/);
+  assert.match(corpo('crmWaMensagens'), /crmLeadVisivel\(ctx/);
+  assert.match(corpo('crmWaConversas'), /if \(!ctx\.gestor\) q = q\.eq\("crm_leads\.corretor_id", ctx\.eu\)/);
+  for (const a of ['crm_wa_mensagens', 'crm_wa_enviar', 'crm_wa_importar', 'crm_wa_conversas']) assert.match(fn, new RegExp(`action === "${a}"`));
+});

@@ -72,7 +72,9 @@ const CRM_ICONES = {
   trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
   xc: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
-  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'
+  refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  send: '<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>'
 };
 
 function crmDadosVazios() {
@@ -145,6 +147,10 @@ function crmLimpar() {
   crmSel = new Set();
   crmCfg = null;
   crmDesc = { leads: [], total: 0, pagina: 1, carregando: false, carregado: false };
+  crmConv = { lista: [], carregando: false, carregado: false, sel: 0, msgs: [], msgsCarregando: false, busca: '', atualizadoEm: 0 };
+  crmMsg = { leadId: 0, texto: '' };
+  crmImportados = new Set();
+  if (crmChatTimer) { clearInterval(crmChatTimer); crmChatTimer = null; }
   crmAtualizarMenu();
   ['crm-content', 'configuracoes-content'].forEach(id => { const el = crmEl(id); if (el) el.innerHTML = ''; });
 }
@@ -342,6 +348,8 @@ async function crmCarregar(opcoes = {}) {
     crmCarregadoEm = Date.now();
     crmErro = '';
     if (!crmWa.status) crmWaAtualizar(false);
+    crmChatIniciarTimer();
+    if (crmAba === 'conversas') crmCarregarConversas(true);
   } catch (erro) {
     console.error('CRM: falha ao carregar.', erro);
     if (!opcoes.silencioso || !crmCarregado) crmErro = String(erro && erro.message || erro || 'Não foi possível carregar o CRM.');
@@ -398,8 +406,9 @@ function crmSetVisao(v) {
 function crmSetEscopo(v) { crmEscopo = v === 'meu' ? 'meu' : 'equipe'; crmPagina = 1; crmSel = new Set(); renderCrm(); }
 function crmSetFiltro(v) { crmFiltro = crmFiltro === v ? '' : v; crmPagina = 1; renderCrm(); }
 function crmSetAba(v) {
-  crmAba = v === 'descartados' ? 'descartados' : 'leads';
+  crmAba = v === 'descartados' || v === 'conversas' ? v : 'leads';
   if (crmAba === 'descartados' && !crmDesc.carregado) crmCarregarDescartados(1);
+  if (crmAba === 'conversas') crmCarregarConversas(crmConv.carregado);
   renderCrm();
 }
 function crmSetEtapaCel(i) { crmEtapaCel = i; renderCrm(); }
@@ -455,11 +464,13 @@ async function crmAbrirLead(id, silencioso) {
     const data = await crmInvocar('crm_historico', { lead_id: id });
     if (!crmLead || crmLead.id !== id) return;
     crmLead = { id, eventos: data.eventos || [], mensagens: Array.isArray(data.mensagens) ? data.mensagens : [], carregando: false, lead: data.lead || lead };
+    if (!mesmo) crmChatRolar = true;
   } catch (erro) {
     if (crmLead && crmLead.id === id) crmLead.carregando = false;
     if (typeof showToast === 'function') showToast('⚠', String(erro && erro.message || erro));
   }
   renderCrm();
+  crmImportarConversa(id);
 }
 
 function crmFecharLead() { crmLead = null; renderCrm(); }
@@ -535,7 +546,7 @@ function crmWaModalHtml() {
   let corpo;
   if (w.status === 'conectado') {
     corpo = `<div class="crm-wa-ok">${crmIcone('wa')}<div><b>WhatsApp conectado</b><div class="muted sm">${crmEsc(crmWaNumeroFmt(w.numero) || 'Número conectado')}</div></div></div>
-      <div class="muted sm">As mensagens trocadas com números que são seus leads aparecem no lead aberto, em "Conversa no WhatsApp". Conversas com quem não é lead não são gravadas.</div>
+      <div class="muted sm">Agora você conversa com os seus leads por aqui: abra o lead ou a aba <b>Conversas</b>. O que você mandar pelo CRM sai do seu WhatsApp, e o que você conversar pelo celular também aparece no CRM. Conversas com quem não é lead não são gravadas.</div>
       <div class="crm-row end"><button type="button" class="crm-btn red" onclick="crmWaDesconectar()" ${w.carregando ? 'disabled' : ''}>Desconectar</button><button type="button" class="crm-btn gold" onclick="crmFecharModal()">Fechar</button></div>`;
   } else if (w.status === 'conectando' || w.qr) {
     corpo = `<div class="crm-wa-qr">${w.qr ? `<img src="${crmEsc(w.qr)}" alt="QR Code do WhatsApp">` : '<div class="muted">Gerando o QR Code…</div>'}</div>
@@ -550,20 +561,226 @@ function crmWaModalHtml() {
   return crmModalBase('WhatsApp no CRM', 'Conexão', `<div class="crm-form">${erro}${corpo}</div>`, 460);
 }
 
-function crmConversaHtml(agora) {
-  const msgs = (crmLead && crmLead.mensagens) || [];
-  if (!msgs.length) return '';
-  const LIMITE = 30;
-  const lista = crmConversaToda ? msgs : msgs.slice(-LIMITE);
-  const rotulo = { imagem: '📷 Foto', documento: '📄 Documento', audio: '🎤 Áudio', video: '🎬 Vídeo', figurinha: 'Figurinha', outro: 'Mensagem' };
-  const bolhas = lista.map(m => {
-    const extra = m.tipo !== 'texto' ? `<span class="crm-msg-tipo">${crmEsc(rotulo[m.tipo] || 'Mensagem')}${m.arquivo_nome ? ' · ' + crmEsc(m.arquivo_nome) : ''}</span>` : '';
-    const texto = m.texto ? `<span class="crm-msg-tx">${crmEsc(m.texto)}</span>` : '';
-    return `<div class="crm-msg ${m.de_mim ? 'eu' : ''}">${extra}${texto}<small>${crmEsc(crmQuando(m.enviado_em, agora))}</small></div>`;
-  }).join('');
-  const mais = msgs.length > LIMITE ? `<button class="crm-it-more" onclick="crmConversaToda=!crmConversaToda;renderCrm()">${crmConversaToda ? 'Mostrar só as últimas' : `Ver conversa inteira (${msgs.length} mensagens)`}</button>` : '';
-  return `<div class="crm-conv"><div class="crm-between"><div class="crm-kick">Conversa no WhatsApp</div>${mais}</div><div class="crm-conv-box">${bolhas}</div></div>`;
+// ---------- Conversa do WhatsApp dentro do CRM ----------
+// Mesma conversa do celular do corretor: o que ele manda por aqui sai pelo
+// WhatsApp dele, e o que ele manda/recebe no celular aparece aqui.
+let crmConv = { lista: [], carregando: false, carregado: false, sel: 0, msgs: [], msgsCarregando: false, busca: '', atualizadoEm: 0 };
+let crmMsg = { leadId: 0, texto: '' };
+let crmEnviandoMsg = false;
+let crmImportados = new Set();
+let crmChatTimer = null;
+let crmChatRolar = false;
+
+const CRM_MSG_ROTULO = { imagem: '📷 Foto', documento: '📄 Documento', audio: '🎤 Áudio', video: '🎬 Vídeo', figurinha: 'Figurinha', outro: 'Mensagem' };
+
+function crmMsgPrevia(c) {
+  const base = c.texto || CRM_MSG_ROTULO[c.tipo] || 'Mensagem';
+  return (c.de_mim ? 'Você: ' : '') + base;
 }
+
+function crmChatPodeEnviar(lead) {
+  return !!(lead && Number(lead.corretor_id) === Number(crmDados.eu.id) && crmWa.status === 'conectado' && lead.telefone);
+}
+
+function crmChatBolhasHtml(msgs, agora, todas) {
+  if (!msgs.length) return '';
+  const LIMITE = 60;
+  const lista = todas ? msgs : msgs.slice(-LIMITE);
+  const mais = msgs.length > LIMITE && !todas ? `<button class="crm-it-more" onclick="crmConversaToda=true;renderCrm()">Ver mensagens anteriores (${msgs.length - LIMITE})</button>` : '';
+  let dia = '';
+  const bolhas = lista.map(m => {
+    const d = new Date(m.enviado_em);
+    const chave = Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR');
+    const sep = chave && chave !== dia ? `<div class="crm-msg-dia">${crmEsc(chave === new Date(agora).toLocaleDateString('pt-BR') ? 'Hoje' : chave)}</div>` : '';
+    if (chave) dia = chave;
+    const extra = m.tipo !== 'texto' ? `<span class="crm-msg-tipo">${crmEsc(CRM_MSG_ROTULO[m.tipo] || 'Mensagem')}${m.arquivo_nome ? ' · ' + crmEsc(m.arquivo_nome) : ''}</span>` : '';
+    const texto = m.texto ? `<span class="crm-msg-tx">${crmEsc(m.texto)}</span>` : '';
+    const hora = Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return `${sep}<div class="crm-msg ${m.de_mim ? 'eu' : ''}">${extra}${texto}<small>${crmEsc(hora)}</small></div>`;
+  }).join('');
+  return mais + bolhas;
+}
+
+// Caixa da conversa + campo de enviar. Usada no lead aberto e na aba Conversas.
+function crmChatHtml(lead, msgs, agora, carregando) {
+  if (!lead) return '';
+  const meu = Number(lead.corretor_id) === Number(crmDados.eu.id);
+  const bolhas = crmChatBolhasHtml(msgs, agora, crmConversaToda);
+  const vazio = carregando ? '<div class="crm-chat-vazio">Carregando conversa…</div>'
+    : `<div class="crm-chat-vazio">${crmIcone('wa')}<div>${crmWa.status === 'conectado' && meu ? 'Nenhuma mensagem com esse lead ainda.<br>Escreva abaixo ou converse pelo celular: tudo aparece aqui.' : 'Nenhuma mensagem gravada com esse lead.'}</div></div>`;
+  let rodape;
+  if (!lead.telefone) rodape = '<div class="crm-chat-aviso">Cadastre o telefone do lead para conversar pelo WhatsApp.</div>';
+  else if (!meu) rodape = `<div class="crm-chat-aviso">Conversa pelo WhatsApp de ${crmEsc(crmNomeCorretor(lead.corretor_id))}. Só o corretor do lead envia mensagens.</div>`;
+  else if (crmWa.status !== 'conectado') rodape = `<div class="crm-chat-aviso">Conecte o seu WhatsApp para conversar com o lead por aqui. <button class="crm-btn gold sm" onclick="crmWaAbrir()">${crmIcone('wa')}Conectar WhatsApp</button></div>`;
+  else {
+    const rascunho = crmMsg.leadId === Number(lead.id) ? crmMsg.texto : '';
+    rodape = `<div class="crm-chat-in"><textarea id="crm-msg-in" class="crm-in" rows="1" maxlength="4000" placeholder="Escreva uma mensagem" oninput="crmMsgDigitar(this,${Number(lead.id)})" onkeydown="crmMsgTecla(event,${Number(lead.id)})">${crmEsc(rascunho)}</textarea><button id="crm-msg-bt" class="crm-btn gold" onclick="crmEnviarMsg(${Number(lead.id)})" ${crmEnviandoMsg || !rascunho.trim() ? 'disabled' : ''} title="Enviar (Enter)">${crmEnviandoMsg ? '…' : crmIcone('send')}</button></div>`;
+  }
+  return `<div class="crm-chat"><div id="crm-chat-box" class="crm-chat-box">${bolhas || vazio}</div>${rodape}</div>`;
+}
+
+function crmMsgDigitar(el, leadId) {
+  crmMsg = { leadId: Number(leadId), texto: el.value };
+  crmMsgAjustar();
+}
+
+function crmMsgAjustar() {
+  const el = crmEl('crm-msg-in');
+  if (!el) return;
+  el.style.height = 'auto';
+  el.style.height = Math.min(160, Math.max(40, el.scrollHeight)) + 'px';
+  const bt = crmEl('crm-msg-bt');
+  if (bt) bt.disabled = crmEnviandoMsg || !el.value.trim();
+}
+
+function crmMsgTecla(ev, leadId) {
+  if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing) {
+    ev.preventDefault();
+    crmEnviarMsg(leadId);
+  }
+}
+
+function crmAplicarMensagens(leadId, msgs) {
+  leadId = Number(leadId);
+  if (crmLead && crmLead.id === leadId) crmLead.mensagens = msgs;
+  if (crmConv.sel === leadId) crmConv.msgs = msgs;
+}
+
+async function crmEnviarMsg(leadId) {
+  leadId = Number(leadId);
+  const texto = crmMsg.leadId === leadId ? crmMsg.texto.trim() : '';
+  if (!texto || crmEnviandoMsg) return;
+  crmEnviandoMsg = true;
+  renderCrm();
+  try {
+    const data = await crmInvocar('crm_wa_enviar', { lead_id: leadId, texto });
+    crmMsg = { leadId, texto: '' };
+    if (Array.isArray(data.mensagens)) crmAplicarMensagens(leadId, data.mensagens);
+    crmChatRolar = true;
+    crmConv.atualizadoEm = 0;
+  } catch (erro) {
+    if (typeof showToast === 'function') showToast('⚠', String(erro && erro.message || erro));
+  }
+  crmEnviandoMsg = false;
+  renderCrm();
+  const el = crmEl('crm-msg-in');
+  if (el) el.focus();
+}
+
+// Traz a conversa que já estava no celular (uma vez por lead a cada sessão).
+async function crmImportarConversa(leadId) {
+  leadId = Number(leadId);
+  const lead = crmDados.leads.find(l => Number(l.id) === leadId) || (crmLead && crmLead.lead);
+  if (crmImportados.has(leadId) || !crmChatPodeEnviar(lead)) return;
+  crmImportados.add(leadId);
+  try {
+    const data = await crmInvocar('crm_wa_importar', { lead_id: leadId });
+    if (data && data.novas && Array.isArray(data.mensagens)) {
+      crmAplicarMensagens(leadId, data.mensagens);
+      crmChatRolar = true;
+      crmConv.atualizadoEm = 0;
+      renderCrm();
+    }
+  } catch (erro) { /* silencioso: o histórico antigo é só um extra */ }
+}
+
+function crmFocarChat() {
+  const el = crmEl('crm-msg-in');
+  if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.focus(); }
+}
+
+// ---------- aba Conversas ----------
+async function crmCarregarConversas(silencioso) {
+  if (crmConv.carregando) return;
+  crmConv.carregando = true;
+  if (!silencioso) renderCrm();
+  try {
+    const data = await crmInvocar('crm_wa_conversas', {});
+    const nova = data.conversas || [];
+    const mudou = JSON.stringify(nova.map(c => [c.lead_id, c.total, c.enviado_em])) !== JSON.stringify(crmConv.lista.map(c => [c.lead_id, c.total, c.enviado_em]));
+    crmConv.lista = nova;
+    crmConv.carregado = true;
+    crmConv.atualizadoEm = Date.now();
+    crmConv.carregando = false;
+    if (!silencioso || mudou) renderCrm();
+  } catch (erro) {
+    crmConv.carregando = false;
+    if (!silencioso && typeof showToast === 'function') showToast('⚠', String(erro && erro.message || erro));
+    if (!silencioso) renderCrm();
+  }
+}
+
+async function crmAbrirConversa(leadId) {
+  leadId = Number(leadId);
+  crmConv.sel = leadId;
+  crmConv.msgs = [];
+  crmConv.msgsCarregando = true;
+  crmConversaToda = false;
+  renderCrm();
+  try {
+    const data = await crmInvocar('crm_wa_mensagens', { lead_id: leadId });
+    if (crmConv.sel !== leadId) return;
+    crmConv.msgs = data.mensagens || [];
+    crmChatRolar = true;
+  } catch (erro) {
+    if (typeof showToast === 'function') showToast('⚠', String(erro && erro.message || erro));
+  }
+  crmConv.msgsCarregando = false;
+  renderCrm();
+  crmImportarConversa(leadId);
+}
+
+function crmConvBuscar(v) {
+  crmConv.busca = String(v || '');
+  renderCrm();
+  const el = crmEl('crm-conv-busca');
+  if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+}
+
+function crmConversasHtml(agora) {
+  const termo = crmSemAcento(crmConv.busca).toLowerCase();
+  const digitos = crmConv.busca.replace(/\D+/g, '');
+  const lista = crmConv.lista.filter(c => !termo || crmSemAcento(c.nome || '').toLowerCase().includes(termo) || (digitos && String(c.telefone || '').includes(digitos)));
+  const itens = lista.map(c => `<button class="crm-ci ${crmConv.sel === Number(c.lead_id) ? 'on' : ''}" onclick="crmAbrirConversa(${Number(c.lead_id)})">
+      <span class="crm-av">${crmEsc(crmIniciais(c.nome))}</span>
+      <span class="crm-ci-t"><span class="crm-between"><b>${crmEsc(c.nome || 'Lead')}</b><small>${crmEsc(crmQuando(c.enviado_em, agora))}</small></span>
+      <span class="crm-between"><span class="crm-ci-p">${crmEsc(crmMsgPrevia(c))}</span>${!c.de_mim ? '<i class="crm-ci-dot" title="Cliente esperando resposta"></i>' : ''}</span></span></button>`).join('');
+  const vazioLista = crmConv.carregando && !crmConv.carregado ? '<div class="crm-chat-vazio">Carregando conversas…</div>'
+    : crmConv.lista.length ? '<div class="crm-chat-vazio">Nenhuma conversa encontrada.</div>'
+    : `<div class="crm-chat-vazio">${crmIcone('wa')}<div>As conversas com os seus leads aparecem aqui.<br>${crmWa.status === 'conectado' ? 'Abra um lead e mande a primeira mensagem, ou converse pelo celular.' : 'Conecte o seu WhatsApp para começar.'}</div></div>`;
+  const c = crmConv.lista.find(x => Number(x.lead_id) === crmConv.sel);
+  const lead = crmDados.leads.find(l => Number(l.id) === crmConv.sel) || (c ? { id: c.lead_id, nome: c.nome, telefone: c.telefone, corretor_id: c.corretor_id, etapa_id: c.etapa_id } : null);
+  const etapa = lead ? crmEtapaDe(lead) : null;
+  const painel = lead ? `<div class="crm-cv-h"><div class="crm-row"><span class="crm-av lg">${crmEsc(crmIniciais(lead.nome))}</span><div><b>${crmEsc(lead.nome)}</b><div class="muted sm">${crmEsc(crmTelefoneFmt(lead.telefone))}${etapa ? ` · <span style="color:${crmEsc(etapa.cor)}">${crmEsc(etapa.nome)}</span>` : ''}</div></div></div>
+      <button class="crm-btn sm" onclick="crmAbrirLead(${Number(lead.id)})">Abrir lead</button></div>${crmChatHtml(lead, crmConv.msgs, agora, crmConv.msgsCarregando)}`
+    : `<div class="crm-chat-vazio grande">${crmIcone('wa')}<div>Escolha uma conversa ao lado.</div></div>`;
+  return `<div class="crm-inbox ${lead ? 'com-sel' : ''}">
+    <div class="crm-cl"><label class="crm-search">${crmIcone('search')}<input id="crm-conv-busca" placeholder="Buscar conversa" value="${crmEsc(crmConv.busca)}" oninput="crmConvBuscar(this.value)"></label><div class="crm-cl-l">${itens || vazioLista}</div></div>
+    <div class="crm-cv">${lead ? `<button class="crm-btn sm crm-cv-volta" onclick="crmConv.sel=0;renderCrm()">‹ Conversas</button>` : ''}${painel}</div></div>`;
+}
+
+// Atualiza a conversa aberta a cada 5s e a lista de conversas a cada 15s.
+function crmChatIniciarTimer() {
+  if (crmChatTimer || typeof setInterval !== 'function') return;
+  crmChatTimer = setInterval(crmChatTique, 5000);
+}
+
+async function crmChatTique() {
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  if (!crmModuloVisivel() || crmEnviandoMsg) return;
+  const alvo = crmLead ? crmLead.id : (crmAba === 'conversas' ? crmConv.sel : 0);
+  if (alvo) {
+    try {
+      const data = await crmInvocar('crm_wa_mensagens', { lead_id: alvo });
+      const msgs = data.mensagens || [];
+      const atual = crmLead && crmLead.id === alvo ? (crmLead.mensagens || []) : crmConv.msgs;
+      const ultimo = l => l.length ? l[l.length - 1].id + ':' + l.length : '';
+      if (ultimo(msgs) !== ultimo(atual)) { crmAplicarMensagens(alvo, msgs); crmChatRolar = true; renderCrm(); }
+    } catch (e) { /* tenta de novo no próximo ciclo */ }
+  }
+  if (crmAba === 'conversas' && Date.now() - crmConv.atualizadoEm > 15000) crmCarregarConversas(true);
+}
+
 function crmFecharModalFundo(ev) { if (ev && ev.target === ev.currentTarget) crmFecharModal(); }
 
 function crmLeadAtual() {
@@ -782,12 +999,19 @@ function renderCrm() {
   const notaFoco = notaEl && document.activeElement === notaEl ? [notaEl.selectionStart, notaEl.selectionEnd, notaEl.scrollTop] : null;
   const cnt = (k, n, rot, cls) => `<button type="button" class="crm-cnt ${cls || ''} ${crmFiltro === k ? 'on' : ''}" onclick="crmSetFiltro('${k}')"><b>${n}</b><span>${rot}</span></button>`;
   let corpo = '';
+  const msgEl = crmEl('crm-msg-in');
+  const msgFoco = msgEl && document.activeElement === msgEl ? [msgEl.selectionStart, msgEl.selectionEnd] : null;
+  const boxAntes = crmEl('crm-chat-box');
+  const noFim = !boxAntes || boxAntes.scrollHeight - boxAntes.scrollTop - boxAntes.clientHeight < 60;
+  const boxTopo = boxAntes ? boxAntes.scrollTop : 0;
+  const convBusca = document.activeElement && document.activeElement.id === 'crm-conv-busca';
   if (crmAba === 'descartados') corpo = crmDescartadosHtml();
+  else if (crmAba === 'conversas') corpo = crmConversasHtml(agora);
   else corpo = (visao === 'lista' ? crmListaHtml(itens, agora, gestor) : crmKanbanHtml(itens, agora));
   alvo.innerHTML = `<div class="crm-wrap">
     <div class="crm-top"><div><div class="crm-row"><span class="crm-kick">Comercial</span><span class="crm-priv">Privado · só você vê</span></div><div class="crm-h1">CRM · Leads</div></div>
       <div class="crm-row"><button class="crm-btn sm crm-wa-bt ${crmWa.status === 'conectado' ? 'on' : ''}" onclick="crmWaAbrir()" title="WhatsApp no CRM">${crmIcone('wa')}${crmWa.status === 'conectado' ? 'WhatsApp conectado' : 'Conectar WhatsApp'}</button><button class="crm-btn sm" onclick="crmCarregar()" title="Atualizar">${crmIcone('refresh')}</button><button class="crm-btn gold" onclick="crmNovoLead()">${crmIcone('plus')}Novo lead</button></div></div>
-    <div class="crm-tabs"><button class="${crmAba === 'leads' ? 'on' : ''}" onclick="crmSetAba('leads')">Leads</button><button class="${crmAba === 'descartados' ? 'on' : ''}" onclick="crmSetAba('descartados')">Descartados${crmDesc.carregado ? ` <b>${crmDesc.total}</b>` : ''}</button></div>
+    <div class="crm-tabs"><button class="${crmAba === 'leads' ? 'on' : ''}" onclick="crmSetAba('leads')">Leads</button><button class="${crmAba === 'conversas' ? 'on' : ''}" onclick="crmSetAba('conversas')">Conversas${crmConv.carregado && crmConv.lista.filter(c => !c.de_mim).length ? ` <b class="gold">${crmConv.lista.filter(c => !c.de_mim).length}</b>` : ''}</button><button class="${crmAba === 'descartados' ? 'on' : ''}" onclick="crmSetAba('descartados')">Descartados${crmDesc.carregado ? ` <b>${crmDesc.total}</b>` : ''}</button></div>
     ${crmAba === 'leads' ? `<div class="crm-tb">
       <label class="crm-search">${crmIcone('search')}<input id="crm-busca" placeholder="Buscar nome, telefone ou e-mail" value="${crmEsc(crmBusca)}" oninput="crmSetBusca(this.value)"></label>
       ${cel && !gestor ? '' : `<div class="crm-seg"><button class="${visao === 'kanban' ? 'on' : ''}" onclick="crmSetVisao('kanban')">${crmIcone('kan')}Kanban</button><button class="${visao === 'lista' ? 'on' : ''}" onclick="crmSetVisao('lista')">${crmIcone('list')}Lista</button></div>`}
@@ -800,6 +1024,12 @@ function renderCrm() {
   if (busca) { const el = crmEl('crm-busca'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
   if (notaFoco) { const el = crmEl('crm-nota-in'); if (el) { el.focus(); el.setSelectionRange(notaFoco[0], notaFoco[1]); el.scrollTop = notaFoco[2]; } }
   crmNotaAjustar();
+  crmMsgAjustar();
+  if (msgFoco) { const el = crmEl('crm-msg-in'); if (el) { el.focus(); el.setSelectionRange(msgFoco[0], msgFoco[1]); } }
+  if (convBusca) { const el = crmEl('crm-conv-busca'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+  const box = crmEl('crm-chat-box');
+  if (box) box.scrollTop = crmChatRolar || noFim ? box.scrollHeight : boxTopo;
+  crmChatRolar = false;
 }
 
 function crmCartaoHtml(it, agora) {
@@ -883,7 +1113,7 @@ function crmGavetaHtml(agora) {
     : crmLead.eventos.map(ev => crmItemHistoricoHtml(ev, agora)).join('') || '<div class="muted">Sem histórico.</div>';
   const rascunho = crmNota.leadId === Number(l.id) ? crmNota.texto : '';
   const nota = `<div class="crm-nota"><div class="crm-kick">Anotação</div>
-    <textarea id="crm-nota-in" class="crm-in" maxlength="${CRM_NOTA_MAX}" placeholder="Como está esse lead? Escreva a atualização ou cole aqui a conversa do WhatsApp." oninput="crmNotaDigitar(this)" onkeydown="crmNotaTecla(event)">${crmEsc(rascunho)}</textarea>
+    <textarea id="crm-nota-in" class="crm-in" maxlength="${CRM_NOTA_MAX}" placeholder="Como está esse lead? Escreva aqui o que combinou, o que falta e próximos passos." oninput="crmNotaDigitar(this)" onkeydown="crmNotaTecla(event)">${crmEsc(rascunho)}</textarea>
     <div class="crm-between"><span id="crm-nota-cont" class="muted sm"></span><button id="crm-nota-bt" class="crm-btn gold sm" onclick="crmSalvarNota()" ${crmSalvando || !rascunho.trim() ? 'disabled' : ''}>${crmIcone('check')}Salvar anotação</button></div></div>`;
   const proxima = etapa.tipo === 'andamento' ? `<div class="crm-nxt ${sit.vencido || sit.atrasada ? 'late' : ''}"><div class="crm-kick">Próxima ação</div>
     ${l.proxima_acao ? `<div class="crm-nxt-t">${crmEsc(l.proxima_acao)} · ${crmEsc(crmQuando(l.proxima_acao_em, agora))}</div><div class="muted sm">${crmEsc(CRM_ACOES[l.proxima_acao_tipo] || '')}${sit.atrasada ? ' · atrasada' : ''}</div>
@@ -894,10 +1124,10 @@ function crmGavetaHtml(agora) {
       <div class="crm-row"><button class="crm-ibtn" onclick="crmEditarLead()" title="Editar">${crmIcone('edit')}</button><button class="crm-ibtn" onclick="crmFecharLead()" title="Fechar">${crmIcone('x')}</button></div></div>
     ${perdido ? `<div class="crm-perdido">${crmIcone('xc')}Lead perdido · ${crmEsc((crmDados.motivos.find(m => Number(m.id) === Number(l.motivo_perda_id)) || {}).nome || '')}<button class="crm-btn sm" onclick="crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></div>` : `<div class="crm-steps">${steps}</div>`}
     <div class="crm-info"><div><small>Origem</small>${crmEsc([l.origem, l.campanha].filter(Boolean).join(' · '))}</div><div><small>Corretor</small>${crmEsc(crmNomeCorretor(l.corretor_id))}</div><div><small>Entrou em</small>${crmEsc(crmQuando(l.criado_em, agora))}</div>${l.observacao ? `<div style="grid-column:1/-1"><small>Observação</small>${crmEsc(l.observacao)}</div>` : ''}</div>
+    <div class="crm-sec"><div class="crm-between"><div class="crm-kick">Conversa no WhatsApp</div>${crmChatPodeEnviar(l) ? '<span class="crm-wa-on">● pelo seu WhatsApp</span>' : ''}</div>${crmChatHtml(l, crmLead.mensagens || [], agora, crmLead.carregando)}</div>
     ${nota}
-    <div class="crm-acts">${l.telefone ? `<a class="w" href="${crmLinkWhats(l.telefone)}" target="_blank" rel="noopener">${crmIcone('wa')}WhatsApp</a><a href="tel:${crmEsc(String(l.telefone).replace(/\D+/g, ''))}">${crmIcone('phone')}Ligar</a>` : ''}<button onclick="crmPedirAcao(false)">${crmIcone('cal')}Agendar</button></div>
+    <div class="crm-acts">${l.telefone ? `${crmChatPodeEnviar(l) ? `<button class="w" onclick="crmFocarChat()">${crmIcone('wa')}Mensagem</button>` : `<a class="w" href="${crmLinkWhats(l.telefone)}" target="_blank" rel="noopener">${crmIcone('wa')}WhatsApp</a>`}<a href="tel:${crmEsc(String(l.telefone).replace(/\D+/g, ''))}">${crmIcone('phone')}Ligar</a>` : ''}<button onclick="crmPedirAcao(false)">${crmIcone('cal')}Agendar</button></div>
     ${proxima}
-    ${crmConversaHtml(agora)}
     <div><div class="crm-kick" style="margin-bottom:4px">Histórico</div><div class="crm-tl">${hist}</div></div>
     ${!perdido ? `<div class="crm-row" style="justify-content:space-between;margin-top:auto">${crmDados.eu.gestor ? `<button class="crm-btn sm" onclick="crmPedirTransferencia([${l.id}])">${crmIcone('swap')}Transferir</button>` : '<span></span>'}<button class="crm-btn sm red" onclick="crmPedirPerda(${l.id})">${crmIcone('xc')}Marcar como perdido</button></div>` : ''}
   </aside>`;

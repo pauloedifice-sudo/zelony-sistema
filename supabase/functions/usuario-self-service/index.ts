@@ -3187,6 +3187,136 @@ async function crmWaDesconectar(req: Request) {
   return jsonResponse({ ok: true, status: "desconectado" });
 }
 
+// ---------- CRM: conversa pelo sistema (enviar, caixa de conversas, histórico) ----------
+
+function crmWaConteudo(msg: any) {
+  const m = msg || {};
+  const x = m.ephemeralMessage?.message || m.viewOnceMessage?.message || m.viewOnceMessageV2?.message || m;
+  if (x.conversation) return { tipo: "texto", texto: String(x.conversation) };
+  if (x.extendedTextMessage) return { tipo: "texto", texto: String(x.extendedTextMessage.text || "") };
+  if (x.imageMessage) return { tipo: "imagem", texto: x.imageMessage.caption || null };
+  if (x.videoMessage) return { tipo: "video", texto: x.videoMessage.caption || null };
+  if (x.audioMessage) return { tipo: "audio", texto: null };
+  if (x.stickerMessage) return { tipo: "figurinha", texto: null };
+  const doc = x.documentMessage || x.documentWithCaptionMessage?.message?.documentMessage;
+  if (doc) return { tipo: "documento", texto: doc.caption || null, arquivo: doc.fileName || doc.title || null };
+  if (x.protocolMessage || x.reactionMessage || x.senderKeyDistributionMessage) return null;
+  return { tipo: "outro", texto: null } as { tipo: string; texto: string | null; arquivo?: string | null };
+}
+
+function crmWaQuando(ts: unknown) {
+  const v = ts && typeof ts === "object" && "low" in (ts as any) ? (ts as any).low : ts;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toISOString() : new Date().toISOString();
+}
+
+// O número do lead como o WhatsApp conhece (com ou sem o 9), conferido na Evolution.
+async function crmWaJidDoLead(instancia: string, telefone: unknown) {
+  let d = crmSoDigitos(telefone);
+  if (d.startsWith("55") && d.length >= 12) d = d.slice(2);
+  if (d.length < 10 || d.length > 11) return null;
+  const r = await crmWaApi("/chat/whatsappNumbers/" + encodeURIComponent(instancia), { method: "POST", body: { numbers: ["55" + d] } });
+  const it = Array.isArray(r.data) ? r.data.find((x: any) => x && x.exists) : null;
+  if (it && it.jid) return String(it.jid);
+  return null;
+}
+
+async function crmWaInstanciaConectada(ctx: CrmCtx) {
+  const { data, error } = await ctx.supabase.from("crm_wa_instancias").select("instancia,status").eq("usuario_id", ctx.eu).maybeSingle();
+  if (error) throw error;
+  return data && data.status === "conectado" ? String(data.instancia) : null;
+}
+
+async function crmWaListaMensagens(ctx: CrmCtx, leadId: number) {
+  const { data, error } = await ctx.supabase.from("crm_mensagens").select("id,de_mim,tipo,texto,arquivo_nome,enviado_em").eq("lead_id", leadId).order("enviado_em", { ascending: false }).limit(300);
+  if (error) throw error;
+  return (data || []).reverse();
+}
+
+async function crmWaMensagens(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const lead = await crmLeadVisivel(ctx, crmIdNum(body.lead_id));
+  if (!lead) return jsonResponse({ error: "Lead não encontrado." }, { status: 404 });
+  return jsonResponse({ ok: true, mensagens: await crmWaListaMensagens(ctx, Number(lead.id)) });
+}
+
+async function crmWaEnviar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const lead = await crmLeadVisivel(ctx, crmIdNum(body.lead_id));
+  if (!lead) return jsonResponse({ error: "Lead não encontrado." }, { status: 404 });
+  if (Number(lead.corretor_id) !== ctx.eu) return jsonResponse({ error: "Só o corretor do lead conversa com ele pelo próprio WhatsApp." }, { status: 403 });
+  const texto = crmTexto(body.texto, 4000);
+  if (!texto) return jsonResponse({ error: "Escreva a mensagem." }, { status: 400 });
+  const instancia = await crmWaInstanciaConectada(ctx);
+  if (!instancia) return jsonResponse({ error: "Conecte o seu WhatsApp no CRM para enviar mensagens." }, { status: 409 });
+  const jid = await crmWaJidDoLead(instancia, lead.telefone);
+  if (!jid) return jsonResponse({ error: "Esse telefone não tem WhatsApp." }, { status: 400 });
+  const r = await crmWaApi("/message/sendText/" + encodeURIComponent(instancia), { method: "POST", body: { number: jid.split("@")[0], text: texto } });
+  const id = r.data?.key?.id;
+  if (!r.ok || !id) throw new Error("O WhatsApp não enviou a mensagem (" + r.status + "). Confira se o celular está conectado.");
+  const enviado = crmWaQuando(r.data?.messageTimestamp);
+  const { error } = await ctx.supabase.from("crm_mensagens").upsert({ lead_id: lead.id, usuario_id: ctx.eu, wa_id: instancia + ":" + String(id), de_mim: true, tipo: "texto", texto, enviado_em: enviado }, { onConflict: "wa_id", ignoreDuplicates: true });
+  if (error) throw error;
+  await ctx.supabase.from("crm_leads").update({ ultima_interacao_em: enviado, atualizado_em: new Date().toISOString() }).eq("id", lead.id);
+  return jsonResponse({ ok: true, mensagens: await crmWaListaMensagens(ctx, Number(lead.id)) });
+}
+
+// Traz a conversa que já estava no WhatsApp antes de o lead ser cadastrado
+// (o que a Evolution guardou desde que o celular foi conectado).
+async function crmWaImportar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const lead = await crmLeadVisivel(ctx, crmIdNum(body.lead_id));
+  if (!lead) return jsonResponse({ error: "Lead não encontrado." }, { status: 404 });
+  if (Number(lead.corretor_id) !== ctx.eu) return jsonResponse({ ok: true, novas: 0 });
+  const instancia = await crmWaInstanciaConectada(ctx);
+  if (!instancia) return jsonResponse({ ok: true, novas: 0 });
+  const jid = await crmWaJidDoLead(instancia, lead.telefone);
+  if (!jid) return jsonResponse({ ok: true, novas: 0 });
+  const r = await crmWaApi("/chat/findMessages/" + encodeURIComponent(instancia), { method: "POST", body: { where: { key: { remoteJid: jid } }, page: 1, offset: 300 } });
+  const recs = Array.isArray(r.data?.messages?.records) ? r.data.messages.records : Array.isArray(r.data?.messages) ? r.data.messages : Array.isArray(r.data) ? r.data : [];
+  const linhas = [];
+  for (const m of recs) {
+    const key = m?.key || {};
+    if (!key.id) continue;
+    const c = crmWaConteudo(m?.message);
+    if (!c) continue;
+    linhas.push({
+      lead_id: lead.id, usuario_id: ctx.eu, wa_id: instancia + ":" + String(key.id), de_mim: key.fromMe === true,
+      tipo: c.tipo, texto: c.texto ? String(c.texto).slice(0, 20000) : null,
+      arquivo_nome: (c as any).arquivo ? String((c as any).arquivo).slice(0, 200) : null, enviado_em: crmWaQuando(m?.messageTimestamp),
+    });
+  }
+  let novas = 0;
+  if (linhas.length) {
+    const { data, error } = await ctx.supabase.from("crm_mensagens").upsert(linhas, { onConflict: "wa_id", ignoreDuplicates: true }).select("id");
+    if (error) throw error;
+    novas = (data || []).length;
+  }
+  return jsonResponse({ ok: true, novas, mensagens: novas ? await crmWaListaMensagens(ctx, Number(lead.id)) : undefined });
+}
+
+// Caixa de conversas: última mensagem de cada lead visível.
+async function crmWaConversas(req: Request) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  let q = ctx.supabase.from("crm_mensagens").select("lead_id,de_mim,tipo,texto,enviado_em,crm_leads!inner(id,nome,telefone,corretor_id,etapa_id)").order("enviado_em", { ascending: false }).limit(3000);
+  if (!ctx.gestor) q = q.eq("crm_leads.corretor_id", ctx.eu);
+  const { data, error } = await q;
+  if (error) throw error;
+  const vistos = new Map<number, Record<string, unknown>>();
+  for (const m of (data || []) as any[]) {
+    const id = Number(m.lead_id);
+    const c = vistos.get(id);
+    if (c) { (c.total as number)++; continue; }
+    const l = m.crm_leads || {};
+    vistos.set(id, { lead_id: id, nome: l.nome, telefone: l.telefone, corretor_id: l.corretor_id, etapa_id: l.etapa_id, de_mim: m.de_mim, tipo: m.tipo, texto: m.texto ? String(m.texto).slice(0, 140) : null, enviado_em: m.enviado_em, total: 1 });
+  }
+  return jsonResponse({ ok: true, conversas: [...vistos.values()].slice(0, 300) });
+}
+
 async function crmTransferir(req: Request, body: Record<string, unknown>) {
   const ctx = await crmAuth(req);
   if ("response" in ctx) return ctx.response;
@@ -3357,6 +3487,22 @@ Deno.serve(async (req) => {
 
     if (action === "crm_wa_desconectar") {
       return await crmWaDesconectar(req);
+    }
+
+    if (action === "crm_wa_mensagens") {
+      return await crmWaMensagens(req, body);
+    }
+
+    if (action === "crm_wa_enviar") {
+      return await crmWaEnviar(req, body);
+    }
+
+    if (action === "crm_wa_importar") {
+      return await crmWaImportar(req, body);
+    }
+
+    if (action === "crm_wa_conversas") {
+      return await crmWaConversas(req);
     }
 
     if (action === "crm_config_salvar") {

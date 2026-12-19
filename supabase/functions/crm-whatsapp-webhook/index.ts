@@ -48,8 +48,9 @@ export function crmWaVariantes(numero: string) {
 
 function jidNumero(key: Record<string, unknown>) {
   const jid = String(key.remoteJid || "");
-  const alt = String(key.remoteJidAlt || "");
-  const usar = jid.endsWith("@s.whatsapp.net") ? jid : alt.endsWith("@s.whatsapp.net") ? alt : "";
+  // Conversa com @lid: o número real vem em remoteJidAlt (ou senderPn, conforme a versão).
+  const alt = [key.remoteJidAlt, key.senderPn].map((v) => String(v || "")).find((v) => v.endsWith("@s.whatsapp.net")) || "";
+  const usar = jid.endsWith("@s.whatsapp.net") ? jid : alt;
   return usar ? usar.split("@")[0].split(":")[0] : "";
 }
 
