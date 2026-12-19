@@ -2932,7 +2932,7 @@ async function crmHistorico(req: Request, body: Record<string, unknown>) {
   const { data, error } = await ctx.supabase.from("crm_eventos").select("id,tipo,texto,usuario_id,criado_em").eq("lead_id", lead.id).order("criado_em", { ascending: false }).limit(200);
   if (error) throw error;
   // Conversa do WhatsApp (últimas 300). Se a tabela ainda não existir, segue sem.
-  const { data: msgs, error: em } = await ctx.supabase.from("crm_mensagens").select("id,de_mim,tipo,texto,arquivo_nome,enviado_em").eq("lead_id", lead.id).order("enviado_em", { ascending: false }).limit(300);
+  const { data: msgs, error: em } = await ctx.supabase.from("crm_mensagens").select("id,de_mim,tipo,texto,arquivo_nome,enviado_em,status").eq("lead_id", lead.id).order("enviado_em", { ascending: false }).limit(300);
   return jsonResponse({ ok: true, lead, eventos: data || [], mensagens: em ? [] : (msgs || []).reverse() });
 }
 
@@ -3109,7 +3109,7 @@ async function crmWaWebhookConfig(instancia: string) {
     byEvents: false,
     base64: false,
     headers,
-    events: ["MESSAGES_UPSERT", "CONNECTION_UPDATE"],
+    events: ["MESSAGES_UPSERT", "MESSAGES_UPDATE", "CONNECTION_UPDATE"],
   };
 }
 
@@ -3136,6 +3136,10 @@ async function crmWaEstado(ctx: CrmCtx, comQr: boolean) {
   }
   if (status !== row.status || numero !== row.numero) {
     await ctx.supabase.from("crm_wa_instancias").update({ status, numero, conectado_em: status === "conectado" && row.status !== "conectado" ? new Date().toISOString() : row.conectado_em, atualizado_em: new Date().toISOString() }).eq("usuario_id", ctx.eu);
+  }
+  // Garante o webhook atualizado (ex.: novos eventos como os tiques de leitura).
+  if (status === "conectado" && !comQr) {
+    await crmWaApi("/webhook/set/" + encodeURIComponent(row.instancia), { method: "POST", body: { webhook: await crmWaWebhookConfig(row.instancia) } }).catch(() => null);
   }
   let qr = null;
   if (comQr && status !== "conectado") {
@@ -3204,6 +3208,17 @@ function crmWaConteudo(msg: any) {
   return { tipo: "outro", texto: null } as { tipo: string; texto: string | null; arquivo?: string | null };
 }
 
+// Tiques do WhatsApp: PENDING / SERVER_ACK (1) / DELIVERY_ACK (2) / READ (2 coloridos).
+function crmWaStatusMsg(v: unknown) {
+  const s = String(v ?? "").toUpperCase();
+  if (s === "READ" || s === "PLAYED" || s === "4" || s === "5") return "lida";
+  if (s === "DELIVERY_ACK" || s === "3") return "entregue";
+  if (s === "SERVER_ACK" || s === "2") return "enviada";
+  if (s === "PENDING" || s === "1") return "pendente";
+  if (s === "ERROR" || s === "0") return "erro";
+  return null;
+}
+
 function crmWaQuando(ts: unknown) {
   const v = ts && typeof ts === "object" && "low" in (ts as any) ? (ts as any).low : ts;
   const n = Number(v);
@@ -3228,7 +3243,7 @@ async function crmWaInstanciaConectada(ctx: CrmCtx) {
 }
 
 async function crmWaListaMensagens(ctx: CrmCtx, leadId: number) {
-  const { data, error } = await ctx.supabase.from("crm_mensagens").select("id,de_mim,tipo,texto,arquivo_nome,enviado_em").eq("lead_id", leadId).order("enviado_em", { ascending: false }).limit(300);
+  const { data, error } = await ctx.supabase.from("crm_mensagens").select("id,de_mim,tipo,texto,arquivo_nome,enviado_em,status").eq("lead_id", leadId).order("enviado_em", { ascending: false }).limit(300);
   if (error) throw error;
   return (data || []).reverse();
 }
@@ -3257,7 +3272,7 @@ async function crmWaEnviar(req: Request, body: Record<string, unknown>) {
   const id = r.data?.key?.id;
   if (!r.ok || !id) throw new Error("O WhatsApp não enviou a mensagem (" + r.status + "). Confira se o celular está conectado.");
   const enviado = crmWaQuando(r.data?.messageTimestamp);
-  const { error } = await ctx.supabase.from("crm_mensagens").upsert({ lead_id: lead.id, usuario_id: ctx.eu, wa_id: instancia + ":" + String(id), de_mim: true, tipo: "texto", texto, enviado_em: enviado }, { onConflict: "wa_id", ignoreDuplicates: true });
+  const { error } = await ctx.supabase.from("crm_mensagens").upsert({ lead_id: lead.id, usuario_id: ctx.eu, wa_id: instancia + ":" + String(id), de_mim: true, tipo: "texto", texto, enviado_em: enviado, status: crmWaStatusMsg(r.data?.status) || "enviada" }, { onConflict: "wa_id", ignoreDuplicates: true });
   if (error) throw error;
   await ctx.supabase.from("crm_leads").update({ ultima_interacao_em: enviado, atualizado_em: new Date().toISOString() }).eq("id", lead.id);
   return jsonResponse({ ok: true, mensagens: await crmWaListaMensagens(ctx, Number(lead.id)) });
@@ -3285,6 +3300,7 @@ async function crmWaImportar(req: Request, body: Record<string, unknown>) {
     if (!c) continue;
     linhas.push({
       lead_id: lead.id, usuario_id: ctx.eu, wa_id: instancia + ":" + String(key.id), de_mim: key.fromMe === true,
+      status: key.fromMe === true ? crmWaStatusMsg(m?.status ?? m?.MessageUpdate?.[0]?.status) : null,
       tipo: c.tipo, texto: c.texto ? String(c.texto).slice(0, 20000) : null,
       arquivo_nome: (c as any).arquivo ? String((c as any).arquivo).slice(0, 200) : null, enviado_em: crmWaQuando(m?.messageTimestamp),
     });

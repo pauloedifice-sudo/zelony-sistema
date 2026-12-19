@@ -169,3 +169,17 @@ test('conversa pelo CRM: só o corretor do lead envia e a caixa respeita quem v�
   assert.match(corpo('crmWaConversas'), /if \(!ctx\.gestor\) q = q\.eq\("crm_leads\.corretor_id", ctx\.eu\)/);
   for (const a of ['crm_wa_mensagens', 'crm_wa_enviar', 'crm_wa_importar', 'crm_wa_conversas']) assert.match(fn, new RegExp(`action === "${a}"`));
 });
+
+test('tiques do WhatsApp: status só sobe e mapeia os eventos da Evolution', () => {
+  const wh = ler('supabase/functions/crm-whatsapp-webhook/index.ts');
+  const src = wh.slice(wh.indexOf('export function statusMsg')).split('\n}\n')[0].replace('export ', '').replace(': unknown', '') + '\n}';
+  const statusMsg = new Function(src + '\nreturn statusMsg;')();
+  assert.equal(statusMsg('SERVER_ACK'), 'enviada');
+  assert.equal(statusMsg('DELIVERY_ACK'), 'entregue');
+  assert.equal(statusMsg('READ'), 'lida');
+  assert.equal(statusMsg('PLAYED'), 'lida');
+  assert.equal(statusMsg('xyz'), null);
+  assert.match(wh, /evento === "messages\.update"/);
+  assert.match(ler('supabase/functions/usuario-self-service/index.ts'), /"MESSAGES_UPDATE"/);
+  assert.match(ler('supabase/migrations/20261219180000_crm_mensagens_status.sql'), /add column if not exists status text/);
+});

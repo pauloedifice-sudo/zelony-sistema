@@ -9464,3 +9464,14 @@ textarea.crm-in{resize:vertical;}
   .crm-cv-volta{display:inline-flex;}
   .crm-chat-box{height:300px;}
 }
+.crm-msg small{display:flex;align-items:center;gap:3px;}
+.crm-tq{width:15px;height:15px;fill:none;stroke:var(--tm);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none;}
+.crm-tq.lida{stroke:#4ADE80;}
+.crm-tq.erro{stroke:#F87171;}
+.crm-etp{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.crm-etp-sel{position:relative;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--c-goldbd);background:var(--c-card);border-radius:10px;padding:0 12px;height:36px;cursor:pointer;}
+.crm-etp-dot{width:9px;height:9px;border-radius:50%;background:var(--c);flex:none;}
+.crm-etp-sel select{border:none!important;box-shadow:none!important;appearance:none;-webkit-appearance:none;background-color:transparent!important;height:auto!important;min-height:0!important;padding-top:0!important;padding-bottom:0!important;padding-left:0!important;border:none;outline:none;color:var(--tx);font-weight:600;font-size:13px;font-family:'Inter',sans-serif;cursor:pointer;padding-right:16px;background-image:linear-gradient(45deg,transparent 50%,var(--tm) 50%),linear-gradient(135deg,var(--tm) 50%,transparent 50%);background-position:right 5px center,right 0 center;background-size:5px 5px;background-repeat:no-repeat;}
+.crm-etp-sel select option{background:#151515;color:var(--tx);}
+.crm-etp-n{font-size:11px;color:var(--tm);white-space:nowrap;}
+.crm-etp .crm-btn{height:36px;}

@@ -69,6 +69,17 @@ function conteudo(msg: Record<string, any>) {
   return { tipo: "outro", texto: null };
 }
 
+const ORDEM_STATUS = ["erro", "pendente", "enviada", "entregue", "lida"];
+export function statusMsg(v: unknown) {
+  const s = String(v ?? "").toUpperCase();
+  if (s === "READ" || s === "PLAYED" || s === "4" || s === "5") return "lida";
+  if (s === "DELIVERY_ACK" || s === "3") return "entregue";
+  if (s === "SERVER_ACK" || s === "2") return "enviada";
+  if (s === "PENDING" || s === "1") return "pendente";
+  if (s === "ERROR" || s === "0") return "erro";
+  return null;
+}
+
 function quando(ts: unknown) {
   const n = Number((ts && typeof ts === "object" && "low" in (ts as any)) ? (ts as any).low : ts);
   return Number.isFinite(n) && n > 0 ? new Date(n * 1000).toISOString() : new Date().toISOString();
@@ -99,6 +110,22 @@ Deno.serve(async (req) => {
     return resposta({ ok: true });
   }
 
+  if (evento === "messages.update") {
+    // Tiques: só sobe (enviada -> entregue -> lida), nunca volta.
+    const lista = Array.isArray(payload?.data) ? payload.data : [payload?.data];
+    let atualizadas = 0;
+    for (const d of lista) {
+      const id = String(d?.keyId || d?.key?.id || d?.messageId || "");
+      const st = statusMsg(d?.status ?? d?.update?.status);
+      if (!id || !st || st === "pendente") continue;
+      const abaixo = ORDEM_STATUS.slice(0, ORDEM_STATUS.indexOf(st));
+      const filtro = "status.is.null" + (abaixo.length ? ",status.in.(" + abaixo.join(",") + ")" : "");
+      const { data: up } = await sb.from("crm_mensagens").update({ status: st }).eq("wa_id", instancia + ":" + id).eq("de_mim", true).or(filtro).select("id");
+      atualizadas += (up || []).length;
+    }
+    return resposta({ ok: true, atualizadas });
+  }
+
   if (evento !== "messages.upsert") return resposta({ ok: true, ignorado: evento });
   const lista = Array.isArray(payload?.data) ? payload.data : [payload?.data];
   let gravadas = 0;
@@ -116,7 +143,7 @@ Deno.serve(async (req) => {
     const enviado = quando(d?.messageTimestamp);
     const { error } = await sb.from("crm_mensagens").upsert({
       lead_id: lead.id, usuario_id: inst.usuario_id, wa_id: instancia + ":" + String(key.id),
-      de_mim: key.fromMe === true, tipo: c.tipo, texto: c.texto ? String(c.texto).slice(0, 20000) : null,
+      de_mim: key.fromMe === true, status: key.fromMe === true ? (statusMsg(d?.status) || "enviada") : null, tipo: c.tipo, texto: c.texto ? String(c.texto).slice(0, 20000) : null,
       arquivo_nome: (c as any).arquivo ? String((c as any).arquivo).slice(0, 200) : null, enviado_em: enviado,
     }, { onConflict: "wa_id", ignoreDuplicates: true });
     if (error) { console.error("crm_mensagens", error.message); continue; }
