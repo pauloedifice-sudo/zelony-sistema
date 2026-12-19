@@ -9270,7 +9270,7 @@ select.vcad-select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http:/
 .crm-seg button.on{background:var(--c-goldbg);color:var(--gold-l);border-color:var(--c-goldbd);}
 .crm-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid var(--bd);color:var(--ts);background:var(--c-card2);cursor:pointer;}
 .crm-chip.gold{color:var(--gold-l);background:var(--c-goldbg);border-color:var(--c-goldbd);}
-.crm-cnts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;}
+.crm-cnts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
 .crm-cnt{background:var(--c-card);border:1px solid var(--c-bd2);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:2px;text-align:left;cursor:pointer;font-family:'Inter',sans-serif;color:var(--tx);}
 div.crm-cnt{cursor:default;}
 .crm-cnt b{font-size:19px;font-weight:700;}.crm-cnt span{font-size:10px;color:var(--tm);text-transform:uppercase;letter-spacing:.08em;font-weight:600;}
@@ -9350,6 +9350,13 @@ div.crm-cnt{cursor:default;}
 .crm-tl .crm-it{display:flex;gap:10px;padding:8px 0;border-top:1px solid var(--c-bd2);font-size:12px;}
 .crm-tl .crm-it small{color:var(--tm);font-size:10.5px;}
 .crm-itic{width:26px;height:26px;border-radius:8px;background:var(--c-card3);display:flex;align-items:center;justify-content:center;color:var(--gold-l);flex-shrink:0;}
+.crm-tl .crm-it small{display:block;margin-top:2px;}
+.crm-it-tx{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;}
+.crm-it-tx.cut{max-height:10.5em;overflow:hidden;-webkit-mask-image:linear-gradient(#000 65%,transparent);mask-image:linear-gradient(#000 65%,transparent);}
+.crm-it.nota .crm-it-tx{background:var(--c-card);border:1px solid var(--c-bd2);border-radius:10px;padding:8px 10px;margin-bottom:2px;}
+.crm-it-more{background:none;border:0;padding:4px 0;color:var(--gold-l);font-size:11.5px;cursor:pointer;font-family:'Inter',sans-serif;}
+.crm-nota{display:flex;flex-direction:column;gap:8px;border:1px solid var(--c-goldbd);border-radius:12px;padding:12px 14px;background:var(--c-card);}
+.crm-nota textarea{min-height:96px;max-height:320px;resize:vertical;line-height:1.45;font-family:'Inter',sans-serif;font-size:13px;}
 .crm-perdido{display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--c-redbd);background:var(--c-redbg);color:var(--c-red);font-size:12.5px;flex-wrap:wrap;}
 .crm-perdido .crm-btn{margin-left:auto;}
 .crm-modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:950;display:flex;align-items:center;justify-content:center;padding:16px;}
@@ -9391,7 +9398,6 @@ textarea.crm-in{resize:vertical;}
 @media (max-width:760px){
   #crm-content,#configuracoes-content{padding:12px 12px 40px !important;}
   .crm-cnts{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
-  .crm-cnts>*:last-child{display:none;}
   .crm-cnt{padding:8px 9px;}.crm-cnt b{font-size:16px;}.crm-cnt span{font-size:8.5px;letter-spacing:.04em;}
   .crm-top>.crm-row{width:100%;justify-content:space-between;}
   .crm-stabs{display:flex;}

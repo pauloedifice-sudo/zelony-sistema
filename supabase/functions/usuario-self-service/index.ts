@@ -2807,6 +2807,8 @@ const CRM_LIMITE_LEADS = 20000;
 const CRM_CAMPOS_LEAD = "id,nome,telefone,email,origem,campanha,interesse,valor,temperatura,etapa_id,corretor_id,proxima_acao,proxima_acao_tipo,proxima_acao_em,motivo_perda_id,observacao,etapa_desde,ultima_interacao_em,criado_em,atualizado_em";
 const CRM_TIPOS_ACAO = ["ligar", "whatsapp", "visita", "documento", "outro"];
 const CRM_TEMPERATURAS = ["quente", "morno", "frio"];
+// Anotação cabe uma conversa de WhatsApp colada (pedido do César, 18/12).
+const CRM_NOTA_MAX = 20000;
 
 type CrmCtx = CrmAuth & { gestor: boolean; config: boolean; eu: number };
 
@@ -2874,7 +2876,7 @@ async function crmLeadVisivel(ctx: CrmCtx, leadId: number) {
 }
 
 async function crmEvento(ctx: CrmCtx, leadId: number, tipo: string, texto: string | null) {
-  const { error } = await ctx.supabase.from("crm_eventos").insert({ lead_id: leadId, usuario_id: ctx.eu, tipo, texto: texto ? texto.slice(0, 1000) : null });
+  const { error } = await ctx.supabase.from("crm_eventos").insert({ lead_id: leadId, usuario_id: ctx.eu, tipo, texto: texto ? texto.slice(0, CRM_NOTA_MAX) : null });
   if (error) throw error;
 }
 
@@ -3048,7 +3050,7 @@ async function crmNota(req: Request, body: Record<string, unknown>) {
   if ("response" in ctx) return ctx.response;
   const lead = await crmLeadVisivel(ctx, crmIdNum(body.lead_id));
   if (!lead) return jsonResponse({ error: "Lead não encontrado." }, { status: 404 });
-  const texto = crmTexto(body.texto, 1000);
+  const texto = crmTexto(body.texto, CRM_NOTA_MAX);
   if (!texto) return jsonResponse({ error: "Escreva a anotação." }, { status: 400 });
   await crmEvento(ctx, Number(lead.id), "nota", texto);
   const agora = new Date().toISOString();
