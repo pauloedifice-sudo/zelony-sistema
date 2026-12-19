@@ -2897,11 +2897,13 @@ async function crmCarregar(req: Request) {
   ];
   const { data: motivos, error: em } = await sb.from("crm_motivos_perda").select("id,nome,ordem,ativo").order("ordem").order("id");
   if (em) throw em;
-  const { data: usuarios, error: eu } = await sb.from("usuarios").select("id,nome,perfil,status").order("nome");
+  // equipe_id/equipe servem para o filtro "Equipe" (gerente vê os da equipe dele).
+  let { data: usuarios, error: eu } = await sb.from("usuarios").select("id,nome,perfil,status,equipe_id,equipe").order("nome");
+  if (eu) ({ data: usuarios, error: eu } = await sb.from("usuarios").select("id,nome,perfil,status").order("nome"));
   if (eu) throw eu;
   const corretores = (usuarios || [])
-    .filter((u) => isUsuarioAtivo(u.status))
-    .map((u) => ({ id: u.id, nome: u.nome, perfil: u.perfil }));
+    .filter((u: any) => isUsuarioAtivo(u.status) || Number(u.id) === ctx.eu)
+    .map((u: any) => ({ id: u.id, nome: u.nome, perfil: u.perfil, equipe_id: u.equipe_id ?? null, equipe: u.equipe ?? null }));
   return jsonResponse({
     ok: true,
     agora: new Date().toISOString(),

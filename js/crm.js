@@ -28,6 +28,7 @@ let crmWaTimer = null;
 let crmConversaToda = false;
 let crmVisao = '';
 let crmEscopo = 'equipe';
+let crmResp = 0;          // corretor escolhido em "Equipe" (0 = todos)
 let crmBusca = '';
 let crmFiltro = '';
 let crmAba = 'leads';
@@ -147,7 +148,7 @@ function crmLimpar() {
   crmSel = new Set();
   crmCfg = null;
   crmDesc = { leads: [], total: 0, pagina: 1, carregando: false, carregado: false };
-  crmConv = { lista: [], carregando: false, carregado: false, sel: 0, msgs: [], msgsCarregando: false, busca: '', atualizadoEm: 0 };
+  crmConv = { lista: [], carregando: false, carregado: false, sel: 0, msgs: [], msgsCarregando: false, busca: '', etapa: 0, atualizadoEm: 0 };
   crmMsg = { leadId: 0, texto: '' };
   crmImportados = new Set();
   if (crmChatTimer) { clearInterval(crmChatTimer); crmChatTimer = null; }
@@ -241,6 +242,7 @@ function crmFiltrar(leads, opcoes, agora) {
     const etapa = crmEtapaDe(l, etapas);
     if (!etapa || etapa.ativa === false || etapa.tipo === 'perdido') continue;
     if (opcoes.escopo === 'meu' && Number(l.corretor_id) !== eu) continue;
+    if (opcoes.corretores && !opcoes.corretores.has(Number(l.corretor_id))) continue;
     if (busca) {
       const alvo = crmSemAcento([l.nome, l.email, l.campanha, l.interesse].join(' '));
       const okTel = digitos.length >= 3 && String(l.telefone || '').includes(digitos);
@@ -403,7 +405,28 @@ function crmSetVisao(v) {
   crmSel = new Set();
   renderCrm();
 }
-function crmSetEscopo(v) { crmEscopo = v === 'meu' ? 'meu' : 'equipe'; crmPagina = 1; crmSel = new Set(); renderCrm(); }
+function crmSetEscopo(v) { crmEscopo = v === 'meu' ? 'meu' : 'equipe'; crmResp = 0; crmPagina = 1; crmSel = new Set(); renderCrm(); }
+function crmSetResp(id) { crmResp = Number(crmResp) === Number(id) ? 0 : Number(id); crmPagina = 1; crmSel = new Set(); renderCrm(); }
+
+// Quem aparece em "Equipe": gerente vê a equipe dele; dono/diretor veem todos.
+function crmCorretoresDaEquipe() {
+  const lista = crmDados.corretores || [];
+  const eu = lista.find(c => Number(c.id) === Number(crmDados.eu.id)) || {};
+  const perfil = crmSemAcento(eu.perfil || '').toLowerCase();
+  const gerente = /gerente|^ger$/.test(perfil);
+  if (gerente && eu.equipe_id) return lista.filter(c => Number(c.equipe_id) === Number(eu.equipe_id));
+  return lista;
+}
+
+function crmRespHtml(todosItens) {
+  const conta = new Map();
+  todosItens.forEach(it => conta.set(Number(it.lead.corretor_id), (conta.get(Number(it.lead.corretor_id)) || 0) + 1));
+  const pessoas = crmCorretoresDaEquipe().filter(c => conta.get(Number(c.id)) || Number(c.id) === crmResp)
+    .sort((a, b) => (conta.get(Number(b.id)) || 0) - (conta.get(Number(a.id)) || 0) || String(a.nome).localeCompare(String(b.nome)));
+  const total = pessoas.reduce((t, c) => t + (conta.get(Number(c.id)) || 0), 0);
+  const chip = (id, rotulo, n, ini) => `<button type="button" class="crm-rp ${Number(crmResp) === Number(id) ? 'on' : ''}" onclick="crmSetResp(${id})" title="${crmEsc(rotulo)}">${ini ? `<span class="crm-av">${crmEsc(ini)}</span>` : ''}<span>${crmEsc(rotulo)}</span><b>${n}</b></button>`;
+  return `<div class="crm-rps"><span class="crm-rps-t">Responsável</span>${chip(0, 'Todos', total, '')}${pessoas.map(c => chip(c.id, String(c.nome || '').split(' ').slice(0, 2).join(' '), conta.get(Number(c.id)) || 0, crmIniciais(c.nome))).join('') || '<span class="muted sm">Nenhum corretor com leads no funil.</span>'}</div>`;
+}
 function crmSetFiltro(v) { crmFiltro = crmFiltro === v ? '' : v; crmPagina = 1; renderCrm(); }
 function crmSetAba(v) {
   crmAba = v === 'descartados' || v === 'conversas' ? v : 'leads';
@@ -564,7 +587,7 @@ function crmWaModalHtml() {
 // ---------- Conversa do WhatsApp dentro do CRM ----------
 // Mesma conversa do celular do corretor: o que ele manda por aqui sai pelo
 // WhatsApp dele, e o que ele manda/recebe no celular aparece aqui.
-let crmConv = { lista: [], carregando: false, carregado: false, sel: 0, msgs: [], msgsCarregando: false, busca: '', atualizadoEm: 0 };
+let crmConv = { lista: [], carregando: false, carregado: false, sel: 0, msgs: [], msgsCarregando: false, busca: '', etapa: 0, atualizadoEm: 0 };
 let crmMsg = { leadId: 0, texto: '' };
 let crmEnviandoMsg = false;
 let crmImportados = new Set();
@@ -745,16 +768,40 @@ function crmConvBuscar(v) {
   if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
 }
 
+// Etapa atual da conversa: a do lead já carregado no funil (pode ter mudado) ou a que veio com a conversa.
+function crmConvEtapaId(c) {
+  const l = crmDados.leads.find(x => Number(x.id) === Number(c.lead_id));
+  return Number(l ? l.etapa_id : c.etapa_id) || 0;
+}
+function crmConvSetEtapa(v) { crmConv.etapa = Number(v) || 0; renderCrm(); }
+
+function crmConvEtapaHtml() {
+  const conta = new Map();
+  crmConv.lista.forEach(c => { const e = crmConvEtapaId(c); conta.set(e, (conta.get(e) || 0) + 1); });
+  const etapas = crmDados.etapas.filter(e => conta.get(Number(e.id)) || (e.ativa !== false && e.tipo !== 'perdido') || Number(e.id) === crmConv.etapa)
+    .sort((a, b) => (a.tipo === 'perdido') - (b.tipo === 'perdido') || a.ordem - b.ordem);
+  const atual = etapas.find(e => Number(e.id) === crmConv.etapa);
+  const opc = (id, nome, n) => `<option value="${id}" ${crmConv.etapa === Number(id) ? 'selected' : ''}>${crmEsc(nome)} (${n})</option>`;
+  return `<label class="crm-etp-sel crm-cl-etapa" style="--c:${crmEsc(atual ? atual.cor : 'var(--tm)')}" title="Filtrar conversas pela etapa do funil"><span class="crm-etp-dot"></span><span class="crm-cl-etapa-t">Etapa</span>
+    <select onchange="crmConvSetEtapa(this.value)">${opc(0, 'Todas as etapas', crmConv.lista.length)}${etapas.map(e => opc(e.id, e.nome, conta.get(Number(e.id)) || 0)).join('')}</select></label>`;
+}
+
 function crmConversasHtml(agora) {
   const termo = crmSemAcento(crmConv.busca).toLowerCase();
   const digitos = crmConv.busca.replace(/\D+/g, '');
-  const lista = crmConv.lista.filter(c => !termo || crmSemAcento(c.nome || '').toLowerCase().includes(termo) || (digitos && String(c.telefone || '').includes(digitos)));
-  const itens = lista.map(c => `<button class="crm-ci ${crmConv.sel === Number(c.lead_id) ? 'on' : ''}" onclick="crmAbrirConversa(${Number(c.lead_id)})">
+  if (crmConv.etapa && !crmDados.etapas.some(e => Number(e.id) === crmConv.etapa)) crmConv.etapa = 0;
+  const lista = crmConv.lista.filter(c => (!crmConv.etapa || crmConvEtapaId(c) === crmConv.etapa)
+    && (!termo || crmSemAcento(c.nome || '').toLowerCase().includes(termo) || (digitos && String(c.telefone || '').includes(digitos))));
+  const itens = lista.map(c => {
+    const et = crmDados.etapas.find(e => Number(e.id) === crmConvEtapaId(c));
+    return `<button class="crm-ci ${crmConv.sel === Number(c.lead_id) ? 'on' : ''}" onclick="crmAbrirConversa(${Number(c.lead_id)})">
       <span class="crm-av">${crmEsc(crmIniciais(c.nome))}</span>
       <span class="crm-ci-t"><span class="crm-between"><b>${crmEsc(c.nome || 'Lead')}</b><small>${crmEsc(crmQuando(c.enviado_em, agora))}</small></span>
-      <span class="crm-between"><span class="crm-ci-p">${crmEsc(crmMsgPrevia(c))}</span>${!c.de_mim ? '<i class="crm-ci-dot" title="Cliente esperando resposta"></i>' : ''}</span></span></button>`).join('');
+      <span class="crm-between"><span class="crm-ci-p">${crmEsc(crmMsgPrevia(c))}</span>${!c.de_mim ? '<i class="crm-ci-dot" title="Cliente esperando resposta"></i>' : ''}</span>
+      ${et && !crmConv.etapa ? `<span class="crm-ci-et" style="--c:${crmEsc(et.cor)}"><i></i>${crmEsc(et.nome)}</span>` : ''}</span></button>`;
+  }).join('');
   const vazioLista = crmConv.carregando && !crmConv.carregado ? '<div class="crm-chat-vazio">Carregando conversas…</div>'
-    : crmConv.lista.length ? '<div class="crm-chat-vazio">Nenhuma conversa encontrada.</div>'
+    : crmConv.lista.length ? `<div class="crm-chat-vazio">Nenhuma conversa ${crmConv.etapa ? 'nesta etapa' : 'encontrada'}.</div>`
     : `<div class="crm-chat-vazio">${crmIcone('wa')}<div>As conversas com os seus leads aparecem aqui.<br>${crmWa.status === 'conectado' ? 'Abra um lead e mande a primeira mensagem, ou converse pelo celular.' : 'Conecte o seu WhatsApp para começar.'}</div></div>`;
   const c = crmConv.lista.find(x => Number(x.lead_id) === crmConv.sel);
   const lead = crmDados.leads.find(l => Number(l.id) === crmConv.sel) || (c ? { id: c.lead_id, nome: c.nome, telefone: c.telefone, corretor_id: c.corretor_id, etapa_id: c.etapa_id } : null);
@@ -763,7 +810,7 @@ function crmConversasHtml(agora) {
       <button class="crm-btn sm" onclick="crmAbrirLead(${Number(lead.id)})">Abrir lead</button></div>${crmChatHtml(lead, crmConv.msgs, agora, crmConv.msgsCarregando)}`
     : `<div class="crm-chat-vazio grande">${crmIcone('wa')}<div>Escolha uma conversa ao lado.</div></div>`;
   return `<div class="crm-inbox ${lead ? 'com-sel' : ''}">
-    <div class="crm-cl"><label class="crm-search">${crmIcone('search')}<input id="crm-conv-busca" placeholder="Buscar conversa" value="${crmEsc(crmConv.busca)}" oninput="crmConvBuscar(this.value)"></label><div class="crm-cl-l">${itens || vazioLista}</div></div>
+    <div class="crm-cl"><label class="crm-search">${crmIcone('search')}<input id="crm-conv-busca" placeholder="Buscar conversa" value="${crmEsc(crmConv.busca)}" oninput="crmConvBuscar(this.value)"></label>${crmConvEtapaHtml()}<div class="crm-cl-l">${itens || vazioLista}</div></div>
     <div class="crm-cv">${lead ? `<button class="crm-btn sm crm-cv-volta" onclick="crmConv.sel=0;renderCrm()">‹ Conversas</button>` : ''}${painel}</div></div>`;
 }
 
@@ -997,8 +1044,14 @@ function renderCrm() {
   const agora = crmAgora();
   const gestor = !!crmDados.eu.gestor;
   const escopo = gestor ? crmEscopo : 'meu';
-  const itensTodos = crmFiltrar(crmDados.leads, { etapas: crmDados.etapas, eu: crmDados.eu.id, escopo, busca: crmBusca, filtro: '' }, agora);
-  const itens = crmFiltro ? crmFiltrar(crmDados.leads, { etapas: crmDados.etapas, eu: crmDados.eu.id, escopo, busca: crmBusca, filtro: crmFiltro }, agora) : itensTodos;
+  const verEquipe = gestor && escopo === 'equipe';
+  const daMinha = verEquipe ? crmCorretoresDaEquipe() : null;
+  // Só restringe quando é gerente (equipe dele); dono/diretor veem todos os leads.
+  const equipe = daMinha && daMinha.length !== (crmDados.corretores || []).length ? new Set(daMinha.map(c => Number(c.id))) : null;
+  const daEquipe = crmFiltrar(crmDados.leads, { etapas: crmDados.etapas, eu: crmDados.eu.id, escopo, busca: crmBusca, filtro: '', corretores: equipe }, agora);
+  const resp = verEquipe && crmResp ? new Set([Number(crmResp)]) : equipe;
+  const itensTodos = resp === equipe ? daEquipe : crmFiltrar(crmDados.leads, { etapas: crmDados.etapas, eu: crmDados.eu.id, escopo, busca: crmBusca, filtro: '', corretores: resp }, agora);
+  const itens = crmFiltro ? crmFiltrar(crmDados.leads, { etapas: crmDados.etapas, eu: crmDados.eu.id, escopo, busca: crmBusca, filtro: crmFiltro, corretores: resp }, agora) : itensTodos;
   const c = crmContadores(itensTodos, agora);
   const cel = typeof window !== 'undefined' && window.innerWidth && window.innerWidth < 760;
   const visao = cel && !gestor ? 'kanban' : crmVisao;
@@ -1026,6 +1079,7 @@ function renderCrm() {
       ${gestor ? `<div class="crm-seg"><button class="${escopo === 'meu' ? 'on' : ''}" onclick="crmSetEscopo('meu')">Meu funil</button><button class="${escopo === 'equipe' ? 'on' : ''}" onclick="crmSetEscopo('equipe')">Equipe</button></div>` : ''}
       ${crmFiltro ? `<button class="crm-chip gold" onclick="crmSetFiltro('${crmFiltro}')">Filtro: ${{ vencidos: 'Vencidos', sem_acao: 'Sem próxima ação', hoje: 'Ações hoje' }[crmFiltro]} ✕</button>` : ''}
     </div>
+    ${verEquipe ? crmRespHtml(daEquipe) : ''}
     <div class="crm-cnts">${cnt('', c.ativos, 'Ativos', 'acc')}${cnt('vencidos', c.vencidos, 'Vencidos', c.vencidos ? 'al' : '')}${cnt('sem_acao', c.semAcao, 'Sem próxima ação', c.semAcao ? 'warn' : '')}${cnt('hoje', c.hoje, 'Ações hoje')}</div>` : ''}
     ${corpo}
   </div>${crmLead ? crmGavetaHtml(agora) : ''}${crmModal ? crmModalHtml() : ''}`;
