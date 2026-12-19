@@ -9270,7 +9270,7 @@ select.vcad-select{background-image:url("data:image/svg+xml,%3Csvg xmlns='http:/
 .crm-seg button.on{background:var(--c-goldbg);color:var(--gold-l);border-color:var(--c-goldbd);}
 .crm-chip{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;font-size:11.5px;font-weight:600;border:1px solid var(--bd);color:var(--ts);background:var(--c-card2);cursor:pointer;}
 .crm-chip.gold{color:var(--gold-l);background:var(--c-goldbg);border-color:var(--c-goldbd);}
-.crm-cnts{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;}
+.crm-cnts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
 .crm-cnt{background:var(--c-card);border:1px solid var(--c-bd2);border-radius:12px;padding:10px 14px;display:flex;flex-direction:column;gap:2px;text-align:left;cursor:pointer;font-family:'Inter',sans-serif;color:var(--tx);}
 div.crm-cnt{cursor:default;}
 .crm-cnt b{font-size:19px;font-weight:700;}.crm-cnt span{font-size:10px;color:var(--tm);text-transform:uppercase;letter-spacing:.08em;font-weight:600;}
@@ -9391,7 +9391,6 @@ textarea.crm-in{resize:vertical;}
 @media (max-width:760px){
   #crm-content,#configuracoes-content{padding:12px 12px 40px !important;}
   .crm-cnts{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;}
-  .crm-cnts>*:last-child{display:none;}
   .crm-cnt{padding:8px 9px;}.crm-cnt b{font-size:16px;}.crm-cnt span{font-size:8.5px;letter-spacing:.04em;}
   .crm-top>.crm-row{width:100%;justify-content:space-between;}
   .crm-stabs{display:flex;}

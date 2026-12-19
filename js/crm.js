@@ -39,7 +39,6 @@ const CRM_POR_PAGINA = 50;
 const CRM_ATUALIZAR_APOS_MS = 60000;
 const CRM_ORIGENS = ['Manual', 'Meta Ads', 'Site', 'Plantão', 'Indicação', 'Instagram', 'WhatsApp', 'Outro'];
 const CRM_ACOES = { ligar: 'Ligar', whatsapp: 'WhatsApp', visita: 'Visita', documento: 'Documentos', outro: 'Outro' };
-const CRM_TEMPS = { quente: 'Quente', morno: 'Morno', frio: 'Frio' };
 const CRM_DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 const CRM_ICONES = {
@@ -463,7 +462,7 @@ function crmLeadAtual() {
 
 function crmNovoLead() {
   const primeira = crmEtapasFunil().find(e => e.tipo === 'andamento');
-  crmModal = { tipo: 'lead', lead: { nome: '', telefone: '', email: '', origem: 'Manual', campanha: '', interesse: '', valor: '', temperatura: 'morno', corretor_id: crmDados.eu.id, etapa_id: primeira ? primeira.id : '' }, acao: { tipo: 'ligar', texto: 'Primeiro contato', em: crmDataLocal(Date.now() + 30 * 60000) } };
+  crmModal = { tipo: 'lead', lead: { nome: '', telefone: '', email: '', origem: 'Manual', campanha: '', interesse: '', valor: '', temperatura: 'morno', observacao: '', corretor_id: crmDados.eu.id, etapa_id: primeira ? primeira.id : '' } };
   renderCrm();
 }
 
@@ -485,13 +484,6 @@ function crmValor(id) {
   return el ? el.value : '';
 }
 
-function crmLerValorMoeda(v) {
-  const s = String(v || '').replace(/[^\d,.-]/g, '');
-  if (!s) return '';
-  const n = s.includes(',') ? Number(s.replace(/\./g, '').replace(',', '.')) : Number(s);
-  return Number.isFinite(n) ? n : '';
-}
-
 async function crmSalvarLead(ev, forcar) {
   if (ev) ev.preventDefault();
   const m = crmModal;
@@ -502,24 +494,20 @@ async function crmSalvarLead(ev, forcar) {
     telefone: crmValor('crm-f-telefone'),
     email: crmValor('crm-f-email'),
     origem: crmValor('crm-f-origem'),
-    campanha: crmValor('crm-f-campanha'),
-    interesse: crmValor('crm-f-interesse'),
-    valor: crmLerValorMoeda(crmValor('crm-f-valor')),
-    temperatura: crmValor('crm-f-temperatura'),
     corretor_id: crmValor('crm-f-corretor') || m.lead.corretor_id,
-    observacao: crmValor('crm-f-observacao')
+    // Fora do formulário por enquanto (decisão do César, 18/12): seguem como
+    // estão no lead, para a edição não apagar o que veio da Meta.
+    campanha: m.lead.campanha || '',
+    interesse: m.lead.interesse || '',
+    valor: m.lead.valor == null ? '' : m.lead.valor,
+    temperatura: m.lead.temperatura || 'morno',
+    observacao: m.lead.observacao || ''
   };
   m.lead = Object.assign({}, m.lead, lead);
-  const acao = !lead.id ? { tipo: crmValor('crm-f-acao-tipo'), texto: crmValor('crm-f-acao-texto'), em: crmValor('crm-f-acao-em') } : null;
-  if (acao) m.acao = acao;
   m.duplicado = null;
   const res = await crmExecutar('crm_salvar_lead', { lead, forcar: !!forcar }, { fechar: false, historico: !!lead.id });
   if (!res) return;
   if (res.duplicado) { m.duplicado = res.nome ? `Já existe um lead com este telefone: ${res.nome}.` : 'Já existe um lead com este telefone.'; renderCrm(); return; }
-  if (!lead.id && res.id && acao && acao.texto && acao.em) {
-    await crmInvocar('crm_acao', { lead_id: res.id, tipo: acao.tipo, texto: acao.texto, em: new Date(acao.em).toISOString() }).catch(() => {});
-    await crmCarregar({ silencioso: true });
-  }
   crmModal = null;
   if (typeof showToast === 'function') showToast('✓', lead.id ? 'Lead atualizado.' : 'Lead cadastrado.');
   crmRenderTudo();
@@ -652,7 +640,7 @@ function renderCrm() {
       ${gestor ? `<div class="crm-seg"><button class="${escopo === 'meu' ? 'on' : ''}" onclick="crmSetEscopo('meu')">Meu funil</button><button class="${escopo === 'equipe' ? 'on' : ''}" onclick="crmSetEscopo('equipe')">Equipe</button></div>` : ''}
       ${crmFiltro ? `<button class="crm-chip gold" onclick="crmSetFiltro('${crmFiltro}')">Filtro: ${{ vencidos: 'Vencidos', sem_acao: 'Sem próxima ação', hoje: 'Ações hoje' }[crmFiltro]} ✕</button>` : ''}
     </div>
-    <div class="crm-cnts">${cnt('', c.ativos, 'Ativos', 'acc')}${cnt('vencidos', c.vencidos, 'Vencidos', c.vencidos ? 'al' : '')}${cnt('sem_acao', c.semAcao, 'Sem próxima ação', c.semAcao ? 'warn' : '')}${cnt('hoje', c.hoje, 'Ações hoje')}<div class="crm-cnt"><b>${crmMoedaCurta(c.valor)}</b><span>Valor no funil</span></div></div>` : ''}
+    <div class="crm-cnts">${cnt('', c.ativos, 'Ativos', 'acc')}${cnt('vencidos', c.vencidos, 'Vencidos', c.vencidos ? 'al' : '')}${cnt('sem_acao', c.semAcao, 'Sem próxima ação', c.semAcao ? 'warn' : '')}${cnt('hoje', c.hoje, 'Ações hoje')}</div>` : ''}
     ${corpo}
   </div>${crmLead ? crmGavetaHtml(agora) : ''}${crmModal ? crmModalHtml() : ''}`;
   if (busca) { const el = crmEl('crm-busca'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
@@ -663,9 +651,9 @@ function crmCartaoHtml(it, agora) {
   const late = s.vencido || s.atrasada;
   const warn = !late && s.semAcao && it.etapa.tipo === 'andamento';
   return `<div class="crm-card ${late ? 'late' : ''} ${warn ? 'warn' : ''}" draggable="true" ondragstart="crmDragStart(event,${l.id})" onclick="crmAbrirLead(${l.id})">
-    <div class="crm-card-t"><span class="crm-temp ${crmEsc(l.temperatura)}" title="${crmEsc(CRM_TEMPS[l.temperatura] || '')}"></span><span class="crm-nm">${crmEsc(l.nome)}</span><span class="crm-src ${/meta/i.test(l.origem || '') ? 'meta' : ''}">${crmEsc(l.campanha ? l.origem + ' · ' + l.campanha : l.origem)}</span></div>
+    <div class="crm-card-t"><span class="crm-nm">${crmEsc(l.nome)}</span><span class="crm-src ${/meta/i.test(l.origem || '') ? 'meta' : ''}">${crmEsc(l.campanha ? l.origem + ' · ' + l.campanha : l.origem)}</span></div>
     ${it.etapa.tipo === 'andamento' ? `<div class="crm-na">${crmIcone(crmIconeAcao(l, s))}<span>${crmEsc(crmFraseAcao(l, s, agora))}</span></div>` : ''}
-    <div class="crm-ft"><span class="crm-av" title="${crmEsc(crmNomeCorretor(l.corretor_id))}">${crmEsc(crmIniciais(crmNomeCorretor(l.corretor_id)))}</span><span>${crmEsc(crmTempo(Math.max(0, Math.floor((agora - crmMs(l.etapa_desde)) / 60000))))} na etapa</span><span class="crm-sp"></span>${l.valor ? `<b>${crmMoedaCurta(l.valor)}</b>` : ''}${l.telefone ? `<a class="crm-wa" href="${crmLinkWhats(l.telefone)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="WhatsApp">${crmIcone('wa')}</a>` : ''}</div>
+    <div class="crm-ft"><span class="crm-av" title="${crmEsc(crmNomeCorretor(l.corretor_id))}">${crmEsc(crmIniciais(crmNomeCorretor(l.corretor_id)))}</span><span>${crmEsc(crmTempo(Math.max(0, Math.floor((agora - crmMs(l.etapa_desde)) / 60000))))} na etapa</span><span class="crm-sp"></span>${l.telefone ? `<a class="crm-wa" href="${crmLinkWhats(l.telefone)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="WhatsApp">${crmIcone('wa')}</a>` : ''}</div>
   </div>`;
 }
 
@@ -677,10 +665,9 @@ function crmKanbanHtml(itens, agora) {
   const cols = etapas.map((e, i) => {
     const daEtapa = itens.filter(it => Number(it.etapa.id) === Number(e.id));
     const limite = crmLimiteCol[e.id] || CRM_POR_COLUNA;
-    const valor = daEtapa.reduce((s, it) => s + (Number(it.lead.valor) || 0), 0);
     const resto = daEtapa.length - limite;
     return `<div class="crm-col ${i === crmEtapaCel ? 'on' : ''}" ondragover="crmDragOver(event)" ondragleave="crmDragLeave(event)" ondrop="crmDrop(event,${e.id})">
-      <div class="crm-colh"><div class="crm-coln"><span>${crmEsc(e.nome)}</span><b>${daEtapa.length}</b></div><div class="crm-colv">Valor da etapa<b>${crmMoedaCurta(valor)}</b></div><div class="crm-colbar" style="background:${crmEsc(e.cor)}"></div></div>
+      <div class="crm-colh"><div class="crm-coln"><span>${crmEsc(e.nome)}</span><b>${daEtapa.length}</b></div><div class="crm-colbar" style="background:${crmEsc(e.cor)}"></div></div>
       <div class="crm-cards">${daEtapa.slice(0, limite).map(it => crmCartaoHtml(it, agora)).join('') || '<div class="crm-colvazia">Nenhum lead aqui</div>'}
       ${resto > 0 ? `<button class="crm-more" onclick="crmMaisColuna(${e.id})">Mostrar mais ${Math.min(resto, CRM_POR_COLUNA)} de ${resto}</button>` : ''}</div></div>`;
   }).join('');
@@ -699,26 +686,25 @@ function crmListaHtml(itens, agora, gestor) {
     const e = it.etapa;
     return `<tr class="${crmSel.has(Number(l.id)) ? 'on' : ''} ${late ? 'late' : ''}" onclick="crmAbrirLead(${l.id})">
       ${gestor ? `<td class="crm-ckc" onclick="crmToggleSel(${l.id},event)"><span class="crm-ck ${crmSel.has(Number(l.id)) ? 'on' : ''}"></span></td>` : ''}
-      <td><div class="crm-who"><span class="crm-temp ${crmEsc(l.temperatura)}"></span><div><b>${crmEsc(l.nome)}</b><small>${crmEsc(crmTelefoneFmt(l.telefone) || l.email || '')}</small></div></div></td>
+      <td><div class="crm-who"><div><b>${crmEsc(l.nome)}</b><small>${crmEsc(crmTelefoneFmt(l.telefone) || l.email || '')}</small></div></div></td>
       <td><span class="crm-src ${/meta/i.test(l.origem || '') ? 'meta' : ''}">${crmEsc(l.campanha ? l.origem + ' · ' + l.campanha : l.origem)}</span></td>
       <td><span class="crm-stg" style="color:${crmEsc(e.cor)};background:${crmEsc(e.cor)}1f;border-color:${crmEsc(e.cor)}55">${crmEsc(e.nome)}</span></td>
       <td class="${late ? 'red' : s.semAcao && e.tipo === 'andamento' ? 'amb' : ''}">${e.tipo === 'andamento' ? `<span class="crm-row nw">${crmIcone(crmIconeAcao(l, s))}${crmEsc(crmFraseAcao(l, s, agora))}</span>` : '—'}</td>
       <td><span class="crm-row nw"><span class="crm-av">${crmEsc(crmIniciais(crmNomeCorretor(l.corretor_id)))}</span>${crmEsc(crmNomeCorretor(l.corretor_id).split(' ')[0])}</span></td>
       <td class="muted">${crmEsc(crmTempo(Math.max(0, Math.floor((agora - crmMs(l.etapa_desde)) / 60000))))}</td>
-      <td class="r">${l.valor ? crmMoedaCurta(l.valor) : '—'}</td>
       <td class="r">${l.telefone ? `<a class="crm-wa" href="${crmLinkWhats(l.telefone)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${crmIcone('wa')}</a>` : ''}</td></tr>`;
   }).join('');
   const bulk = gestor && crmSel.size ? `<div class="crm-bulk"><b>${crmSel.size} selecionado${crmSel.size > 1 ? 's' : ''}</b><button class="crm-btn sm" onclick="crmPedirTransferencia()">${crmIcone('swap')}Transferir</button><button class="crm-btn sm" onclick="crmSel=new Set();renderCrm()">Limpar seleção</button></div>` : '';
   const botoes = [];
   for (let p = 1; p <= paginas; p++) if (p === 1 || p === paginas || Math.abs(p - crmPagina) <= 2) botoes.push(p); else if (botoes[botoes.length - 1] !== '…') botoes.push('…');
-  return `${bulk}<div class="crm-tblw"><table class="crm-tbl"><thead><tr>${gestor ? `<th class="crm-ckc" onclick="crmToggleSelTodos([${ids.join(',')}])"><span class="crm-ck ${todos ? 'on' : ''}"></span></th>` : ''}<th>Lead</th><th>Origem</th><th>Etapa</th><th>Próxima ação ▾</th><th>Corretor</th><th>Na etapa</th><th class="r">Valor</th><th></th></tr></thead><tbody>${linhas || `<tr><td colspan="9" class="muted" style="text-align:center;padding:30px">Nenhum lead encontrado.</td></tr>`}</tbody></table></div>
+  return `${bulk}<div class="crm-tblw"><table class="crm-tbl"><thead><tr>${gestor ? `<th class="crm-ckc" onclick="crmToggleSelTodos([${ids.join(',')}])"><span class="crm-ck ${todos ? 'on' : ''}"></span></th>` : ''}<th>Lead</th><th>Origem</th><th>Etapa</th><th>Próxima ação ▾</th><th>Corretor</th><th>Na etapa</th><th></th></tr></thead><tbody>${linhas || `<tr><td colspan="8" class="muted" style="text-align:center;padding:30px">Nenhum lead encontrado.</td></tr>`}</tbody></table></div>
     <div class="crm-pg"><span>${total ? `Mostrando ${(crmPagina - 1) * CRM_POR_PAGINA + 1} a ${Math.min(total, crmPagina * CRM_POR_PAGINA)} de ${total} · ordenado por <b class="gold">urgência</b>` : ''}</span><div class="crm-row">${paginas > 1 ? botoes.map(p => p === '…' ? '<span class="muted">…</span>' : `<button class="${p === crmPagina ? 'on' : ''}" onclick="crmSetPagina(${p})">${p}</button>`).join('') : ''}</div></div>`;
 }
 
 function crmDescartadosHtml() {
   if (crmDesc.carregando && !crmDesc.carregado) return '<div class="crm-vazio"><p>Carregando…</p></div>';
   const motivo = id => (crmDados.motivos.find(m => Number(m.id) === Number(id)) || {}).nome || '—';
-  const linhas = crmDesc.leads.map(l => `<tr onclick="crmAbrirLead(${l.id})"><td><div class="crm-who"><span class="crm-temp ${crmEsc(l.temperatura)}"></span><div><b>${crmEsc(l.nome)}</b><small>${crmEsc(crmTelefoneFmt(l.telefone) || l.email || '')}</small></div></div></td><td>${crmEsc(motivo(l.motivo_perda_id))}</td><td>${crmEsc(crmNomeCorretor(l.corretor_id))}</td><td class="muted">${crmEsc(crmQuando(l.etapa_desde, crmAgora()))}</td><td class="r"><button class="crm-btn sm" onclick="event.stopPropagation();crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></td></tr>`).join('');
+  const linhas = crmDesc.leads.map(l => `<tr onclick="crmAbrirLead(${l.id})"><td><div class="crm-who"><div><b>${crmEsc(l.nome)}</b><small>${crmEsc(crmTelefoneFmt(l.telefone) || l.email || '')}</small></div></div></td><td>${crmEsc(motivo(l.motivo_perda_id))}</td><td>${crmEsc(crmNomeCorretor(l.corretor_id))}</td><td class="muted">${crmEsc(crmQuando(l.etapa_desde, crmAgora()))}</td><td class="r"><button class="crm-btn sm" onclick="event.stopPropagation();crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></td></tr>`).join('');
   const paginas = Math.max(1, Math.ceil(crmDesc.total / 50));
   return `<div class="crm-tblw"><table class="crm-tbl"><thead><tr><th>Lead</th><th>Motivo da perda</th><th>Corretor</th><th>Perdido em</th><th></th></tr></thead><tbody>${linhas || '<tr><td colspan="5" class="muted" style="text-align:center;padding:30px">Nenhum lead descartado.</td></tr>'}</tbody></table></div>
     <div class="crm-pg"><span>${crmDesc.total} descartado${crmDesc.total === 1 ? '' : 's'}</span><div class="crm-row">${crmDesc.pagina > 1 ? `<button onclick="crmCarregarDescartados(${crmDesc.pagina - 1})">‹</button>` : ''}${paginas > 1 ? `<span class="muted">${crmDesc.pagina} de ${paginas}</span>` : ''}${crmDesc.pagina < paginas ? `<button onclick="crmCarregarDescartados(${crmDesc.pagina + 1})">›</button>` : ''}</div></div>`;
@@ -745,11 +731,11 @@ function crmGavetaHtml(agora) {
     : `<div class="crm-nxt-t ${sit.vencido ? 'red' : 'amb'}">${crmEsc(crmFraseAcao(l, sit, agora))}</div><div class="crm-row" style="margin-top:10px"><button class="crm-btn gold sm" onclick="crmPedirAcao(false)">${crmIcone('plus')}Marcar próxima ação</button></div>`}</div>` : '';
   return `<div class="crm-ov" onclick="crmFecharLead()"></div><aside class="crm-drw">
     <div class="crm-between"><div class="crm-row"><span class="crm-av lg">${crmEsc(crmIniciais(l.nome))}</span><div><div class="crm-drw-n">${crmEsc(l.nome)}</div><div class="muted sm">${crmEsc([crmTelefoneFmt(l.telefone), l.email].filter(Boolean).join(' · '))}</div></div></div>
-      <div class="crm-row"><span class="crm-temp ${crmEsc(l.temperatura)}"></span><span class="muted sm">${crmEsc(CRM_TEMPS[l.temperatura] || '')}</span><button class="crm-ibtn" onclick="crmEditarLead()" title="Editar">${crmIcone('edit')}</button><button class="crm-ibtn" onclick="crmFecharLead()" title="Fechar">${crmIcone('x')}</button></div></div>
+      <div class="crm-row"><button class="crm-ibtn" onclick="crmEditarLead()" title="Editar">${crmIcone('edit')}</button><button class="crm-ibtn" onclick="crmFecharLead()" title="Fechar">${crmIcone('x')}</button></div></div>
     ${perdido ? `<div class="crm-perdido">${crmIcone('xc')}Lead perdido · ${crmEsc((crmDados.motivos.find(m => Number(m.id) === Number(l.motivo_perda_id)) || {}).nome || '')}<button class="crm-btn sm" onclick="crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></div>` : `<div class="crm-steps">${steps}</div>`}
     <div class="crm-acts">${l.telefone ? `<a class="w" href="${crmLinkWhats(l.telefone)}" target="_blank" rel="noopener">${crmIcone('wa')}WhatsApp</a><a href="tel:${crmEsc(String(l.telefone).replace(/\D+/g, ''))}">${crmIcone('phone')}Ligar</a>` : ''}<button onclick="crmPedirAcao(false)">${crmIcone('cal')}Agendar</button><button onclick="crmPedirNota()">${crmIcone('note')}Anotar</button></div>
     ${proxima}
-    <div class="crm-info"><div><small>Origem</small>${crmEsc([l.origem, l.campanha].filter(Boolean).join(' · '))}</div><div><small>Corretor</small>${crmEsc(crmNomeCorretor(l.corretor_id))}</div><div><small>Interesse</small>${crmEsc([l.interesse, l.valor ? crmMoedaCurta(l.valor) : ''].filter(Boolean).join(' · ') || '—')}</div><div><small>Entrou em</small>${crmEsc(crmQuando(l.criado_em, agora))}</div>${l.observacao ? `<div style="grid-column:1/-1"><small>Observação</small>${crmEsc(l.observacao)}</div>` : ''}</div>
+    <div class="crm-info"><div><small>Origem</small>${crmEsc([l.origem, l.campanha].filter(Boolean).join(' · '))}</div><div><small>Corretor</small>${crmEsc(crmNomeCorretor(l.corretor_id))}</div><div><small>Entrou em</small>${crmEsc(crmQuando(l.criado_em, agora))}</div>${l.observacao ? `<div style="grid-column:1/-1"><small>Observação</small>${crmEsc(l.observacao)}</div>` : ''}</div>
     <div><div class="crm-kick" style="margin-bottom:4px">Histórico</div><div class="crm-tl">${hist}</div></div>
     ${!perdido ? `<div class="crm-row" style="justify-content:space-between;margin-top:auto">${crmDados.eu.gestor ? `<button class="crm-btn sm" onclick="crmPedirTransferencia([${l.id}])">${crmIcone('swap')}Transferir</button>` : '<span></span>'}<button class="crm-btn sm red" onclick="crmPedirPerda(${l.id})">${crmIcone('xc')}Marcar como perdido</button></div>` : ''}
   </aside>`;
@@ -774,16 +760,13 @@ function crmModalHtml() {
     const l = m.lead;
     const editando = !!l.id;
     const corretores = crmDados.eu.gestor ? `<div class="crm-fld"><label>Corretor</label><select id="crm-f-corretor" class="crm-in">${crmDados.corretores.map(u => `<option value="${u.id}" ${Number(u.id) === Number(l.corretor_id) ? 'selected' : ''}>${crmEsc(u.nome)}</option>`).join('')}</select></div>` : '';
-    const acao = editando ? '' : `<div class="crm-sep">Primeira ação</div><div class="crm-g3"><div class="crm-fld"><label>Tipo</label><select id="crm-f-acao-tipo" class="crm-in">${crmOpcoesAcao(m.acao.tipo)}</select></div><div class="crm-fld"><label>O que fazer</label><input id="crm-f-acao-texto" class="crm-in" maxlength="160" value="${crmEsc(m.acao.texto)}"></div><div class="crm-fld"><label>Quando</label><input id="crm-f-acao-em" class="crm-in" type="datetime-local" value="${crmEsc(m.acao.em)}"></div></div>`;
     const dup = m.duplicado ? `<div class="crm-aviso">${crmIcone('alert')}<div>${crmEsc(m.duplicado)}<div class="crm-row" style="margin-top:8px"><button type="button" class="crm-btn sm" onclick="crmSalvarLead(null,true)">Cadastrar mesmo assim</button></div></div></div>` : '';
     return crmModalBase(editando ? 'Editar lead' : 'Novo lead', editando ? 'Lead' : 'Cadastro', `<form class="crm-form" onsubmit="crmSalvarLead(event)">
       <div class="crm-g2"><div class="crm-fld"><label>Nome</label><input id="crm-f-nome" class="crm-in" maxlength="120" required value="${crmEsc(l.nome)}"></div><div class="crm-fld"><label>Telefone (WhatsApp)</label><input id="crm-f-telefone" class="crm-in" inputmode="tel" placeholder="(41) 9 9999-9999" value="${crmEsc(l.telefone || '')}"></div></div>
-      <div class="crm-g2"><div class="crm-fld"><label>E-mail</label><input id="crm-f-email" class="crm-in" type="email" maxlength="160" value="${crmEsc(l.email || '')}"></div><div class="crm-fld"><label>Temperatura</label><select id="crm-f-temperatura" class="crm-in">${Object.entries(CRM_TEMPS).map(([k, v]) => `<option value="${k}" ${l.temperatura === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
-      <div class="crm-g2"><div class="crm-fld"><label>Origem</label><select id="crm-f-origem" class="crm-in">${[...new Set([...CRM_ORIGENS, l.origem || 'Manual'])].map(o => `<option ${o === l.origem ? 'selected' : ''}>${crmEsc(o)}</option>`).join('')}</select></div><div class="crm-fld"><label>Campanha / empreendimento</label><input id="crm-f-campanha" class="crm-in" maxlength="120" value="${crmEsc(l.campanha || '')}"></div></div>
-      <div class="crm-g2"><div class="crm-fld"><label>Interesse</label><input id="crm-f-interesse" class="crm-in" maxlength="160" placeholder="Ex.: 2 quartos com vaga" value="${crmEsc(l.interesse || '')}"></div><div class="crm-fld"><label>Valor estimado</label><input id="crm-f-valor" class="crm-in" inputmode="decimal" placeholder="0,00" value="${crmEsc(l.valor === '' || l.valor == null ? '' : Number(l.valor).toLocaleString('pt-BR'))}"></div></div>
+      <div class="crm-g2"><div class="crm-fld"><label>E-mail</label><input id="crm-f-email" class="crm-in" type="email" maxlength="160" value="${crmEsc(l.email || '')}"></div><div class="crm-fld"><label>Origem</label><select id="crm-f-origem" class="crm-in">${[...new Set([...CRM_ORIGENS, l.origem || 'Manual'])].map(o => `<option ${o === l.origem ? 'selected' : ''}>${crmEsc(o)}</option>`).join('')}</select></div></div>
+      ${l.campanha ? `<div class="crm-fld"><label>Campanha (veio da Meta)</label><div class="crm-in" style="opacity:.75">${crmEsc(l.campanha)}</div></div>` : ''}
       ${corretores}
-      <div class="crm-fld"><label>Observação</label><input id="crm-f-observacao" class="crm-in" maxlength="1000" value="${crmEsc(l.observacao || '')}"></div>
-      ${acao}${dup}${crmBotoesModal(editando ? 'Salvar' : 'Cadastrar lead')}</form>`, 640);
+      ${dup}${crmBotoesModal(editando ? 'Salvar' : 'Cadastrar lead')}</form>`, 640);
   }
   if (m.tipo === 'acao') {
     const a = m.acao;
