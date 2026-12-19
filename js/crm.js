@@ -28,7 +28,8 @@ let crmWaTimer = null;
 let crmConversaToda = false;
 let crmVisao = '';
 let crmEscopo = 'equipe';
-let crmResp = 0;          // corretor escolhido em "Equipe" (0 = todos)
+let crmResp = new Set();   // corretores escolhidos em "Equipe" (vazio = todos)
+let crmRespPn = null;      // lista aberta: { sel: Set em edição, busca }
 let crmBusca = '';
 let crmFiltro = '';
 let crmAba = 'leads';
@@ -51,6 +52,7 @@ const CRM_ACOES = { ligar: 'Ligar', whatsapp: 'WhatsApp', visita: 'Visita', docu
 const CRM_DIAS = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
 
 const CRM_ICONES = {
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.8a3.3 3.3 0 0 1 0 6.4M18 14.8c1.9.7 3 2.5 3.5 5.2"/>',
   kan: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="11" rx="1"/><rect x="17" y="4" width="4" height="7" rx="1"/>',
   list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
@@ -405,8 +407,42 @@ function crmSetVisao(v) {
   crmSel = new Set();
   renderCrm();
 }
-function crmSetEscopo(v) { crmEscopo = v === 'meu' ? 'meu' : 'equipe'; crmResp = 0; crmPagina = 1; crmSel = new Set(); renderCrm(); }
-function crmSetResp(id) { crmResp = Number(crmResp) === Number(id) ? 0 : Number(id); crmPagina = 1; crmSel = new Set(); renderCrm(); }
+function crmSetEscopo(v) { crmEscopo = v === 'meu' ? 'meu' : 'equipe'; crmResp = new Set(); crmRespPn = null; crmPagina = 1; crmSel = new Set(); renderCrm(); }
+function crmRespAbrir() {
+  crmRespPn = crmRespPn ? null : { sel: new Set(crmResp), busca: '' };
+  renderCrm();
+  const el = crmEl('crm-rsp-busca'); if (el) el.focus();
+}
+function crmRespFechar() { if (crmRespPn) { crmRespPn = null; renderCrm(); } }
+function crmRespMarcar(id) {
+  if (!crmRespPn) return;
+  id = Number(id);
+  if (crmRespPn.sel.has(id)) crmRespPn.sel.delete(id); else crmRespPn.sel.add(id);
+  crmRespAtualizarPn();
+}
+function crmRespTodos(marcar) {
+  if (!crmRespPn) return;
+  const vis = crmRespVisiveis();
+  vis.forEach(c => marcar ? crmRespPn.sel.add(Number(c.id)) : crmRespPn.sel.delete(Number(c.id)));
+  crmRespAtualizarPn();
+}
+function crmRespBuscar(v) { if (!crmRespPn) return; crmRespPn.busca = String(v || ''); crmRespAtualizarPn(); }
+function crmRespLimpar() { if (!crmRespPn) return; crmRespPn.sel = new Set(); crmRespAtualizarPn(); }
+function crmRespAplicar() {
+  if (!crmRespPn) return;
+  crmResp = new Set(crmRespPn.sel);
+  crmRespPn = null; crmPagina = 1; crmSel = new Set();
+  renderCrm();
+}
+function crmRespTirar(id) { crmResp.delete(Number(id)); crmPagina = 1; crmSel = new Set(); renderCrm(); }
+// Redesenha só a lista e o rodapé, para não perder o foco da busca.
+function crmRespAtualizarPn() {
+  const l = crmEl('crm-rsp-l'), f = crmEl('crm-rsp-f'), t = crmEl('crm-rsp-tudo');
+  if (!l || !f) { renderCrm(); return; }
+  l.innerHTML = crmRespListaHtml();
+  f.innerHTML = crmRespRodapeHtml();
+  if (t) { const vis = crmRespVisiveis(); const n = vis.filter(c => crmRespPn.sel.has(Number(c.id))).length; t.checked = vis.length > 0 && n === vis.length; t.indeterminate = n > 0 && n < vis.length; }
+}
 
 // Quem aparece em "Equipe": gerente vê a equipe dele; dono/diretor veem todos.
 function crmCorretoresDaEquipe() {
@@ -418,14 +454,39 @@ function crmCorretoresDaEquipe() {
   return lista;
 }
 
+let crmRespConta = new Map();
+function crmRespPessoas() {
+  return crmCorretoresDaEquipe().filter(c => crmRespConta.get(Number(c.id)) || crmResp.has(Number(c.id)) || String(c.status || 'Ativo').toLowerCase().startsWith('ativ'))
+    .sort((a, b) => String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR'));
+}
+function crmRespVisiveis() {
+  const termo = crmSemAcento(crmRespPn ? crmRespPn.busca : '').toLowerCase().trim();
+  return crmRespPessoas().filter(c => !termo || crmSemAcento(c.nome || '').toLowerCase().includes(termo));
+}
+function crmRespListaHtml() {
+  const vis = crmRespVisiveis();
+  if (!vis.length) return '<div class="crm-rsp-vz">Nenhum colaborador encontrado.</div>';
+  return vis.map(c => { const on = crmRespPn.sel.has(Number(c.id)); const n = crmRespConta.get(Number(c.id)) || 0;
+    return `<label class="crm-rsp-it ${on ? 'on' : ''}"><input type="checkbox" ${on ? 'checked' : ''} onchange="crmRespMarcar(${Number(c.id)})"><span class="crm-rsp-nm">${crmEsc(c.nome || '')}</span><b>${n}</b></label>`; }).join('');
+}
+function crmRespRodapeHtml() {
+  return `<span>${crmRespPn.sel.size} de ${crmRespPessoas().length} selecionados</span><span class="crm-row"><button type="button" class="crm-rsp-lp" onclick="crmRespLimpar()">Limpar</button><button type="button" class="crm-btn gold sm" onclick="crmRespAplicar()">Aplicar</button></span>`;
+}
 function crmRespHtml(todosItens) {
-  const conta = new Map();
-  todosItens.forEach(it => conta.set(Number(it.lead.corretor_id), (conta.get(Number(it.lead.corretor_id)) || 0) + 1));
-  const pessoas = crmCorretoresDaEquipe().filter(c => conta.get(Number(c.id)) || Number(c.id) === crmResp)
-    .sort((a, b) => (conta.get(Number(b.id)) || 0) - (conta.get(Number(a.id)) || 0) || String(a.nome).localeCompare(String(b.nome)));
-  const total = pessoas.reduce((t, c) => t + (conta.get(Number(c.id)) || 0), 0);
-  const chip = (id, rotulo, n, ini) => `<button type="button" class="crm-rp ${Number(crmResp) === Number(id) ? 'on' : ''}" onclick="crmSetResp(${id})" title="${crmEsc(rotulo)}">${ini ? `<span class="crm-av">${crmEsc(ini)}</span>` : ''}<span>${crmEsc(rotulo)}</span><b>${n}</b></button>`;
-  return `<div class="crm-rps"><span class="crm-rps-t">Responsável</span>${chip(0, 'Todos', total, '')}${pessoas.map(c => chip(c.id, String(c.nome || '').split(' ').slice(0, 2).join(' '), conta.get(Number(c.id)) || 0, crmIniciais(c.nome))).join('') || '<span class="muted sm">Nenhum corretor com leads no funil.</span>'}</div>`;
+  crmRespConta = new Map();
+  todosItens.forEach(it => crmRespConta.set(Number(it.lead.corretor_id), (crmRespConta.get(Number(it.lead.corretor_id)) || 0) + 1));
+  const todos = crmDados.corretores || [];
+  const escolhidos = [...crmResp].map(id => todos.find(c => Number(c.id) === id) || { id, nome: 'Corretor ' + id });
+  const rot = !escolhidos.length ? 'Selecionar colaboradores' : escolhidos.length === 1 ? String(escolhidos[0].nome || '') : escolhidos.length + ' colaboradores';
+  let pn = '';
+  if (crmRespPn) {
+    const vis = crmRespVisiveis(); const n = vis.filter(c => crmRespPn.sel.has(Number(c.id))).length;
+    pn = `<div class="crm-rsp-bg" onclick="crmRespFechar()"></div><div class="crm-rsp-pn">
+      <div class="crm-rsp-h"><input type="checkbox" id="crm-rsp-tudo" title="Marcar todos" ${vis.length && n === vis.length ? 'checked' : ''} onchange="crmRespTodos(this.checked)"><input id="crm-rsp-busca" class="crm-rsp-q" placeholder="Buscar colaborador" value="${crmEsc(crmRespPn.busca)}" oninput="crmRespBuscar(this.value)"><button type="button" class="crm-rsp-x" onclick="crmRespFechar()" title="Fechar">✕</button></div>
+      <div class="crm-rsp-l" id="crm-rsp-l">${crmRespListaHtml()}</div>
+      <div class="crm-rsp-f" id="crm-rsp-f">${crmRespRodapeHtml()}</div></div>`;
+  }
+  return `<div class="crm-rsp"><button type="button" class="crm-rsp-bt ${crmResp.size ? 'on' : ''}" onclick="crmRespAbrir()">${crmIcone('users')}<span>${crmEsc(rot)}</span><i class="crm-rsp-car"></i></button>${pn}</div>`;
 }
 function crmSetFiltro(v) { crmFiltro = crmFiltro === v ? '' : v; crmPagina = 1; renderCrm(); }
 function crmSetAba(v) {
@@ -1049,7 +1110,7 @@ function renderCrm() {
   // Só restringe quando é gerente (equipe dele); dono/diretor veem todos os leads.
   const equipe = daMinha && daMinha.length !== (crmDados.corretores || []).length ? new Set(daMinha.map(c => Number(c.id))) : null;
   const daEquipe = crmFiltrar(crmDados.leads, { etapas: crmDados.etapas, eu: crmDados.eu.id, escopo, busca: crmBusca, filtro: '', corretores: equipe }, agora);
-  const resp = verEquipe && crmResp ? new Set([Number(crmResp)]) : equipe;
+  const resp = verEquipe && crmResp.size ? new Set(crmResp) : equipe;
   const itensTodos = resp === equipe ? daEquipe : crmFiltrar(crmDados.leads, { etapas: crmDados.etapas, eu: crmDados.eu.id, escopo, busca: crmBusca, filtro: '', corretores: resp }, agora);
   const itens = crmFiltro ? crmFiltrar(crmDados.leads, { etapas: crmDados.etapas, eu: crmDados.eu.id, escopo, busca: crmBusca, filtro: crmFiltro, corretores: resp }, agora) : itensTodos;
   const c = crmContadores(itensTodos, agora);
@@ -1066,6 +1127,7 @@ function renderCrm() {
   const noFim = !boxAntes || boxAntes.scrollHeight - boxAntes.scrollTop - boxAntes.clientHeight < 60;
   const boxTopo = boxAntes ? boxAntes.scrollTop : 0;
   const convBusca = document.activeElement && document.activeElement.id === 'crm-conv-busca';
+  const rspBusca = document.activeElement && document.activeElement.id === 'crm-rsp-busca';
   if (crmAba === 'descartados') corpo = crmDescartadosHtml();
   else if (crmAba === 'conversas') corpo = crmConversasHtml(agora);
   else corpo = (visao === 'lista' ? crmListaHtml(itens, agora, gestor) : crmKanbanHtml(itens, agora));
@@ -1077,12 +1139,13 @@ function renderCrm() {
       <label class="crm-search">${crmIcone('search')}<input id="crm-busca" placeholder="Buscar nome, telefone ou e-mail" value="${crmEsc(crmBusca)}" oninput="crmSetBusca(this.value)"></label>
       ${cel && !gestor ? '' : `<div class="crm-seg"><button class="${visao === 'kanban' ? 'on' : ''}" onclick="crmSetVisao('kanban')">${crmIcone('kan')}Kanban</button><button class="${visao === 'lista' ? 'on' : ''}" onclick="crmSetVisao('lista')">${crmIcone('list')}Lista</button></div>`}
       ${gestor ? `<div class="crm-seg"><button class="${escopo === 'meu' ? 'on' : ''}" onclick="crmSetEscopo('meu')">Meu funil</button><button class="${escopo === 'equipe' ? 'on' : ''}" onclick="crmSetEscopo('equipe')">Equipe</button></div>` : ''}
+      ${verEquipe ? crmRespHtml(daEquipe) : ''}
       ${crmFiltro ? `<button class="crm-chip gold" onclick="crmSetFiltro('${crmFiltro}')">Filtro: ${{ vencidos: 'Vencidos', sem_acao: 'Sem próxima ação', hoje: 'Ações hoje' }[crmFiltro]} ✕</button>` : ''}
     </div>
-    ${verEquipe ? crmRespHtml(daEquipe) : ''}
     <div class="crm-cnts">${cnt('', c.ativos, 'Ativos', 'acc')}${cnt('vencidos', c.vencidos, 'Vencidos', c.vencidos ? 'al' : '')}${cnt('sem_acao', c.semAcao, 'Sem próxima ação', c.semAcao ? 'warn' : '')}${cnt('hoje', c.hoje, 'Ações hoje')}</div>` : ''}
     ${corpo}
   </div>${crmLead ? crmGavetaHtml(agora) : ''}${crmModal ? crmModalHtml() : ''}`;
+  if (rspBusca) { const el = crmEl('crm-rsp-busca'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
   if (busca) { const el = crmEl('crm-busca'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
   if (notaFoco) { const el = crmEl('crm-nota-in'); if (el) { el.focus(); el.setSelectionRange(notaFoco[0], notaFoco[1]); el.scrollTop = notaFoco[2]; } }
   crmNotaAjustar();
