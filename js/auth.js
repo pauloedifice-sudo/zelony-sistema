@@ -107,6 +107,7 @@ function aplicarSessaoUsuario(usuario) {
   zSetState('state.auth.role', role);
   zSetState('state.auth.usuarioLogado', usuarioLogado);
   atualizarTopbar(usuario, rv);
+  if (typeof zAplicarTemaDoUsuario === 'function') zAplicarTemaDoUsuario();
   return rv;
 }
 
