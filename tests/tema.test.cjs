@@ -103,3 +103,15 @@ test('index carrega o tema logo depois do CSS e tem o botão no topo', () => {
   assert.match(index, /<div class="tb-right">\s*<div data-z-tema-toggle><\/div>/);
   assert.match(ler('js/auth.js'), /zAplicarTemaDoUsuario\(\)/);
 });
+
+test('regras já escritas para o tema claro não são convertidas de novo', () => {
+  const { ctx } = carregarTema();
+  const regra = (sel, css) => ({ type: 1, selectorText: sel, style: { cssText: css } });
+  const saida = [];
+  ctx.zTemaInterno.converterRegras([
+    regra('#mod-crm', '--c-card: #161616;'),
+    regra('html[data-theme="light"] #mod-crm', '--c-card: #FFFFFF;')
+  ], saida);
+  assert.equal(saida.length, 1);
+  assert.match(saida[0], /^html\[data-theme="light"\] #mod-crm\{--c-card:#ffffff\}$/i);
+});
