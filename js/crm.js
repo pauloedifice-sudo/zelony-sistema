@@ -307,6 +307,14 @@ function crmIniciais(nome) {
   return ((p[0] || '?')[0] + (p.length > 1 ? p[p.length - 1][0] : '')).toUpperCase();
 }
 
+// Bolinha do lead: foto do WhatsApp quando houver, senão as iniciais (também se a foto não carregar).
+function crmAvatarLead(l, cls) {
+  const ini = crmEsc(crmIniciais(l && l.nome));
+  const url = l && typeof l.wa_foto_url === 'string' && /^https:\/\//.test(l.wa_foto_url) ? l.wa_foto_url : '';
+  if (!url) return `<span class="crm-av ${cls || ''}">${ini}</span>`;
+  return `<span class="crm-av foto ${cls || ''}">${ini}<img src="${crmEsc(url)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.parentNode.classList.remove('foto');this.remove()"></span>`;
+}
+
 function crmNomeCorretor(id) {
   const c = crmDados.corretores.find(u => Number(u.id) === Number(id));
   return c ? c.nome : 'Sem corretor';
@@ -600,7 +608,7 @@ function crmBGListaHtml() {
   const itens = crmBG.res.map(l => {
     const et = crmEtapaDe(l, crmDados.etapas);
     const tag = !et ? '' : et.tipo === 'perdido' ? '<span class="crm-bg-tag des">Descartado</span>' : et.tipo === 'ganho' ? `<span class="crm-bg-tag gan">${crmEsc(et.nome)}</span>` : `<span class="crm-bg-tag">${crmEsc(et.nome)}</span>`;
-    return `<button type="button" class="crm-bg-it" onmousedown="event.preventDefault()" onclick="crmBGAbrir(${Number(l.id)})"><span class="crm-av">${crmEsc(crmIniciais(l.nome))}</span><span class="crm-bg-tx"><b>${crmEsc(l.nome)}</b><small>${crmEsc([crmTelefoneFmt(l.telefone) || l.email || '', crmNomeCorretor(l.corretor_id)].filter(Boolean).join(' · '))}</small></span>${tag}</button>`;
+    return `<button type="button" class="crm-bg-it" onmousedown="event.preventDefault()" onclick="crmBGAbrir(${Number(l.id)})">${crmAvatarLead(l)}<span class="crm-bg-tx"><b>${crmEsc(l.nome)}</b><small>${crmEsc([crmTelefoneFmt(l.telefone) || l.email || '', crmNomeCorretor(l.corretor_id)].filter(Boolean).join(' · '))}</small></span>${tag}</button>`;
   }).join('');
   return `<div class="crm-bg-l">${itens}</div>${crmBG.local ? '<div class="crm-bg-msg sm">Mostrando só os leads já carregados na tela.</div>' : ''}`;
 }
@@ -680,6 +688,7 @@ async function crmAbrirLead(id, silencioso) {
     const data = await crmInvocar('crm_historico', { lead_id: id });
     if (!crmLead || crmLead.id !== id) return;
     crmLead = { id, eventos: data.eventos || [], mensagens: Array.isArray(data.mensagens) ? data.mensagens : [], carregando: false, lead: data.lead || lead };
+    if (data.lead) for (const l of [crmDados.leads.find(x => Number(x.id) === id), ...crmConv.lista.filter(c => Number(c.lead_id) === id)]) if (l) { l.wa_foto_url = data.lead.wa_foto_url; l.wa_foto_em = data.lead.wa_foto_em; }
     if (!mesmo) crmChatRolar = true;
   } catch (erro) {
     if (crmLead && crmLead.id === id) crmLead.carregando = false;
@@ -798,7 +807,7 @@ function crmChatPodeEnviar(lead) {
   return !!(lead && Number(lead.corretor_id) === Number(crmDados.eu.id) && crmWa.status === 'conectado' && lead.telefone);
 }
 
-// Tiques como no WhatsApp: 1 = enviada, 2 = entregue, 2 verdes = lida.
+// Tiques como no WhatsApp: 1 = enviada, 2 = entregue, 2 azuis = lida.
 function crmTiqueHtml(status) {
   const um = '<path d="M2 8.5l3.2 3.2L13 4"/>';
   const dois = '<path d="M1 8.5l3.2 3.2L12 4"/><path d="M7.8 11.7L15.5 4"/>';
@@ -988,7 +997,7 @@ function crmConversasHtml(agora) {
   const itens = lista.map(c => {
     const et = crmDados.etapas.find(e => Number(e.id) === crmConvEtapaId(c));
     return `<button class="crm-ci ${crmConv.sel === Number(c.lead_id) ? 'on' : ''}" onclick="crmAbrirConversa(${Number(c.lead_id)})">
-      <span class="crm-av">${crmEsc(crmIniciais(c.nome))}</span>
+      ${crmAvatarLead(c)}
       <span class="crm-ci-t"><span class="crm-between"><b>${crmEsc(c.nome || 'Lead')}</b><small>${crmEsc(crmQuando(c.enviado_em, agora))}</small></span>
       <span class="crm-between"><span class="crm-ci-p">${crmEsc(crmMsgPrevia(c))}</span>${!c.de_mim ? '<i class="crm-ci-dot" title="Cliente esperando resposta"></i>' : ''}</span>
       ${et && !crmConv.etapa ? `<span class="crm-ci-et" style="--c:${crmEsc(et.cor)}"><i></i>${crmEsc(et.nome)}</span>` : ''}</span></button>`;
@@ -999,7 +1008,7 @@ function crmConversasHtml(agora) {
   const c = crmConv.lista.find(x => Number(x.lead_id) === crmConv.sel);
   const lead = crmDados.leads.find(l => Number(l.id) === crmConv.sel) || (c ? { id: c.lead_id, nome: c.nome, telefone: c.telefone, corretor_id: c.corretor_id, etapa_id: c.etapa_id } : null);
   const etapa = lead ? crmEtapaDe(lead) : null;
-  const painel = lead ? `<div class="crm-cv-h"><div class="crm-row"><span class="crm-av lg">${crmEsc(crmIniciais(lead.nome))}</span><div><b>${crmEsc(lead.nome)}</b><div class="muted sm">${crmEsc(crmTelefoneFmt(lead.telefone))}${etapa ? ` · <span style="color:${crmEsc(etapa.cor)}">${crmEsc(etapa.nome)}</span>` : ''}</div></div></div>
+  const painel = lead ? `<div class="crm-cv-h"><div class="crm-row">${crmAvatarLead(Object.assign({}, c || {}, lead, { wa_foto_url: lead.wa_foto_url || (c && c.wa_foto_url) }), 'lg')}<div><b>${crmEsc(lead.nome)}</b><div class="muted sm">${crmEsc(crmTelefoneFmt(lead.telefone))}${etapa ? ` · <span style="color:${crmEsc(etapa.cor)}">${crmEsc(etapa.nome)}</span>` : ''}</div></div></div>
       <button class="crm-btn sm" onclick="crmAbrirLead(${Number(lead.id)})">Abrir lead</button></div>${crmChatHtml(lead, crmConv.msgs, agora, crmConv.msgsCarregando)}`
     : `<div class="crm-chat-vazio grande">${crmIcone('wa')}<div>Escolha uma conversa ao lado.</div></div>`;
   return `<div class="crm-inbox ${lead ? 'com-sel' : ''}">
@@ -1398,7 +1407,7 @@ function crmGavetaHtml(agora) {
       <div class="crm-row" style="margin-top:10px"><button class="crm-btn gold sm" onclick="crmPedirAcao(true)">${crmIcone('check')}Concluir</button><button class="crm-btn sm" onclick="crmPedirAcao(false)">${crmIcone('clock')}Remarcar</button></div>`
     : `<div class="crm-nxt-t ${sit.vencido ? 'red' : 'amb'}">${crmEsc(crmFraseAcao(l, sit, agora))}</div><div class="crm-row" style="margin-top:10px"><button class="crm-btn gold sm" onclick="crmPedirAcao(false)">${crmIcone('plus')}Marcar próxima ação</button></div>`}</div>` : '';
   return `<div class="crm-ov" onclick="crmFecharLead()"></div><aside class="crm-drw">
-    <div class="crm-between"><div class="crm-row"><span class="crm-av lg">${crmEsc(crmIniciais(l.nome))}</span><div><div class="crm-drw-n">${crmEsc(l.nome)}</div><div class="muted sm">${crmEsc([crmTelefoneFmt(l.telefone), l.email].filter(Boolean).join(' · '))}</div></div></div>
+    <div class="crm-between"><div class="crm-row">${crmAvatarLead(l, 'lg')}<div><div class="crm-drw-n">${crmEsc(l.nome)}</div><div class="muted sm">${crmEsc([crmTelefoneFmt(l.telefone), l.email].filter(Boolean).join(' · '))}</div></div></div>
       <div class="crm-row"><button class="crm-ibtn" onclick="crmEditarLead()" title="Editar">${crmIcone('edit')}</button><button class="crm-ibtn" onclick="crmFecharLead()" title="Fechar">${crmIcone('x')}</button></div></div>
     ${perdido ? `<div class="crm-perdido">${crmIcone('xc')}Lead descartado · ${crmEsc((crmDados.motivos.find(m => Number(m.id) === Number(l.motivo_perda_id)) || {}).nome || '')}<button class="crm-btn sm" onclick="crmReativar(${l.id})">${crmIcone('undo')}Reativar</button></div>` : steps}
     <div class="crm-info"><div><small>Origem</small>${crmEsc([l.origem, l.campanha].filter(Boolean).join(' · '))}</div><div><small>Corretor</small>${crmEsc(crmNomeCorretor(l.corretor_id))}</div><div><small>Entrou em</small>${crmEsc(crmQuando(l.criado_em, agora))}</div>${l.observacao ? `<div style="grid-column:1/-1"><small>Observação</small>${crmEsc(l.observacao)}</div>` : ''}</div>
