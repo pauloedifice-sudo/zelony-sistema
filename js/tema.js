@@ -222,6 +222,9 @@
       try {
         if (r.type === 1) { // CSSStyleRule
           var sel = r.selectorText;
+          // Regra já escrita à mão para um tema (html[data-theme=...]): fica como está.
+          // Converter de novo transformava o fundo claro do CRM em escuro.
+          if (/\[data-theme/.test(sel)) continue;
           var ehRaiz = /^\s*(:root|html)\s*$/.test(sel);
           var conv = converterDecls(lerDecls(r.style.cssText), ehRaiz);
           if (conv) saida.push(prefixarSeletor(sel) + '{' + conv.decls.join(';') + '}');
@@ -270,7 +273,11 @@
     if (!el) {
       el = document.createElement('style');
       el.id = STYLE_ID;
-      (document.head || document.documentElement).appendChild(el);
+      // Fica ANTES do styles.css: assim uma regra escrita à mão para o tema claro
+      // (html[data-theme="light"] ...) vence a cópia gerada de mesma força.
+      var cab = document.head || document.documentElement;
+      if (cab.insertBefore && cab.firstChild) cab.insertBefore(el, cab.firstChild);
+      else cab.appendChild(el);
     }
     el.textContent = cssBase + '\n' + partesDinamicas.join('\n');
     garantirAjustesFinos();
@@ -495,7 +502,7 @@
   window.zDefinirTema = zDefinirTema;
   window.zTemaAtual = zTemaAtual;
   window.zAplicarTemaDoUsuario = zAplicarTemaDoUsuario;
-  window.zTemaInterno = { mapFundo: mapFundo, mapTexto: mapTexto, mapSombra: mapSombra, parseCor: parseCor, fmtCor: fmtCor, converterDecls: converterDecls, lerDecls: lerDecls, prefixarSeletor: prefixarSeletor };
+  window.zTemaInterno = { mapFundo: mapFundo, mapTexto: mapTexto, mapSombra: mapSombra, parseCor: parseCor, fmtCor: fmtCor, converterDecls: converterDecls, lerDecls: lerDecls, prefixarSeletor: prefixarSeletor, converterRegras: converterRegras };
 
   injetarCssBotao();
   if (lerPreferencia('') === 'light') aplicarTema('light');
