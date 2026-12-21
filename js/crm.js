@@ -798,7 +798,7 @@ function crmChatPodeEnviar(lead) {
   return !!(lead && Number(lead.corretor_id) === Number(crmDados.eu.id) && crmWa.status === 'conectado' && lead.telefone);
 }
 
-// Tiques como no WhatsApp: 1 = enviada, 2 = entregue, 2 verdes = lida.
+// Tiques como no WhatsApp: 1 = enviada, 2 = entregue, 2 azuis = lida.
 function crmTiqueHtml(status) {
   const um = '<path d="M2 8.5l3.2 3.2L13 4"/>';
   const dois = '<path d="M1 8.5l3.2 3.2L12 4"/><path d="M7.8 11.7L15.5 4"/>';

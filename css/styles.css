@@ -9490,7 +9490,7 @@ textarea.crm-in{resize:vertical;}
 }
 .crm-msg small{display:flex;align-items:center;gap:3px;}
 .crm-tq{width:15px;height:15px;fill:none;stroke:var(--tm);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none;}
-.crm-tq.lida{stroke:#4ADE80;}
+.crm-tq.lida{stroke:#53BDEB;}
 .crm-tq.erro{stroke:#F87171;}
 .crm-etp{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
 .crm-etp-sel{position:relative;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--c-goldbd);background:var(--c-card);border-radius:10px;padding:0 12px;height:36px;cursor:pointer;}
@@ -9585,7 +9585,7 @@ html[data-theme="light"] .crm-conv-box,html[data-theme="light"] .crm-chat{backgr
 html[data-theme="light"] .crm-msg{background:#FFFFFF;box-shadow:0 1px 1px rgba(30,26,18,.06);}
 html[data-theme="light"] .crm-msg.eu{background:#DCF5E4;}
 html[data-theme="light"] .crm-msg-dia{background:#FFFFFF;}
-html[data-theme="light"] .crm-tq.lida{stroke:#1F9D55;}
+html[data-theme="light"] .crm-tq.lida{stroke:#1E9BD7;}
 html[data-theme="light"] .crm-etp-sel select option{background:#FFFFFF;}
 html[data-theme="light"] .crm-rsp-pn{background:#FFFFFF;box-shadow:0 18px 40px rgba(30,26,18,.16);}
 html[data-theme="light"] .crm-rsp-q{background:#FAF7F0!important;}
