@@ -140,3 +140,46 @@ test('todas as tabelas crm_* ficam fechadas e toda action crm_* passa pela trava
     assert.match(corpo, /await crmAuth\(req\)/, n + ' sem trava');
   }
 });
+
+test('WhatsApp do CRM: tabelas fechadas, webhook autenticado e só grava lead do corretor', () => {
+  const sql = ler('supabase/migrations/20261219150000_crm_whatsapp.sql');
+  for (const t of ['crm_wa_instancias', 'crm_mensagens']) assert.match(sql, new RegExp(`alter table public\\.${t} enable row level security`));
+  assert.match(sql, /revoke all on public\.crm_wa_instancias, public\.crm_mensagens from anon, authenticated/);
+  assert.doesNotMatch(sql, /create policy/i);
+  const wh = ler('supabase/functions/crm-whatsapp-webhook/index.ts');
+  assert.match(wh, /iguais\(String\(req\.headers\.get\("x-crm-token"\)/);
+  assert.match(wh, /\.eq\("corretor_id", inst\.usuario_id\)\.in\("telefone", variantes\)/);
+  assert.match(ler('supabase/config.toml'), /\[functions\.crm-whatsapp-webhook\]\nverify_jwt = false/);
+  // As variações do número (com/sem 55 e com/sem 9) batem com o telefone do lead.
+  const src = wh.slice(wh.indexOf('export function crmWaVariantes')).split('\n}\n')[0].replace('export ', '') + '\n}';
+  const variantes = new Function(src.replace(/: string/g, '').replace(/new Set<string>\(\)/, 'new Set()') + '\nreturn crmWaVariantes;')();
+  assert.ok(variantes('5541999998888').includes('41999998888'));
+  assert.ok(variantes('554199998888').includes('41999998888'));
+  assert.ok(variantes('41999998888').includes('5541999998888'));
+  assert.deepEqual(variantes('123'), []);
+});
+
+test('conversa pelo CRM: só o corretor do lead envia e a caixa respeita quem vê o lead', () => {
+  const fn = ler('supabase/functions/usuario-self-service/index.ts');
+  const corpo = n => fn.slice(fn.indexOf(`async function ${n}(`)).split('\nasync function ')[0];
+  assert.match(corpo('crmWaEnviar'), /crmLeadVisivel\(ctx/);
+  assert.match(corpo('crmWaEnviar'), /Number\(lead\.corretor_id\) !== ctx\.eu\) return jsonResponse\(\{ error/);
+  assert.match(corpo('crmWaImportar'), /Number\(lead\.corretor_id\) !== ctx\.eu\) return/);
+  assert.match(corpo('crmWaMensagens'), /crmLeadVisivel\(ctx/);
+  assert.match(corpo('crmWaConversas'), /if \(!ctx\.gestor\) q = q\.eq\("crm_leads\.corretor_id", ctx\.eu\)/);
+  for (const a of ['crm_wa_mensagens', 'crm_wa_enviar', 'crm_wa_importar', 'crm_wa_conversas']) assert.match(fn, new RegExp(`action === "${a}"`));
+});
+
+test('tiques do WhatsApp: status só sobe e mapeia os eventos da Evolution', () => {
+  const wh = ler('supabase/functions/crm-whatsapp-webhook/index.ts');
+  const src = wh.slice(wh.indexOf('export function statusMsg')).split('\n}\n')[0].replace('export ', '').replace(': unknown', '') + '\n}';
+  const statusMsg = new Function(src + '\nreturn statusMsg;')();
+  assert.equal(statusMsg('SERVER_ACK'), 'enviada');
+  assert.equal(statusMsg('DELIVERY_ACK'), 'entregue');
+  assert.equal(statusMsg('READ'), 'lida');
+  assert.equal(statusMsg('PLAYED'), 'lida');
+  assert.equal(statusMsg('xyz'), null);
+  assert.match(wh, /evento === "messages\.update"/);
+  assert.match(ler('supabase/functions/usuario-self-service/index.ts'), /"MESSAGES_UPDATE"/);
+  assert.match(ler('supabase/migrations/20261219180000_crm_mensagens_status.sql'), /add column if not exists status text/);
+});
