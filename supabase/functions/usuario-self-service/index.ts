@@ -2814,7 +2814,7 @@ async function crmAcesso(req: Request) {
 
 const CRM_LIMITE_PAGINA = 1000;
 const CRM_LIMITE_LEADS = 20000;
-const CRM_CAMPOS_LEAD = "id,nome,telefone,email,origem,campanha,interesse,valor,temperatura,etapa_id,corretor_id,proxima_acao,proxima_acao_tipo,proxima_acao_em,motivo_perda_id,observacao,etapa_desde,ultima_interacao_em,criado_em,atualizado_em";
+const CRM_CAMPOS_LEAD = "id,nome,telefone,email,origem,campanha,interesse,valor,temperatura,etapa_id,corretor_id,proxima_acao,proxima_acao_tipo,proxima_acao_em,motivo_perda_id,observacao,etapa_desde,ultima_interacao_em,criado_em,atualizado_em,wa_foto_url,wa_foto_em";
 const CRM_TIPOS_ACAO = ["ligar", "whatsapp", "visita", "documento", "outro"];
 const CRM_TEMPERATURAS = ["quente", "morno", "frio"];
 // Anotação cabe uma conversa de WhatsApp colada (pedido do César, 18/12).
@@ -2985,6 +2985,7 @@ async function crmHistorico(req: Request, body: Record<string, unknown>) {
   if (error) throw error;
   // Conversa do WhatsApp (últimas 300). Se a tabela ainda não existir, segue sem.
   const { data: msgs, error: em } = await ctx.supabase.from("crm_mensagens").select("id,de_mim,tipo,texto,arquivo_nome,enviado_em,status").eq("lead_id", lead.id).order("enviado_em", { ascending: false }).limit(300);
+  await crmWaFotos(ctx, [lead]).catch(() => null);
   return jsonResponse({ ok: true, lead, eventos: data || [], mensagens: em ? [] : (msgs || []).reverse() });
 }
 
@@ -3294,6 +3295,31 @@ async function crmWaInstanciaConectada(ctx: CrmCtx) {
   return data && data.status === "conectado" ? String(data.instancia) : null;
 }
 
+// Foto de perfil do WhatsApp dos leads. O link do WhatsApp expira, então renova a cada 24h
+// (no máximo 15 por chamada). Sem WhatsApp conectado ou com foto escondida, fica sem foto.
+async function crmWaFotos(ctx: CrmCtx, leads: Array<Record<string, any>>) {
+  const limite = Date.now() - 24 * 3600 * 1000;
+  const vencidas = leads.filter((l) => l && l.telefone && (!l.wa_foto_em || new Date(String(l.wa_foto_em)).getTime() < limite)).slice(0, 15);
+  if (!vencidas.length) return;
+  let instancia: string | null = null;
+  try { instancia = await crmWaInstanciaConectada(ctx); } catch { return; }
+  if (!instancia) return;
+  const agora = new Date().toISOString();
+  await Promise.all(vencidas.map(async (l) => {
+    let d = crmSoDigitos(l.telefone);
+    if (d.startsWith("55") && d.length >= 12) d = d.slice(2);
+    if (d.length < 10 || d.length > 11) return;
+    try {
+      const r = await crmWaApi("/chat/fetchProfilePictureUrl/" + encodeURIComponent(instancia!), { method: "POST", body: { number: "55" + d } });
+      if (!r.ok) return;
+      const url = String(r.data?.profilePictureUrl || "");
+      const foto = /^https:\/\//.test(url) ? url.slice(0, 2000) : null;
+      await ctx.supabase.from("crm_leads").update({ wa_foto_url: foto, wa_foto_em: agora }).eq("id", l.id);
+      l.wa_foto_url = foto; l.wa_foto_em = agora;
+    } catch { /* tenta de novo na próxima vez */ }
+  }));
+}
+
 async function crmWaListaMensagens(ctx: CrmCtx, leadId: number) {
   const { data, error } = await ctx.supabase.from("crm_mensagens").select("id,de_mim,tipo,texto,arquivo_nome,enviado_em,status").eq("lead_id", leadId).order("enviado_em", { ascending: false }).limit(300);
   if (error) throw error;
@@ -3370,7 +3396,7 @@ async function crmWaImportar(req: Request, body: Record<string, unknown>) {
 async function crmWaConversas(req: Request) {
   const ctx = await crmAuth(req);
   if ("response" in ctx) return ctx.response;
-  let q = ctx.supabase.from("crm_mensagens").select("lead_id,de_mim,tipo,texto,enviado_em,crm_leads!inner(id,nome,telefone,corretor_id,etapa_id)").order("enviado_em", { ascending: false }).limit(3000);
+  let q = ctx.supabase.from("crm_mensagens").select("lead_id,de_mim,tipo,texto,enviado_em,crm_leads!inner(id,nome,telefone,corretor_id,etapa_id,wa_foto_url,wa_foto_em)").order("enviado_em", { ascending: false }).limit(3000);
   if (!ctx.gestor) q = q.eq("crm_leads.corretor_id", ctx.eu);
   const { data, error } = await q;
   if (error) throw error;
@@ -3380,9 +3406,11 @@ async function crmWaConversas(req: Request) {
     const c = vistos.get(id);
     if (c) { (c.total as number)++; continue; }
     const l = m.crm_leads || {};
-    vistos.set(id, { lead_id: id, nome: l.nome, telefone: l.telefone, corretor_id: l.corretor_id, etapa_id: l.etapa_id, de_mim: m.de_mim, tipo: m.tipo, texto: m.texto ? String(m.texto).slice(0, 140) : null, enviado_em: m.enviado_em, total: 1 });
+    vistos.set(id, { id, lead_id: id, nome: l.nome, telefone: l.telefone, corretor_id: l.corretor_id, etapa_id: l.etapa_id, wa_foto_url: l.wa_foto_url || null, wa_foto_em: l.wa_foto_em || null, de_mim: m.de_mim, tipo: m.tipo, texto: m.texto ? String(m.texto).slice(0, 140) : null, enviado_em: m.enviado_em, total: 1 });
   }
-  return jsonResponse({ ok: true, conversas: [...vistos.values()].slice(0, 300) });
+  const conversas = [...vistos.values()].slice(0, 300) as Array<Record<string, any>>;
+  await crmWaFotos(ctx, conversas.filter((c) => Number(c.corretor_id) === ctx.eu)).catch(() => null);
+  return jsonResponse({ ok: true, conversas });
 }
 
 async function crmTransferir(req: Request, body: Record<string, unknown>) {
