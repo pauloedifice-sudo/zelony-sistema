@@ -2814,7 +2814,7 @@ async function crmAcesso(req: Request) {
 
 const CRM_LIMITE_PAGINA = 1000;
 const CRM_LIMITE_LEADS = 20000;
-const CRM_CAMPOS_LEAD = "id,nome,telefone,email,origem,campanha,interesse,valor,temperatura,etapa_id,corretor_id,proxima_acao,proxima_acao_tipo,proxima_acao_em,motivo_perda_id,observacao,etapa_desde,ultima_interacao_em,criado_em,atualizado_em,wa_foto_url,wa_foto_em";
+const CRM_CAMPOS_LEAD = "id,nome,telefone,email,origem,campanha,interesse,valor,temperatura,etapa_id,corretor_id,proxima_acao,proxima_acao_tipo,proxima_acao_em,motivo_perda_id,observacao,etapa_desde,ultima_interacao_em,criado_em,atualizado_em,wa_foto_url,wa_foto_em,renda,regiao,nome_situacao,nota,qualificado_por,entrada,conjunto,anuncio,teste";
 const CRM_TIPOS_ACAO = ["ligar", "whatsapp", "visita", "documento", "outro"];
 const CRM_TEMPERATURAS = ["quente", "morno", "frio"];
 // Anotação cabe uma conversa de WhatsApp colada (pedido do César, 18/12).
@@ -2918,7 +2918,7 @@ async function crmCarregar(req: Request) {
     ok: true,
     agora: new Date().toISOString(),
     eu: { id: ctx.eu, nome: ctx.usuario.nome, gestor: ctx.gestor, config: ctx.config },
-    etapas, motivos: motivos || [], corretores, leads,
+    etapas, motivos: motivos || [], corretores, leads, regra: await crmRegraNota(sb),
   });
 }
 
@@ -3431,6 +3431,155 @@ async function crmTransferir(req: Request, body: Record<string, unknown>) {
   return jsonResponse({ ok: true, total: ids.length });
 }
 
+// ---------- CRM: qualificação (nota) e entrada de leads ----------
+// O cálculo da nota e a entrada do lead ficam em funções do banco
+// (crm_calcular_nota, crm_receber_lead, crm_qualificar_lead), para a regra ser
+// uma só na tela, na IA e nas próximas entradas.
+
+const CRM_REGIOES = ["curitiba", "rm", "fora"];
+const CRM_NOME_SITUACOES = ["limpo", "sujo"];
+// Número fictício fixo: lead de teste nunca encontra o telefone de um cliente.
+const CRM_TELEFONE_TESTE = "41900000000";
+
+async function crmRegraNota(sb: CrmCtx["supabase"]) {
+  const { data, error } = await sb.from("crm_regra_nota").select("renda_alta,renda_minima,cidades_rm,motivo_renda_id,motivo_regiao_id").eq("id", 1).maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+// Respostas da qualificação vindas da tela. undefined = valor inválido.
+function crmRespostas(b: Record<string, unknown>) {
+  const vazio = (v: unknown) => v === null || v === undefined || v === "";
+  const renda = vazio(b.renda) ? null : Number(b.renda);
+  const regiao = vazio(b.regiao) ? null : String(b.regiao);
+  const nome = vazio(b.nome_situacao) ? null : String(b.nome_situacao);
+  if (renda !== null && !(renda >= 0 && renda < 10000000)) return { erro: "Renda inválida." };
+  if (regiao !== null && !CRM_REGIOES.includes(regiao)) return { erro: "Região inválida." };
+  if (nome !== null && !CRM_NOME_SITUACOES.includes(nome)) return { erro: "Situação do nome inválida." };
+  return { renda, regiao, nome_situacao: nome };
+}
+
+async function crmQualificar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const lead = await crmLeadVisivel(ctx, crmIdNum(body.lead_id));
+  if (!lead) return jsonResponse({ error: "Lead não encontrado." }, { status: 404 });
+  const r = crmRespostas(body);
+  if ("erro" in r) return jsonResponse({ error: r.erro }, { status: 400 });
+  const { data, error } = await ctx.supabase.rpc("crm_qualificar_lead", { p_lead: lead.id, p_renda: r.renda, p_regiao: r.regiao, p_nome: r.nome_situacao, p_usuario: ctx.eu });
+  if (error) throw error;
+  return jsonResponse({ ok: true, ...(data as Record<string, unknown>) });
+}
+
+async function crmRegraSalvar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx.response;
+  if (!ctx.config) return jsonResponse({ error: "Só Dono e Diretor alteram a configuração." }, { status: 403 });
+  const alta = Number(body.renda_alta), minima = Number(body.renda_minima);
+  if (!(alta > 0 && alta < 1000000 && minima > 0)) return jsonResponse({ error: "Informe as duas rendas da regra da nota." }, { status: 400 });
+  if (minima > alta) return jsonResponse({ error: "A renda mínima não pode ser maior que a renda da nota 3." }, { status: 400 });
+  const cidades = [...new Set((Array.isArray(body.cidades_rm) ? body.cidades_rm : []).map((c) => normalizeText(c, 60)).filter(Boolean))].slice(0, 100);
+  if (!cidades.length) return jsonResponse({ error: "Deixe ao menos uma cidade da região metropolitana." }, { status: 400 });
+  const { error } = await ctx.supabase.from("crm_regra_nota").update({ renda_alta: alta, renda_minima: minima, cidades_rm: cidades, atualizado_em: new Date().toISOString() }).eq("id", 1);
+  if (error) throw error;
+  return jsonResponse({ ok: true });
+}
+
+// Tela Marketing > Entrada de leads: só quem configura.
+async function crmEntradasAuth(req: Request): Promise<CrmCtx | { response: Response }> {
+  const ctx = await crmAuth(req);
+  if ("response" in ctx) return ctx;
+  if (!ctx.config) return { response: jsonResponse({ error: "Só Dono e Diretor veem o Marketing." }, { status: 403 }) };
+  return ctx;
+}
+
+async function crmEntradasCarregar(req: Request) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const sb = ctx.supabase;
+  // Início do dia em Brasília (UTC-3, sem horário de verão).
+  const hoje = new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10) + "T00:00:00-03:00";
+  const [ent, log, dia, usu, testes] = await Promise.all([
+    sb.from("crm_entradas").select("tipo,ativa,corretor_id,chave_fim,chave_em"),
+    sb.from("crm_entradas_log").select("id,entrada,lead_id,nome,resultado,nota,detalhe,teste,criado_em").order("id", { ascending: false }).limit(50),
+    sb.from("crm_entradas_log").select("entrada,lead_id,nota").eq("teste", false).neq("resultado", "recusado").gte("criado_em", hoje).order("id").limit(1000),
+    sb.from("usuarios").select("id,nome,status").order("nome"),
+    sb.from("crm_leads").select("id", { count: "exact", head: true }).eq("teste", true),
+  ]);
+  for (const r of [ent, log, dia, usu, testes]) if (r.error) throw r.error;
+  // Mesma pessoa duas vezes no dia conta uma vez, com a última nota.
+  const hojePor: Record<string, Map<number, number | null>> = {};
+  for (const l of dia.data || []) (hojePor[l.entrada] ||= new Map()).set(Number(l.lead_id), l.nota);
+  return jsonResponse({
+    ok: true,
+    url: String(Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "") + "/functions/v1/crm-entrada-leads",
+    entradas: (ent.data || []).map((e) => {
+      const notas = [...(hojePor[e.tipo]?.values() || [])];
+      return { ...e, hoje: notas.length, qualificados: notas.filter((n) => Number(n) >= 1).length };
+    }),
+    log: log.data || [],
+    testes: testes.count || 0,
+    corretores: (usu.data || []).filter((u) => isUsuarioAtivo(u.status)).map((u) => ({ id: u.id, nome: u.nome })),
+  });
+}
+
+async function crmEntradaSalvar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  // Formulário e WhatsApp entram nas próximas etapas; só a IA pode ser ligada hoje.
+  if (body.tipo !== "ia") return jsonResponse({ error: "Esta entrada ainda não está disponível." }, { status: 400 });
+  const { data: atual, error: ea } = await ctx.supabase.from("crm_entradas").select("chave_fim").eq("tipo", "ia").single();
+  if (ea) throw ea;
+  const campos: Record<string, unknown> = { atualizado_em: new Date().toISOString() };
+  if (typeof body.ativa === "boolean") {
+    if (body.ativa && !atual.chave_fim) return jsonResponse({ error: "Gere a chave antes de ligar a entrada." }, { status: 400 });
+    campos.ativa = body.ativa;
+  }
+  if ("corretor_id" in body) campos.corretor_id = crmIdNum(body.corretor_id) || null;
+  const { error } = await ctx.supabase.from("crm_entradas").update(campos).eq("tipo", "ia");
+  if (error) throw error;
+  return jsonResponse({ ok: true });
+}
+
+// Gera a chave da entrada. A anterior para de valer na hora; a nova só
+// aparece nesta resposta (no banco fica o SHA-256).
+async function crmEntradaChave(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  if (body.tipo !== "ia") return jsonResponse({ error: "Esta entrada ainda não está disponível." }, { status: 400 });
+  const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0")).join("");
+  const chave = "zel_" + hex(crypto.getRandomValues(new Uint8Array(32)));
+  const hash = hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(chave))));
+  const agora = new Date().toISOString();
+  const { error } = await ctx.supabase.from("crm_entradas").update({ chave_hash: hash, chave_fim: chave.slice(-4), chave_em: agora, atualizado_em: agora }).eq("tipo", "ia");
+  if (error) throw error;
+  return jsonResponse({ ok: true, chave });
+}
+
+// Lead fictício para conferir o caminho inteiro, mesmo com a entrada desligada.
+async function crmEntradaTestar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const r = crmRespostas(body);
+  if ("erro" in r) return jsonResponse({ error: r.erro }, { status: 400 });
+  const { data, error } = await ctx.supabase.rpc("crm_receber_lead", {
+    p_entrada: "ia", p_teste: true,
+    p: { nome: "TESTE " + (normalizeText(body.nome, 60) || "da entrada"), telefone: CRM_TELEFONE_TESTE, origem: "Teste", resumo: "Lead fictício criado pelo botão de teste.", ...r },
+  });
+  if (error) throw error;
+  return jsonResponse({ ok: true, ...(data as Record<string, unknown>) });
+}
+
+async function crmEntradaApagarTestes(req: Request) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const { error: el } = await ctx.supabase.from("crm_entradas_log").delete().eq("teste", true);
+  if (el) throw el;
+  const { data, error } = await ctx.supabase.from("crm_leads").delete().eq("teste", true).eq("telefone", CRM_TELEFONE_TESTE).select("id");
+  if (error) throw error;
+  return jsonResponse({ ok: true, apagados: (data || []).length });
+}
+
 async function crmConfigSalvar(req: Request, body: Record<string, unknown>) {
   const ctx = await crmAuth(req);
   if ("response" in ctx) return ctx.response;
@@ -3603,6 +3752,34 @@ Deno.serve(async (req) => {
 
     if (action === "crm_wa_conversas") {
       return await crmWaConversas(req);
+    }
+
+    if (action === "crm_qualificar") {
+      return await crmQualificar(req, body);
+    }
+
+    if (action === "crm_regra_salvar") {
+      return await crmRegraSalvar(req, body);
+    }
+
+    if (action === "crm_entradas_carregar") {
+      return await crmEntradasCarregar(req);
+    }
+
+    if (action === "crm_entrada_salvar") {
+      return await crmEntradaSalvar(req, body);
+    }
+
+    if (action === "crm_entrada_chave") {
+      return await crmEntradaChave(req, body);
+    }
+
+    if (action === "crm_entrada_testar") {
+      return await crmEntradaTestar(req, body);
+    }
+
+    if (action === "crm_entrada_apagar_testes") {
+      return await crmEntradaApagarTestes(req);
     }
 
     if (action === "crm_config_salvar") {

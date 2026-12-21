@@ -137,7 +137,8 @@ test('todas as tabelas crm_* ficam fechadas e toda action crm_* passa pela trava
   assert.ok(nomes.length >= 9);
   for (const n of nomes) {
     const corpo = fn.slice(fn.indexOf(`async function ${n}(`)).split('\nasync function ')[0];
-    assert.match(corpo, /await crmAuth\(req\)/, n + ' sem trava');
+    // crmEntradasAuth é crmAuth + perfil de configuração (e ela mesma passa por esta checagem).
+    assert.match(corpo, n === 'crmEntradasAuth' ? /await crmAuth\(req\)/ : /await crm(Entradas)?Auth\(req\)/, n + ' sem trava');
   }
 });
 
