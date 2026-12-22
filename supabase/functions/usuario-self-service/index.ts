@@ -3587,7 +3587,7 @@ async function crmEntradaApagarTestes(req: Request) {
 
 const CRM_IA_CAMPOS = "id,nome,telefone,origem,etapa,etapa_desde,pausada,pausada_em,pausa_motivo,teste,renda,regiao,nome_situacao,nota,resumo,campanha,conjunto,anuncio,lead_id,corretor_id,tentativas,contato_em,responder_em,chamado_em,respondeu_em,concluido_em,ultima_msg_em,ultima_msg_autor,ultima_msg_texto,wa_foto_url,wa_foto_em,criado_em";
 // A senha do agendador (tique_chave) nunca entra nesta lista.
-const CRM_IA_CONFIG = "ativa,modelo,primeira_mensagem,mensagem_retorno,mensagem_qualificado,mensagem_desqualificado,pergunta_renda,pergunta_regiao,pergunta_nome,pode_explicar,hora_ini,hora_fim,tentativas,por_hora,pausar_pedido,instancia,wa_status,wa_numero,tique_em";
+const CRM_IA_CONFIG = "ativa,modelo,primeira_mensagem,mensagem_retorno,mensagem_qualificado,mensagem_desqualificado,pergunta_renda,pergunta_regiao,pergunta_nome,personalidade,objetivo,pode_prometer,nao_pode,conhecimento,duvidas,esforco,retomar,retomar_min,retomar_adaptar,retomada_renda,retomada_regiao,retomada_nome,hora_ini,hora_fim,tentativas,por_hora,pausar_pedido,anterior,instancia,wa_status,wa_numero,tique_em";
 const CRM_IA_MODELOS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"];
 
 async function crmIaConfig(sb: CrmCtx["supabase"]) {
@@ -3737,45 +3737,106 @@ async function crmIaApagar(req: Request, body: Record<string, unknown>) {
 
 const CRM_HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+// [campo, como chamar na mensagem de erro, tamanho máximo, pode ficar vazio]
+const CRM_IA_TEXTOS: Array<[string, string, number, boolean]> = [
+  ["personalidade", "como ela é e como fala", 2000, false], ["objetivo", "o objetivo da conversa", 2000, false],
+  ["pode_prometer", "o que ela pode prometer", 1000, true], ["nao_pode", "o que ela não pode", 1000, true], ["conhecimento", "o que ela sabe da Zelony", 4000, true],
+  ["pergunta_renda", "a pergunta da renda", 300, false], ["pergunta_regiao", "a pergunta da região", 300, false], ["pergunta_nome", "a pergunta do nome", 300, false],
+  ["retomada_renda", "a retomada da renda", 500, false], ["retomada_regiao", "a retomada da região", 500, false], ["retomada_nome", "a retomada do nome", 500, false],
+  ["primeira_mensagem", "a primeira mensagem", 1000, false], ["mensagem_retorno", "a mensagem de nova tentativa", 1000, false],
+  ["mensagem_qualificado", "a mensagem de quem foi qualificado", 1000, false], ["mensagem_desqualificado", "a mensagem de quem não se encaixou", 1000, false],
+];
+
+// Confere os ajustes que vieram da tela. Usada para salvar e para o chat de teste.
+function crmIaConfigCampos(body: Record<string, unknown>): { erro: string } | { campos: Record<string, any> } {
+  const campos: Record<string, any> = {};
+  for (const [k, rotulo, max, vazio] of CRM_IA_TEXTOS) {
+    if (!(k in body)) continue;
+    const v = String(body[k] ?? "").trim().slice(0, max);
+    if (!v && !vazio) return { erro: "Preencha " + rotulo + "." };
+    campos[k] = v;
+  }
+  if ("duvidas" in body) {
+    const lista = (Array.isArray(body.duvidas) ? body.duvidas : []).slice(0, 40)
+      .map((d: any) => ({ p: String(d?.p ?? "").trim().slice(0, 200), r: String(d?.r ?? "").trim().slice(0, 1000) })).filter((d) => d.p || d.r);
+    if (lista.some((d) => !d.p || !d.r)) return { erro: "Complete a pergunta e a resposta de cada dúvida." };
+    campos.duvidas = lista;
+  }
+  if ("hora_ini" in body || "hora_fim" in body) {
+    const i = String(body.hora_ini || "").slice(0, 5), f = String(body.hora_fim || "").slice(0, 5);
+    if (!CRM_HORA.test(i) || !CRM_HORA.test(f) || i >= f) return { erro: "Confira o horário: o fim precisa ser depois do início." };
+    campos.hora_ini = i; campos.hora_fim = f;
+  }
+  for (const [k, min, max, rotulo] of [["tentativas", 1, 5, "As tentativas"], ["por_hora", 1, 60, "O ritmo"], ["retomar_min", 30, 1440, "O tempo da retomada, em minutos,"]] as Array<[string, number, number, string]>) {
+    if (!(k in body)) continue;
+    const n = Number(body[k]);
+    if (!Number.isInteger(n) || n < min || n > max) return { erro: `${rotulo} vai de ${min} a ${max}.` };
+    campos[k] = n;
+  }
+  if ("modelo" in body) {
+    if (!CRM_IA_MODELOS.includes(String(body.modelo))) return { erro: "Modelo inválido." };
+    campos.modelo = body.modelo;
+  }
+  if ("esforco" in body) {
+    if (!["low", "medium", "high"].includes(String(body.esforco))) return { erro: "Esforço inválido." };
+    campos.esforco = body.esforco;
+  }
+  for (const k of ["pausar_pedido", "retomar", "retomar_adaptar"]) if (typeof body[k] === "boolean") campos[k] = body[k];
+  return { campos };
+}
+
 async function crmIaConfigSalvar(req: Request, body: Record<string, unknown>) {
   const ctx = await crmEntradasAuth(req);
   if ("response" in ctx) return ctx.response;
   const erro = (m: string) => jsonResponse({ error: m }, { status: 400 });
-  const campos: Record<string, unknown> = { atualizado_em: new Date().toISOString() };
-  const textos: Array<[string, string, number]> = [["primeira_mensagem", "a primeira mensagem", 1000], ["mensagem_retorno", "a mensagem de nova tentativa", 1000], ["mensagem_qualificado", "a mensagem de quem foi qualificado", 1000], ["mensagem_desqualificado", "a mensagem de quem não se encaixou", 1000], ["pergunta_renda", "a pergunta da renda", 300], ["pergunta_regiao", "a pergunta da região", 300], ["pergunta_nome", "a pergunta do nome", 300], ["pode_explicar", "o que a IA pode explicar", 2000]];
-  for (const [k, rotulo, max] of textos) {
-    if (!(k in body)) continue;
-    const v = String(body[k] ?? "").trim().slice(0, max);
-    if (!v) return erro("Preencha " + rotulo + ".");
-    campos[k] = v;
-  }
-  if ("hora_ini" in body || "hora_fim" in body) {
-    const i = String(body.hora_ini || "").slice(0, 5), f = String(body.hora_fim || "").slice(0, 5);
-    if (!CRM_HORA.test(i) || !CRM_HORA.test(f) || i >= f) return erro("Confira o horário: o fim precisa ser depois do início.");
-    campos.hora_ini = i; campos.hora_fim = f;
-  }
-  for (const [k, min, max, rotulo] of [["tentativas", 1, 5, "As tentativas"], ["por_hora", 1, 60, "O ritmo"]] as Array<[string, number, number, string]>) {
-    if (!(k in body)) continue;
-    const n = Number(body[k]);
-    if (!Number.isInteger(n) || n < min || n > max) return erro(`${rotulo} vai de ${min} a ${max}.`);
-    campos[k] = n;
-  }
-  if ("modelo" in body) {
-    if (!CRM_IA_MODELOS.includes(String(body.modelo))) return erro("Modelo inválido.");
-    campos.modelo = body.modelo;
-  }
-  if (typeof body.pausar_pedido === "boolean") campos.pausar_pedido = body.pausar_pedido;
+  const r = crmIaConfigCampos(body);
+  if ("erro" in r) return erro(r.erro);
+  const atual = await crmIaConfig(ctx.supabase);
+  const novo: Record<string, unknown> = { ...r.campos, atualizado_em: new Date().toISOString() };
+  // Guarda como estava, só quando algum ajuste mudou de verdade.
+  const igual = (k: string) => k.startsWith("hora_") ? String(atual[k]).slice(0, 5) === r.campos[k]
+    : k === "duvidas" ? JSON.stringify((atual[k] || []).map((d: any) => [d.p, d.r])) === JSON.stringify(r.campos[k].map((d: any) => [d.p, d.r])) : atual[k] === r.campos[k];
+  const chaves = Object.keys(r.campos);
+  if (chaves.some((k) => !igual(k))) novo.anterior = Object.fromEntries(chaves.map((k) => [k, atual[k]]));
   if (typeof body.ativa === "boolean") {
     if (body.ativa) {
-      const falta = crmIaFalta(await crmIaConfig(ctx.supabase));
+      const falta = crmIaFalta(atual);
       if (falta.includes("whatsapp")) return erro("Conecte o número da IA antes de ligar.");
       if (falta.includes("chave")) return erro("Falta a chave da IA (ANTHROPIC_API_KEY) no Supabase.");
     }
-    campos.ativa = body.ativa;
+    novo.ativa = body.ativa;
   }
-  const { error } = await ctx.supabase.from("crm_ia_config").update(campos).eq("id", 1);
+  const { error } = await ctx.supabase.from("crm_ia_config").update(novo).eq("id", 1);
   if (error) throw error;
-  return jsonResponse({ ok: true });
+  return jsonResponse({ ok: true, config: await crmIaConfig(ctx.supabase) });
+}
+
+// Chat "Testar a IA": conversa com os textos que estão na tela, sem salvar.
+// Quem fala com a IA é a crm-ia-atendimento, para o teste ser igual ao real.
+async function crmIaTestar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const erro = (m: string, status = 400) => jsonResponse({ error: m }, { status });
+  const r = crmIaConfigCampos((body.config || {}) as Record<string, unknown>);
+  if ("erro" in r) return erro(r.erro);
+  const mensagens = (Array.isArray(body.mensagens) ? body.mensagens : []).slice(-60)
+    .map((m: any) => ({ autor: m?.autor === "lead" ? "lead" : "ia", tipo: "texto", texto: String(m?.texto ?? "").trim().slice(0, 2000) })).filter((m) => m.texto);
+  if (mensagens.at(-1)?.autor !== "lead") return erro("Escreva a mensagem.");
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) return erro("Falta a chave da IA (ANTHROPIC_API_KEY) no Supabase.");
+  const d = (body.dados || {}) as Record<string, unknown>, renda = Number(d.renda);
+  const dados = {
+    nome: crmTexto(d.nome, 120), renda: d.renda !== null && d.renda !== undefined && Number.isFinite(renda) && renda >= 0 ? renda : null,
+    regiao: ["curitiba", "rm", "fora"].includes(String(d.regiao)) ? d.regiao : null, nome_situacao: ["limpo", "sujo"].includes(String(d.nome_situacao)) ? d.nome_situacao : null,
+  };
+  const { data: chave, error } = await ctx.supabase.from("crm_ia_config").select("tique_chave").eq("id", 1).single();
+  if (error) throw error;
+  const res = await fetch(Deno.env.get("SUPABASE_URL") + "/functions/v1/crm-ia-atendimento", {
+    method: "POST", headers: { "Content-Type": "application/json", "x-ia-tique": chave.tique_chave },
+    body: JSON.stringify({ event: "teste", config: r.campos, mensagens, dados, etapa: body.etapa }), signal: AbortSignal.timeout(130000),
+  }).catch(() => null);
+  const j = await res?.json().catch(() => null);
+  if (!res?.ok || !j?.ok) return erro("A IA não respondeu ao teste. Tente de novo em instantes.", 502);
+  return jsonResponse(j);
 }
 
 // Número da IA: uma instância própria na Evolution, separada das dos corretores.
@@ -4014,6 +4075,10 @@ Deno.serve(async (req) => {
 
     if (action === "crm_ia_config_salvar") {
       return await crmIaConfigSalvar(req, body);
+    }
+
+    if (action === "crm_ia_testar") {
+      return await crmIaTestar(req, body);
     }
 
     if (action === "crm_ia_wa") {

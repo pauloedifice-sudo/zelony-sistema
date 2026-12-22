@@ -27,6 +27,12 @@ const ZIA_MODELOS = [
   ['claude-sonnet-5-6', 'Sonnet 5.6 (intermediário)'],
   ['claude-haiku-5-5', 'Haiku 5.5 (mais barato)']
 ];
+const ZIA_ESFORCOS = [['low', 'Esforço baixo'], ['medium', 'Esforço médio'], ['high', 'Esforço alto']];
+const ZIA_MENU = [['quem', 'user', 'Quem é a IA'], ['sabe', 'book', 'O que ela sabe'], ['perguntas', 'chat', 'Perguntas e retomada'], ['mensagens', 'note', 'Mensagens prontas'], ['horario', 'clock', 'Horário e número']];
+// Tudo o que se edita em Ajustes (e que "Voltar à versão anterior" traz de volta).
+const ZIA_CFG = ['modelo', 'esforco', 'personalidade', 'objetivo', 'pode_prometer', 'nao_pode', 'conhecimento', 'duvidas', 'pergunta_renda', 'pergunta_regiao', 'pergunta_nome',
+  'retomar', 'retomar_min', 'retomar_adaptar', 'retomada_renda', 'retomada_regiao', 'retomada_nome', 'primeira_mensagem', 'mensagem_retorno', 'mensagem_qualificado', 'mensagem_desqualificado',
+  'hora_ini', 'hora_fim', 'tentativas', 'por_hora', 'pausar_pedido'];
 const ZIA_MIDIA = { imagem: 'Foto', documento: 'Documento', audio: 'Áudio', video: 'Vídeo', figurinha: 'Figurinha', outro: 'Mensagem que não abre aqui' };
 const ZIA_POR_COLUNA = 30;
 
@@ -38,9 +44,11 @@ function ziaVazio() {
     dados: null, carregando: false, carregadoEm: 0, erro: '', salvando: false, aba: 'funil', dias: 7,
     f: { busca: '', origem: '', campanha: '', nota: '', etapa: '', pausada: false, grupo: 'todas' }, colAtiva: 'aguardando', mais: {},
     conv: null, grande: false, verDados: false, grandeAba: 'conversa', rascunho: '', enviando: false, rolar: false,
-    cfg: null, rol: null, novo: null, wa: null, confirma: ''
+    cfg: null, cfgAba: 'quem', duvida: -1, teste: ziaTesteVazio(), rol: null, novo: null, wa: null, confirma: ''
   };
 }
+
+function ziaTesteVazio() { return { msgs: [], dados: {}, etapa: 'qualificacao', nota: null, texto: '', enviando: false, erro: '', aberto: false, n: 0 }; }
 
 function ziaLimpar() {
   zia = ziaVazio();
@@ -182,7 +190,9 @@ function ziaRoletaDias(r) {
 // ---------- ações: navegação e filtros ----------
 function ziaSetAba(aba) {
   zia.aba = aba; zia.confirma = ''; zia.grande = false;
-  if (aba !== 'ajustes') zia.cfg = null;
+  // Ajuste ainda não salvo continua lá quando a pessoa volta.
+  if (aba !== 'ajustes' && zia.cfg && !zia.cfg.alterado) zia.cfg = null;
+  zia.teste.aberto = false;
   if (aba === 'conversas' && zia.conv) zia.rolar = true;
   renderIa();
 }
@@ -300,16 +310,108 @@ async function ziaNovoSalvar() {
 }
 
 // ---------- ações: ajustes e número ----------
-function ziaCfgSet(k, v) { zia.cfg[k] = v; zia.cfg.alterado = true; }
+function ziaCfgDe(g) {
+  const c = { alterado: false };
+  for (const k of ZIA_CFG) if (k in g) c[k] = k.startsWith('hora_') ? String(g[k]).slice(0, 5) : k === 'duvidas' ? (g[k] || []).map(d => ({ p: d.p, r: d.r })) : g[k];
+  return c;
+}
+function ziaCfgSet(k, v) {
+  zia.cfg[k] = v;
+  ziaCfgMudou();
+  const ct = crmEl('zia-ct-' + k);
+  if (ct) ct.textContent = ziaConta(v, ct.dataset.max);
+}
+function ziaCfgMudou() {
+  zia.cfg.alterado = true;
+  const el = crmEl('zia-alterado');
+  if (el) el.hidden = false;
+}
 function ziaCfgTg(k) { ziaCfgSet(k, !zia.cfg[k]); renderIa(); }
+function ziaCfgAba(k) { zia.cfgAba = k; zia.duvida = -1; renderIa(); }
+function ziaConta(v, max) { return `${String(v || '').length.toLocaleString('pt-BR')} / ${Number(max).toLocaleString('pt-BR')}`; }
+
+function ziaCfgEnvio() {
+  const { alterado, ...c } = zia.cfg;
+  for (const k of ['tentativas', 'por_hora', 'retomar_min']) c[k] = Number(c[k]);
+  return c;
+}
 
 async function ziaCfgSalvar() {
-  const { alterado, ...c } = zia.cfg;
-  c.tentativas = Number(c.tentativas); c.por_hora = Number(c.por_hora);
-  const res = await ziaExecutar('crm_ia_config_salvar', c, 'Ajustes salvos.');
+  if (!zia.cfg) return;
+  const res = await ziaExecutar('crm_ia_config_salvar', ziaCfgEnvio(), 'Ajustes salvos.');
   if (!res) return;
-  Object.assign(zia.dados.config, c);
-  zia.cfg = null;
+  Object.assign(zia.dados.config, res.config);
+  zia.cfg = null; zia.duvida = -1;
+  renderIa();
+}
+
+// Traz os textos de antes para a tela. Só vale depois de salvar.
+function ziaCfgAnterior() {
+  const antes = zia.dados.config.anterior;
+  if (!antes) return;
+  zia.cfg = Object.assign(ziaCfgDe(zia.dados.config), ziaCfgDe(antes), { alterado: true });
+  zia.duvida = -1;
+  renderIa();
+  ziaAviso('✓', 'Versão anterior na tela. Confira e salve para valer.');
+}
+
+function ziaDuvAbrir(i) {
+  const l = zia.cfg.duvidas;
+  if (i < 0) { l.push({ p: '', r: '' }); i = l.length - 1; ziaCfgMudou(); }
+  zia.duvida = i;
+  renderIa();
+  const el = crmEl('zia-d-p');
+  if (el) el.focus();
+}
+function ziaDuvSet(k, v) { zia.cfg.duvidas[zia.duvida][k] = v; ziaCfgMudou(); }
+function ziaDuvFechar() {
+  const d = zia.cfg.duvidas[zia.duvida];
+  if (d && !d.p.trim() && !d.r.trim()) zia.cfg.duvidas.splice(zia.duvida, 1);
+  else if (d && (!d.p.trim() || !d.r.trim())) return ziaAviso('⚠', 'Escreva a pergunta e a resposta.');
+  zia.duvida = -1;
+  renderIa();
+}
+function ziaDuvTirar(i) { zia.cfg.duvidas.splice(i, 1); zia.duvida = -1; ziaCfgMudou(); renderIa(); }
+
+// ---------- ações: testar a IA (ninguém recebe mensagem) ----------
+function ziaTesteAbrir(v) { zia.teste.aberto = v; renderIa(); }
+function ziaTesteRecomecar() { const { aberto, n } = zia.teste; zia.teste = Object.assign(ziaTesteVazio(), { aberto, n: n + 1 }); renderIa(); }
+function ziaTesteDigitar(el) {
+  zia.teste.texto = el.value;
+  el.style.height = '38px';
+  el.style.height = Math.min(140, el.scrollHeight) + 'px';
+  const bt = crmEl('zia-t-enviar');
+  if (bt) bt.disabled = !el.value.trim() || zia.teste.enviando;
+}
+function ziaTesteTecla(ev) {
+  if (ev.key !== 'Enter' || ev.shiftKey || ev.isComposing) return;
+  ev.preventDefault();
+  ziaTesteEnviar();
+}
+async function ziaTesteEnviar() {
+  const t = zia.teste, n = t.n, texto = t.texto.trim();
+  if (!texto || t.enviando) return;
+  t.msgs.push({ autor: 'lead', texto });
+  Object.assign(t, { texto: '', enviando: true, erro: '' });
+  zia.rolar = true;
+  renderIa();
+  let res = null, erro = '';
+  try { res = await crmInvocar('crm_ia_testar', { config: ziaCfgEnvio(), mensagens: t.msgs.filter(m => m.autor !== 'nota'), dados: t.dados, etapa: t.etapa }); } catch (e) { erro = ziaErroTexto(e); }
+  if (zia.teste !== t || t.n !== n) return;
+  t.enviando = false;
+  if (res) {
+    if (res.mensagem) t.msgs.push({ autor: 'ia', texto: res.mensagem });
+    else t.msgs.push({ autor: 'nota', texto: 'A IA entendeu que não precisa responder.' });
+    if (res.pausaria) t.msgs.push({ autor: 'nota', texto: 'Aqui a IA pausaria e esperaria alguém da equipe.' });
+    if (res.etapa !== t.etapa) t.msgs.push({ autor: 'nota', texto: res.nota > 0 ? `Qualificado com nota ${res.nota}. Iria para a roleta.` : 'Desqualificado. Iria para Descartados.' });
+    Object.assign(t, { dados: res.dados, etapa: res.etapa });
+    if (res.nota !== null) t.nota = res.nota;
+  } else {
+    // Devolve o texto para a caixa: a mensagem não chegou à IA.
+    t.msgs.pop();
+    Object.assign(t, { texto: t.texto || texto, erro });
+  }
+  zia.rolar = true;
   renderIa();
 }
 
@@ -647,33 +749,60 @@ function ziaRolEditarHtml() {
 }
 
 // ---------- ajustes ----------
+function ziaTesteHtml() {
+  const t = zia.teste, d = t.dados, falta = (d.renda === null || d.renda === undefined ? 1 : 0) + (d.regiao ? 0 : 1) + (d.nome_situacao ? 0 : 1);
+  const chip = (tem, rot, vazio) => `<span class="zia-chip ${tem ? 'ok' : ''}">${tem ? crmEsc(rot) : vazio}</span>`;
+  const balao = m => m.autor === 'nota' ? `<div class="zia-sy">${crmEsc(m.texto)}</div>` : `<div class="zia-m ${m.autor === 'ia' ? 'ia' : ''}">${m.autor === 'ia' ? '<b>IA</b>' : ''}${crmEsc(m.texto)}</div>`;
+  return `<div class="zia-pn zia-tst ${t.aberto ? 'aberto' : ''}"><div class="zia-hd"><div class="crm-row nw"><button class="crm-ibtn zia-volta" onclick="ziaTesteAbrir(false)" title="Voltar" aria-label="Voltar">${crmIcone('back')}</button><div><div class="crm-cfg-t">Testar a IA</div><div class="muted sm">Usa o texto desta tela, mesmo sem salvar.</div></div></div><button class="crm-btn sm" onclick="ziaTesteRecomecar()" ${t.msgs.length ? '' : 'disabled'}>${crmIcone('refresh')}Recomeçar</button></div>
+    <div class="zia-ms" id="zia-tms">${t.msgs.map(balao).join('') || '<div class="crm-chat-vazio">Escreva como se fosse o lead.<br>Ninguém recebe mensagem.</div>'}${t.enviando ? '<div class="zia-sy">IA escrevendo</div>' : ''}</div>
+    <div class="zia-res"><span>A IA entendeu</span>${d.nome ? chip(true, d.nome) : ''}${chip(d.renda !== null && d.renda !== undefined, 'Renda ' + crmRendaFmt(d.renda), 'Falta renda')}${chip(d.regiao, CRM_REGIOES[d.regiao], 'Falta região')}${chip(d.nome_situacao, d.nome_situacao === 'limpo' ? 'Nome limpo' : 'Nome com restrição', 'Falta nome limpo')}${t.nota !== null && !falta ? `<span class="zia-chip gold">Nota ${t.nota}</span>` : ''}</div>
+    ${t.erro ? `<div class="crm-aviso" style="margin:0 14px 12px">${crmIcone('alert')}<div>${crmEsc(t.erro)}</div></div>` : ''}
+    <div class="zia-cz"><textarea id="zia-t-msg" rows="1" maxlength="2000" aria-label="Mensagem de teste" placeholder="Escreva como se fosse o lead" oninput="ziaTesteDigitar(this)" onkeydown="ziaTesteTecla(event)">${crmEsc(t.texto)}</textarea><button id="zia-t-enviar" class="crm-btn gold" onclick="ziaTesteEnviar()" title="Enviar (Enter)" aria-label="Enviar" ${t.enviando || !t.texto.trim() ? 'disabled' : ''}>${t.enviando ? '…' : crmIcone('send')}</button></div></div>`;
+}
+
 function ziaAjustesHtml(agora) {
   const g = zia.dados.config;
-  if (!zia.cfg) {
-    zia.cfg = { alterado: false };
-    for (const k of ['modelo', 'primeira_mensagem', 'mensagem_retorno', 'mensagem_qualificado', 'mensagem_desqualificado', 'pergunta_renda', 'pergunta_regiao', 'pergunta_nome', 'pode_explicar', 'tentativas', 'por_hora', 'pausar_pedido']) zia.cfg[k] = g[k];
-    zia.cfg.hora_ini = String(g.hora_ini).slice(0, 5); zia.cfg.hora_fim = String(g.hora_fim).slice(0, 5);
-  }
+  if (!zia.cfg) zia.cfg = ziaCfgDe(g);
   const c = zia.cfg, conectado = g.wa_status === 'conectado';
-  const area = (k, rot, max, linhas = 3) => `<div class="crm-fld"><label for="zia-c-${k}">${rot}</label><textarea id="zia-c-${k}" class="crm-in" rows="${linhas}" maxlength="${max}" oninput="ziaCfgSet('${k}',this.value)">${crmEsc(c[k])}</textarea></div>`;
-  const linha = (k, rot) => `<div class="crm-fld"><label for="zia-c-${k}">${rot}</label><input id="zia-c-${k}" class="crm-in" maxlength="300" value="${crmEsc(c[k])}" oninput="ziaCfgSet('${k}',this.value)"></div>`;
+  const campo = (k, max, linhas) => `<textarea id="zia-c-${k}" class="crm-in" rows="${linhas}" maxlength="${max}" oninput="ziaCfgSet('${k}',this.value)">${crmEsc(c[k])}</textarea>`;
+  const area = (k, rot, max, linhas = 3) => `<div class="crm-fld"><label for="zia-c-${k}">${rot}</label>${campo(k, max, linhas)}</div>`;
   const rg = (t, f, campo) => `<div class="zia-rg"><div><b>${t}</b><p>${f}</p></div>${campo}</div>`;
   const op = (l, v) => l.map(([k, n]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${n}</option>`).join('');
-  const bx = (t, f, corpo) => `<div class="zia-bx"><div><div class="crm-cfg-t">${t}</div>${f ? `<div class="muted sm" style="margin-top:3px">${f}</div>` : ''}</div>${corpo}</div>`;
+  const sel = (k, rot, l) => `<select id="zia-c-${k}" class="crm-in" aria-label="${rot}" onchange="ziaCfgSet('${k}',this.value)">${op(l, c[k])}</select>`;
+  const cab = (t, f, lado = '') => `<div class="crm-between nw"><div><div class="crm-cfg-t">${t}</div>${f ? `<div class="muted sm" style="margin-top:3px">${f}</div>` : ''}</div>${lado}</div>`;
+  const bx = (t, f, corpo, lado) => `<div class="zia-bx">${cab(t, f, lado)}${corpo}</div>`;
+  const livre = (k, t, f, max, linhas) => bx(`<label for="zia-c-${k}">${t}</label>`, f, campo(k, max, linhas), `<span class="zia-ct" id="zia-ct-${k}" data-max="${max}">${ziaConta(c[k], max)}</span>`);
   const parado = g.ativa && (!g.tique_em || agora - crmMs(g.tique_em) > 5 * 60000);
   const avisos = [
-    g.falta.includes('chave') ? 'Falta a chave da IA no Supabase (ANTHROPIC_API_KEY). Sem ela, a IA não responde.' : '',
-    parado ? 'O agendador não está rodando: a IA responde quem escreve, mas não chama os leads do formulário nem roda a roleta no horário.' : ''
+    g.falta.includes('chave') ? 'Falta a chave da IA no Supabase (ANTHROPIC_API_KEY). Sem ela, a IA não responde, nem no teste.' : '',
+    parado ? 'O agendador não está rodando: a IA responde quem escreve, mas não chama os leads do formulário, não retoma quem parou nem roda a roleta no horário.' : ''
   ].filter(Boolean).map(t => `<div class="crm-aviso">${crmIcone('alert')}<div>${t}</div></div>`).join('');
-  return `${avisos}<div class="zia-bx crm-between"><div class="crm-row nw"><span class="crm-itic" style="width:42px;height:42px">${crmIcone('wa')}</span><div><div class="crm-cfg-t">Número da IA${g.wa_numero ? ': ' + crmEsc(crmTelefoneFmt(String(g.wa_numero).replace(/^55/, ''))) : ''}</div><div class="muted sm" style="margin-top:3px">${conectado ? 'Conectado pelo QR Code. É o número que deve aparecer nos anúncios.' : 'Use um número separado, só para a IA.'}</div></div></div>
-      <div class="crm-row"><span class="zia-chip gd ${conectado ? 'ok' : ''}">${conectado ? 'Conectado' : 'Desconectado'}</span>${conectado ? `<button class="crm-btn sm ${zia.confirma === 'numero' ? 'red' : ''}" onclick="ziaWaDesconectar()" ${zia.salvando ? 'disabled' : ''}>${zia.confirma === 'numero' ? 'Desconectar mesmo?' : 'Desconectar'}</button>` : `<button class="crm-btn sm gold" onclick="ziaWaConectar()">${crmIcone('wa')}Conectar número</button>`}</div></div>
-    <div class="zia-set">${bx('Mensagens', '{nome} vira o primeiro nome do lead e {corretor}, o de quem a roleta escolheu.', area('primeira_mensagem', 'Primeira mensagem, para quem veio do formulário', 1000) + area('mensagem_retorno', 'Nova tentativa, para quem não respondeu', 1000) + area('mensagem_qualificado', 'Quando o lead é qualificado', 1000) + area('mensagem_desqualificado', 'Quando o lead não se encaixa', 1000))}
-      ${bx('As três perguntas', 'A nota sai destas respostas, pela regra que já está em Configurações.', linha('pergunta_renda', '1. Renda familiar') + linha('pergunta_regiao', '2. Onde quer morar') + linha('pergunta_nome', '3. Nome limpo') + area('pode_explicar', 'O que a IA pode explicar', 2000, 5))}
-      ${bx('Horário e tentativas', 'Quem chama no WhatsApp é atendido a qualquer hora.', '<div>' + rg('Chamar leads de formulário', 'Fora do horário, o lead espera em Aguardando contato.', `<div class="crm-row"><input type="time" id="zia-c-ini" class="crm-in" aria-label="Início" value="${crmEsc(c.hora_ini)}" onchange="ziaCfgSet('hora_ini',this.value)"><span class="muted">às</span><input type="time" id="zia-c-fim" class="crm-in" aria-label="Fim" value="${crmEsc(c.hora_fim)}" onchange="ziaCfgSet('hora_fim',this.value)"></div>`)
-        + rg('Tentativas sem resposta', 'Depois da última, o lead fica em Sem resposta.', `<select id="zia-c-tent" class="crm-in" aria-label="Tentativas" onchange="ziaCfgSet('tentativas',this.value)">${op([1, 2, 3, 4, 5].map(n => [n, n === 1 ? '1 tentativa' : n + ' tentativas']), c.tentativas)}</select>`)
-        + rg('Ritmo de novos contatos', 'Ajuda a evitar bloqueio do número pelo WhatsApp.', `<select id="zia-c-ritmo" class="crm-in" aria-label="Ritmo" onchange="ziaCfgSet('por_hora',this.value)">${op([...new Set([5, 10, 20, 30, 40, 60, Number(c.por_hora)])].sort((a, b) => a - b).map(n => [n, `Até ${n} por hora`]), c.por_hora)}</select>`) + '</div>')}
-      ${bx('Quando uma pessoa responde', 'Vale para o celular e para o sistema.', '<div>' + rg('Pausar a IA na hora', 'Uma mensagem da equipe na conversa já para a IA, até alguém devolver.', '<span class="zia-chip ok gd">Sempre</span>') + rg('Lead pede para falar com uma pessoa', 'A IA para de perguntar e a conversa fica marcada como pausada.', ziaTgHtml(c.pausar_pedido, "ziaCfgTg('pausar_pedido')", 'Pausar quando o lead pede uma pessoa'))
-        + rg('Modelo da IA', 'Os mais capazes entendem melhor a conversa e custam mais.', `<select id="zia-c-modelo" class="crm-in" aria-label="Modelo" onchange="ziaCfgSet('modelo',this.value)">${op(ZIA_MODELOS, c.modelo)}</select>`) + '</div>')}</div>`;
+
+  const quem = () => livre('personalidade', 'Como ela é e como fala', 'Quem ela é, o tom e o tamanho das mensagens.', 2000, 5) + livre('objetivo', 'Objetivo da conversa', 'O que ela precisa conseguir.', 2000, 4)
+    + `<div class="zia-2">${livre('pode_prometer', 'Pode prometer', 'O que ela pode falar sem medo.', 1000, 5)}${livre('nao_pode', 'Não pode', 'O que fica só com o corretor.', 1000, 5)}</div>`
+    + bx('Motor da IA', 'Os mais capazes e com mais esforço entendem melhor a conversa e custam mais.', `<div class="zia-2">${sel('modelo', 'Modelo', ZIA_MODELOS)}${sel('esforco', 'Esforço', ZIA_ESFORCOS)}</div>`);
+
+  const duvida = (d, i) => i === zia.duvida
+    ? `<div class="zia-qa ed"><div class="crm-fld"><label for="zia-d-p">Dúvida do lead</label><input type="text" id="zia-d-p" class="crm-in" maxlength="200" value="${crmEsc(d.p)}" oninput="ziaDuvSet('p',this.value)"></div><div class="crm-fld"><label for="zia-d-r">O que a IA responde</label><textarea id="zia-d-r" class="crm-in" rows="3" maxlength="1000" oninput="ziaDuvSet('r',this.value)">${crmEsc(d.r)}</textarea></div><div class="crm-row end"><button class="crm-btn sm red" onclick="ziaDuvTirar(${i})">Apagar</button><button class="crm-btn sm gold" onclick="ziaDuvFechar()">Pronto</button></div></div>`
+    : `<div class="zia-qa"><div><b>${crmEsc(d.p)}</b><p>${crmEsc(d.r)}</p></div><button class="crm-ibtn" onclick="ziaDuvAbrir(${i})" title="Editar" aria-label="Editar dúvida" ${zia.duvida >= 0 ? 'disabled' : ''}>${crmIcone('edit')}</button></div>`;
+  const sabe = () => livre('conhecimento', 'Sobre a Zelony e os imóveis', 'Informações que ela pode usar para responder.', 4000, 8)
+    + bx('Dúvidas comuns', 'Se a dúvida não estiver aqui, ela diz que o corretor responde.', `<div>${c.duvidas.map(duvida).join('') || '<div class="muted sm">Nenhuma dúvida cadastrada.</div>'}</div>`, `<button class="crm-btn sm" onclick="ziaDuvAbrir(-1)" ${zia.duvida >= 0 || c.duvidas.length >= 40 ? 'disabled' : ''}>${crmIcone('plus')}Nova dúvida</button>`);
+
+  const perguntas = () => bx('As três perguntas', 'A nota sai destas respostas, pela regra que já está em Configurações.', `<div>${[['renda', '1. Renda familiar'], ['regiao', '2. Onde quer morar'], ['nome', '3. Nome limpo']].map(([k, t]) => `<div class="zia-pg"><b>${t}</b><div class="zia-2">${area('pergunta_' + k, 'Pergunta', 300)}${area('retomada_' + k, 'Se parar de responder aqui', 500)}</div></div>`).join('')}</div>`)
+    + bx('Retomada', 'Uma mensagem por pergunta, só dentro do horário de atendimento.', '<div>' + rg('Retomar quem parou no meio', 'Quem respondeu uma parte e sumiu recebe a mensagem acima.', `<div class="crm-row">${sel('retomar_min', 'Tempo para retomar', [[30, 'Depois de 30 minutos'], [60, 'Depois de 1 hora'], [120, 'Depois de 2 horas'], [240, 'Depois de 4 horas'], [1440, 'Depois de 1 dia']])}${ziaTgHtml(c.retomar, "ziaCfgTg('retomar')", 'Retomar quem parou no meio')}</div>`)
+      + rg('Adaptar o texto à conversa', 'A IA ajusta a retomada ao que o lead já contou e não insiste com quem disse que não quer.', ziaTgHtml(c.retomar_adaptar, "ziaCfgTg('retomar_adaptar')", 'Adaptar o texto à conversa')) + '</div>');
+
+  const mensagens = () => bx('Mensagens prontas', '{nome} vira o primeiro nome do lead e {corretor}, o de quem a roleta escolheu.', area('primeira_mensagem', 'Primeira mensagem, para quem veio do formulário', 1000) + area('mensagem_retorno', 'Nova tentativa, para quem nunca respondeu', 1000) + area('mensagem_qualificado', 'Quando o lead é qualificado', 1000) + area('mensagem_desqualificado', 'Quando o lead não se encaixa', 1000));
+
+  const horario = () => `<div class="zia-bx crm-between"><div class="crm-row nw"><span class="crm-itic" style="width:42px;height:42px">${crmIcone('wa')}</span><div><div class="crm-cfg-t">Número da IA${g.wa_numero ? ': ' + crmEsc(crmTelefoneFmt(String(g.wa_numero).replace(/^55/, ''))) : ''}</div><div class="muted sm" style="margin-top:3px">${conectado ? 'Conectado pelo QR Code. É o número que deve aparecer nos anúncios.' : 'Use um número separado, só para a IA.'}</div></div></div>
+      <div class="crm-row"><span class="zia-chip gd ${conectado ? 'ok' : ''}">${conectado ? 'Conectado' : 'Desconectado'}</span>${conectado ? `<button class="crm-btn sm ${zia.confirma === 'numero' ? 'red' : ''}" onclick="ziaWaDesconectar()" ${zia.salvando ? 'disabled' : ''}>${zia.confirma === 'numero' ? 'Desconectar mesmo?' : 'Desconectar'}</button>` : `<button class="crm-btn sm gold" onclick="ziaWaConectar()">${crmIcone('wa')}Conectar número</button>`}</div></div>`
+    + bx('Horário e tentativas', 'Quem chama no WhatsApp é atendido a qualquer hora.', '<div>' + rg('Horário de atendimento', 'Para chamar leads de formulário e retomar quem parou.', `<div class="crm-row"><input type="time" id="zia-c-ini" class="crm-in" aria-label="Início" value="${crmEsc(c.hora_ini)}" onchange="ziaCfgSet('hora_ini',this.value)"><span class="muted">às</span><input type="time" id="zia-c-fim" class="crm-in" aria-label="Fim" value="${crmEsc(c.hora_fim)}" onchange="ziaCfgSet('hora_fim',this.value)"></div>`)
+      + rg('Tentativas sem resposta', 'Depois da última, o lead fica em Sem resposta.', sel('tentativas', 'Tentativas', [1, 2, 3, 4, 5].map(n => [n, n === 1 ? '1 tentativa' : n + ' tentativas'])))
+      + rg('Ritmo de novos contatos', 'Ajuda a evitar bloqueio do número pelo WhatsApp.', sel('por_hora', 'Ritmo', [...new Set([5, 10, 20, 30, 40, 60, Number(c.por_hora)])].sort((a, b) => a - b).map(n => [n, `Até ${n} por hora`]))) + '</div>')
+    + bx('Quando uma pessoa responde', 'Vale para o celular e para o sistema.', '<div>' + rg('Pausar a IA na hora', 'Uma mensagem da equipe na conversa já para a IA, até alguém devolver.', '<span class="zia-chip ok gd">Sempre</span>') + rg('Lead pede para falar com uma pessoa', 'A IA para de perguntar e a conversa fica marcada como pausada.', ziaTgHtml(c.pausar_pedido, "ziaCfgTg('pausar_pedido')", 'Pausar quando o lead pede uma pessoa')) + '</div>');
+
+  return `${avisos}<div class="zia-cf"><div class="zia-sn" role="tablist">${ZIA_MENU.map(([k, i, n]) => `<button role="tab" aria-selected="${zia.cfgAba === k}" class="${zia.cfgAba === k ? 'on' : ''}" onclick="ziaCfgAba('${k}')">${crmIcone(i)}<span>${n}</span></button>`).join('')}</div>
+    <div class="zia-cc">${{ quem, sabe, perguntas, mensagens, horario }[zia.cfgAba]()}<button class="crm-btn zia-so-cel" style="justify-content:center;padding:12px" onclick="ziaTesteAbrir(true)">${crmIcone('chat')}Testar a IA</button></div>${ziaTesteHtml()}</div>`;
 }
 
 function ziaNovoHtml() {
@@ -698,11 +827,11 @@ function renderIa() {
   const alvo = crmEl('ia-content');
   if (!alvo) return;
   if (!ziaPodeAcessar()) { alvo.innerHTML = ''; return; }
-  const TIT = { funil: ['Funil da IA', 'Cada lead anda sozinho conforme a conversa avança.'], conversas: ['Conversas da IA', 'Acompanhe cada conversa enquanto ela acontece.'], roleta: ['Roletas', 'O lead qualificado vai para um corretor e cai em Novos leads no CRM dele.'], ajustes: ['Ajustes da IA', 'O que ela fala, quando chama e por qual número.'] }[zia.aba];
+  const TIT = { funil: ['Funil da IA', 'Cada lead anda sozinho conforme a conversa avança.'], conversas: ['Conversas da IA', 'Acompanhe cada conversa enquanto ela acontece.'], roleta: ['Roletas', 'O lead qualificado vai para um corretor e cai em Novos leads no CRM dele.'], ajustes: ['Ajustes da IA', 'Escreva com as suas palavras e teste antes de salvar.'] }[zia.aba];
   const c = zia.dados && zia.dados.config;
   const ligar = c ? `<span class="zia-lig ${c.ativa ? 'on' : ''}">${c.ativa ? 'IA ligada' : 'IA desligada'}${ziaTgHtml(c.ativa, 'ziaLigar()', 'Ligar a IA')}</span>` : '';
   const acoes = !c ? '' : zia.aba === 'roleta' ? `<button class="crm-btn gold" onclick="ziaRolAbrir(0)">${crmIcone('plus')}Nova roleta</button>`
-    : zia.aba === 'ajustes' ? `${ligar}<button class="crm-btn gold" onclick="ziaCfgSalvar()" ${zia.salvando ? 'disabled' : ''}>${zia.salvando ? 'Salvando…' : 'Salvar ajustes'}</button>`
+    : zia.aba === 'ajustes' ? `<span id="zia-alterado" class="zia-chip amb gd" ${zia.cfg && zia.cfg.alterado ? '' : 'hidden'}>Não salvo</span>${ligar}<button class="crm-btn" onclick="ziaCfgAnterior()" ${c.anterior ? '' : 'disabled title="Aparece depois do primeiro salvamento"'}>Voltar à versão anterior</button><button class="crm-btn gold" onclick="ziaCfgSalvar()" ${zia.salvando ? 'disabled' : ''}>${zia.salvando ? 'Salvando…' : 'Salvar ajustes'}</button>`
     : `${ligar}<button class="crm-btn" onclick="ziaNovoAbrir()">${crmIcone('plus')}Chamar um lead</button>`;
   const topo = `<div class="crm-top"><div><div class="crm-row"><span class="crm-kick">Atendimento com IA</span><span class="crm-priv">Privado · só você vê</span></div><div class="crm-h1">${TIT[0]}</div><div class="muted sm">${TIT[1]}</div></div><div class="crm-row">${acoes}</div></div>
     <div class="crm-tabs">${[['funil', 'Funil'], ['conversas', 'Conversas'], ['roleta', 'Roleta'], ['ajustes', 'Ajustes']].map(([k, n]) => `<button class="${zia.aba === k ? 'on' : ''}" onclick="ziaSetAba('${k}')">${n}</button>`).join('')}</div>`;
@@ -714,7 +843,7 @@ function renderIa() {
   const foco = document.activeElement && alvo.contains(document.activeElement) ? document.activeElement : null;
   const fid = foco && foco.id, tipoTexto = foco && (foco.tagName === 'TEXTAREA' || (foco.tagName === 'INPUT' && foco.type === 'text'));
   const cursor = tipoTexto ? [foco.selectionStart, foco.selectionEnd] : null;
-  const ROL = ['zia-ms', 'zia-ls', 'zia-dw-b', 'zia-r-l', 'zia-hist'], onde = {};
+  const ROL = ['zia-ms', 'zia-tms', 'zia-ls', 'zia-dw-b', 'zia-r-l', 'zia-hist', ...[...alvo.querySelectorAll('textarea[id]')].map(el => el.id)], onde = {};
   ROL.forEach(id => { const el = crmEl(id); if (el) onde[id] = { top: el.scrollTop, fim: el.scrollHeight - el.scrollTop - el.clientHeight < 60 }; });
   const quadro = alvo.querySelector('.crm-board'), lado = quadro ? quadro.scrollLeft : 0;
 
@@ -723,12 +852,15 @@ function renderIa() {
   alvo.innerHTML = `<div class="crm-wrap">${topo}${corpo}</div>${zia.grande && zia.conv ? ziaGrandeHtml(agora) : ''}${zia.rol ? ziaRolEditarHtml() : ''}${zia.novo ? ziaNovoHtml() : ''}${zia.wa ? ziaWaHtml() : ''}`;
 
   ROL.forEach(id => { const el = crmEl(id); if (el && onde[id]) el.scrollTop = onde[id].top; });
-  const ms = crmEl('zia-ms');
+  const mid = crmEl('zia-ms') ? 'zia-ms' : 'zia-tms', ms = crmEl(mid);
   // Mensagem nova desce a conversa só para quem já estava no fim dela.
-  if (ms && (!onde['zia-ms'] || (zia.rolar && onde['zia-ms'].fim))) ms.scrollTop = ms.scrollHeight;
+  if (ms && (!onde[mid] || (zia.rolar && onde[mid].fim))) ms.scrollTop = ms.scrollHeight;
   if (ms && !(zia.conv && zia.conv.carregando)) zia.rolar = false;
   const q2 = alvo.querySelector('.crm-board');
   if (q2 && lado) q2.scrollLeft = lado;
+  // No celular o menu dos ajustes rola de lado: deixa o item aberto à vista.
+  const menu = alvo.querySelector('.zia-sn'), item = menu && menu.querySelector('.on');
+  if (item) menu.scrollLeft = item.offsetLeft - menu.offsetLeft - 60;
   const campo = fid ? crmEl(fid) : null;
   if (campo) { campo.focus({ preventScroll: true }); if (cursor) campo.setSelectionRange(cursor[0], cursor[1]); }
 }

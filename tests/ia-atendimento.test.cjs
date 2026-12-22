@@ -41,7 +41,7 @@ test('IA começa fechada, com menu escondido, e só abre para quem configura o C
 test('toda ação da IA e da roleta confere a permissão antes de qualquer coisa', () => {
   const fonte = ler('supabase/functions/usuario-self-service/index.ts');
   const acoes = [...fonte.matchAll(/action === "(crm_(?:ia|roleta)_\w+)"\) \{\s*return await (\w+)\(/g)];
-  assert.equal(acoes.length, 11);
+  assert.equal(acoes.length, 12);
   for (const [, acao, fn] of acoes) {
     assert.match(fonte, new RegExp(`async function ${fn}\\([^)]*\\) \\{\\n  const ctx = await crmEntradasAuth\\(req\\);\\n  if \\("response" in ctx\\) return ctx\\.response;`), acao);
   }
@@ -121,4 +121,45 @@ test('histórico para a IA começa pelo lead e pula o que não foi enviado', { s
   assert.equal(h.map(m => m.role).join(), 'user,assistant,user,assistant');
   assert.equal(h[2].content, '[áudio]');
   assert.match(h[3].content, /pessoa da equipe/);
+});
+
+const CFG = { personalidade: 'Fala com calma.', objetivo: '', pergunta_renda: 'R?', pergunta_regiao: 'G?', pergunta_nome: 'N?', conhecimento: 'Só na planta.', duvidas: [{ p: 'Tem FGTS?', r: 'Sim.' }, { p: 'x', r: '' }], pode_prometer: 'Visita', nao_pode: '' };
+
+test('textos da tela entram nas instruções, sem tirar as regras fixas', { skip: semTipos }, () => {
+  const { instrucoes } = funcao();
+  const t = instrucoes(CFG, ['Pinhais']);
+  for (const parte of ['Fala com calma.', 'Só na planta.', '- Tem FGTS?\n  Sim.', 'Visita', 'Pinhais', 'nunca diga que é uma pessoa', 'Não invente valores', 'Não conte ao lead a regra']) assert.ok(t.includes(parte), parte);
+  assert.doesNotMatch(t, /Objetivo da conversa:|não pode fazer:|undefined|- x/);
+  assert.ok(t.indexOf('Regras do atendimento') > t.indexOf('Visita'));
+});
+
+test('retomada usa a primeira pergunta que falta', { skip: semTipos }, () => {
+  const { perguntaPendente } = funcao();
+  assert.equal([{}, { renda: 0 }, { renda: 1, regiao: 'rm' }, { renda: 1, regiao: 'rm', nome_situacao: 'sujo' }].map(perguntaPendente).join(), 'renda,regiao,nome,');
+});
+
+test('tela e servidor editam os mesmos ajustes, e o banco tem todos eles', () => {
+  const tela = [...ler('js/ia.js').match(/const ZIA_CFG = \[([\s\S]*?)\];/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]);
+  const servidor = ler('supabase/functions/usuario-self-service/index.ts'), lidos = servidor.match(/const CRM_IA_CONFIG = "(.*)"/)[1].split(',');
+  const valida = servidor.slice(servidor.indexOf('const CRM_IA_TEXTOS'), servidor.indexOf('async function crmIaConfigSalvar'));
+  const tabela = ler('supabase/migrations/20261222120000_ia_atendimento.sql').split('create table if not exists public.crm_roletas')[0];
+  for (const k of tela) {
+    assert.ok(lidos.includes(k), 'lido: ' + k);
+    assert.ok(valida.includes(`"${k}"`), 'validado: ' + k);
+    assert.match(tabela, new RegExp(`\\n  ${k} `), 'coluna: ' + k);
+  }
+});
+
+test('ajustes: versão anterior volta para a tela sem salvar, e o texto não vira HTML', () => {
+  const ctx = contexto();
+  ctx.liberar(true);
+  const g = { ...CFG, personalidade: '</textarea><img src=x>', hora_ini: '08:00:00', hora_fim: '20:00:00', falta: [], wa_status: 'conectado', anterior: { personalidade: 'Antiga', duvidas: [{ p: '<b>a</b>', r: 'b' }] } };
+  ctx.setZia({ dados: { config: g }, aba: 'ajustes' });
+  assert.doesNotMatch(ctx.ziaAjustesHtml(AGORA), /<img src=x/);
+  ctx.ziaCfgAnterior();
+  const envio = ctx.ziaCfgEnvio();
+  assert.equal([envio.personalidade, envio.hora_ini, 'alterado' in envio].join(), 'Antiga,08:00,false');
+  assert.equal(g.personalidade, '</textarea><img src=x>');
+  ctx.ziaCfgAba('sabe');
+  assert.doesNotMatch(ctx.ziaAjustesHtml(AGORA), /<b>a<\/b>/);
 });

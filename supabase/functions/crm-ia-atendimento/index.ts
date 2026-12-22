@@ -8,7 +8,10 @@ import Anthropic from "npm:@anthropic-ai/sdk@1";
 //    um HMAC da instância com a EVOLUTION_API_KEY);
 // 2. o agendador do banco (pg_cron), a cada minuto (cabeçalho x-ia-tique):
 //    chama os leads do formulário no horário e no ritmo escolhidos, responde
-//    o que ficou pendente e distribui quem está esperando na roleta.
+//    o que ficou pendente, retoma quem parou no meio e distribui quem está
+//    esperando na roleta;
+// 3. a usuario-self-service, com a mesma senha do agendador, para o chat
+//    "Testar a IA" (não grava nada nem manda mensagem).
 //
 // Regras que não dependem da IA (estão no banco, migração 20261222120000):
 // - a nota do lead e a escolha do corretor;
@@ -163,25 +166,26 @@ const FORMATO = {
   },
 };
 
+// Junta os textos escritos em IA > Ajustes com as regras que não mudam.
 export function instrucoes(cfg: Linha, cidadesRm: string[]) {
-  return `Você é a assistente virtual da Zelony, uma imobiliária de Curitiba que vende apartamentos e casas, muitos pelo Minha Casa Minha Vida. Você faz o primeiro atendimento no WhatsApp: descobre três informações e depois um corretor continua.
+  const bloco = (titulo: string, texto: unknown) => String(texto || "").trim() ? `${titulo}\n${String(texto).trim()}\n\n` : "";
+  const duvidas = (Array.isArray(cfg.duvidas) ? cfg.duvidas : []).filter((d: Linha) => d?.p && d?.r).map((d: Linha) => `- ${d.p}\n  ${d.r}`).join("\n");
+  return `Você faz o primeiro atendimento da Zelony, uma imobiliária de Curitiba, no WhatsApp: descobre três informações e depois um corretor continua.
 
-As três perguntas, na ordem:
+${bloco("Quem você é e como fala:", cfg.personalidade)}${bloco("Objetivo da conversa:", cfg.objetivo)}As três perguntas, na ordem:
 1. Renda familiar: "${cfg.pergunta_renda}"
 2. Onde quer morar: "${cfg.pergunta_regiao}"
 3. Nome limpo: "${cfg.pergunta_nome}"
 
-Como conversar:
-- Escreva como uma pessoa educada escreve no WhatsApp: frases curtas, no máximo três, sem listas, sem negrito e sem emoji.
+${bloco("O que você sabe sobre a Zelony e os imóveis:", cfg.conhecimento)}${bloco("Dúvidas comuns e como responder:", duvidas)}${bloco("O que você pode prometer:", cfg.pode_prometer)}${bloco("O que você não pode fazer:", cfg.nao_pode)}Regras do atendimento, que valem mais do que os textos acima:
+- Escreva como se escreve no WhatsApp: no máximo três frases curtas, sem listas e sem negrito.
 - Faça uma pergunta por mensagem e não repita pergunta já respondida. Pode adaptar o texto da pergunta à conversa.
 - Se ainda não sabe o nome da pessoa, pergunte logo na primeira resposta.
 - Se o lead perguntar algo, responda em uma frase e volte para a pergunta que falta.
 - Na primeira mensagem da conversa, diga que é a assistente virtual da Zelony. Se perguntarem, nunca diga que é uma pessoa.
 - Áudio, foto e figurinha aparecem entre colchetes. Você não consegue abrir; peça com gentileza para a pessoa escrever.
-
-O que você pode explicar: ${cfg.pode_explicar}
-Não invente valores, parcelas, endereços, prazos, disponibilidade nem aprovação de crédito. O que você não sabe, o corretor responde.
-Não conte ao lead a regra de renda, a nota, nem se ele foi aprovado ou não.
+- Não invente valores, parcelas, endereços, prazos, disponibilidade nem aprovação de crédito. Se a resposta não está escrita acima, diga que o corretor responde.
+- Não conte ao lead a regra de renda, a nota, nem se ele foi aprovado ou não.
 
 Como preencher as respostas:
 - renda: soma mensal em reais ("uns 4 mil" = 4000, "4100 eu e minha esposa" = 4100). Se veio uma faixa larga ou só a renda de uma parte da família, pergunte e deixe nulo.
@@ -223,14 +227,26 @@ export function situacao(a: Linha, corretor: string | null) {
   return tem;
 }
 
-async function perguntarIA(cfg: Linha, cidadesRm: string[], a: Linha, msgs: Linha[], corretor: string | null) {
+// Primeira pergunta que ainda falta responder.
+export function perguntaPendente(d: Linha) {
+  if (d.renda === null || d.renda === undefined) return "renda";
+  if (!d.regiao) return "regiao";
+  return d.nome_situacao ? null : "nome";
+}
+
+// "retomada" = texto pronto para quem parou de responder; a IA adapta à conversa.
+async function perguntarIA(cfg: Linha, cidadesRm: string[], a: Linha, msgs: Linha[], corretor: string | null, retomada = "") {
   const cliente = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") || "", timeout: 60000, maxRetries: 1 });
   const pedido: Linha = {
     model: cfg.modelo,
     max_tokens: 8000,
     system: [{ type: "text", text: instrucoes(cfg, cidadesRm), cache_control: { type: "ephemeral" } }],
-    output_config: { effort: "low", format: { type: "json_schema", schema: FORMATO } },
-    messages: [...historico(a, msgs), { role: "system", content: "O que já está registrado:\n" + situacao(a, corretor) }],
+    output_config: { effort: cfg.esforco || "low", format: { type: "json_schema", schema: FORMATO } },
+    messages: [
+      ...historico(a, msgs),
+      ...(retomada ? [{ role: "user", content: "[A pessoa parou de responder]" }] : []),
+      { role: "system", content: "O que já está registrado:\n" + situacao(a, corretor) + (retomada ? `\n\nEscreva uma única mensagem para retomar a conversa, sem cobrar resposta e sem se apresentar de novo. Parta deste texto e ajuste ao que a pessoa já contou: "${retomada}"\nSe ela disse que não tem interesse, que vai chamar depois ou se despediu, deixe a mensagem vazia.` : "") },
+    ],
   };
   // Se o modelo principal recusar por engano, a própria API tenta outro (o Haiku não tem isso).
   if (!String(cfg.modelo).includes("haiku")) { pedido.betas = ["server-side-fallback-2026-07-01"]; pedido.fallbacks = "default"; }
@@ -269,6 +285,21 @@ async function rpc(sb: Banco, nome: string, args: Linha) {
   return data as any;
 }
 
+// Na ordem em que chegaram: a hora do WhatsApp vem sem os milésimos e pode atrasar,
+// e a resposta do lead pareceria anterior à mensagem da IA.
+async function lerMensagens(sb: Banco, id: number) {
+  const { data, error } = await sb.from("crm_ia_mensagens").select("autor,tipo,texto,arquivo_nome,status").eq("atendimento_id", id)
+    .order("id", { ascending: false }).limit(80);
+  if (error) throw error;
+  return ((data || []) as Linha[]).reverse();
+}
+
+async function lerRegra(sb: Banco) {
+  const { data, error } = await sb.from("crm_regra_nota").select("cidades_rm,renda_alta,renda_minima").eq("id", 1).single();
+  if (error) throw error;
+  return data as Linha;
+}
+
 async function falhou(sb: Banco, a: Linha, erro: unknown) {
   console.error("crm-ia-atendimento", a.id, (erro as Error)?.message || erro);
   const erros = Number(a.erros || 0) + 1;
@@ -293,13 +324,7 @@ async function atender(sb: Banco, id: number) {
     }
     let refazer: string | null = null;
     try {
-      const [{ data: msgs, error: em }, { data: regra, error: er }] = await Promise.all([
-        sb.from("crm_ia_mensagens").select("autor,tipo,texto,arquivo_nome,status").eq("atendimento_id", id).order("enviado_em", { ascending: false }).order("id", { ascending: false }).limit(80),
-        sb.from("crm_regra_nota").select("cidades_rm").eq("id", 1).single(),
-      ]);
-      if (em) throw em;
-      if (er) throw er;
-      const lista = (msgs || []).reverse();
+      const [lista, regra] = await Promise.all([lerMensagens(sb, id), lerRegra(sb)]);
       let corretor: string | null = null;
       if (a.corretor_id) corretor = (await sb.from("usuarios").select("nome").eq("id", a.corretor_id).maybeSingle()).data?.nome || null;
       // Última palavra não é do lead: não há o que responder.
@@ -324,6 +349,11 @@ async function atender(sb: Banco, id: number) {
         if (r.concluiu) texto = preencher(Number(r.nota) > 0 ? cfg.mensagem_qualificado : cfg.mensagem_desqualificado, ia.dados.nome || a.nome, r.corretor);
         if (texto) await enviar(sb, cfg, a, jid, texto);
         await sb.from("crm_ia_atendimentos").update({ chamado_em: a.chamado_em || new Date().toISOString() }).eq("id", id);
+        // Falta resposta: marca a hora de retomar, uma vez por pergunta. Se o lead já escreveu de novo, não marca.
+        const falta = perguntaPendente({ renda: ia.dados.renda ?? a.renda, regiao: ia.dados.regiao || a.regiao, nome_situacao: ia.dados.nome_situacao || a.nome_situacao });
+        if (cfg.retomar && texto && falta && a.etapa === "qualificacao" && !r.concluiu && !ia.pediu_pessoa && !(a.retomadas || []).includes(falta)) {
+          await sb.from("crm_ia_atendimentos").update({ retomar_em: new Date(Date.now() + cfg.retomar_min * 60000).toISOString() }).eq("id", id).eq("pausada", false).is("responder_em", null);
+        }
         if (ia.pediu_pessoa && cfg.pausar_pedido && !r.concluiu) await rpc(sb, "crm_ia_pausar", { p_atend: id, p_motivo: "O lead pediu para falar com uma pessoa", p_usuario: null });
         const { data: ag } = await sb.from("crm_ia_atendimentos").update({ processando_ate: null }).eq("id", id).select("responder_em,pausada").single();
         if (!ag || ag.pausada || !ag.responder_em) return;
@@ -358,12 +388,61 @@ async function chamarProximo(sb: Banco) {
   }
 }
 
+// Uma mensagem para quem parou de responder no meio das perguntas.
+async function retomar(sb: Banco, a: Linha) {
+  try {
+    const cfg = await lerConfig(sb), falta = perguntaPendente(a), feitas = a.retomadas || [];
+    let texto = falta && !feitas.includes(falta) ? preencher(String(cfg["retomada_" + falta]), a.nome) : "";
+    if (texto && cfg.retomar_adaptar) {
+      const [lista, regra] = await Promise.all([lerMensagens(sb, a.id), lerRegra(sb)]);
+      texto = (await perguntarIA(cfg, regra.cidades_rm || [], a, lista, null, texto)).mensagem;
+    }
+    const jid = await acharJid(cfg, a);
+    // Só segue se ninguém escreveu nesse meio-tempo. Marca antes de mandar: nunca sai duas vezes.
+    const { data: livre, error } = await sb.from("crm_ia_atendimentos").update({ retomar_em: null, retomadas: falta ? [...feitas, falta] : feitas, erros: 0 })
+      .eq("id", a.id).eq("pausada", false).eq("retomar_em", a.retomar_em).is("responder_em", null).select("id");
+    if (error) throw error;
+    if (livre?.length && texto && jid) {
+      await enviar(sb, cfg, a, jid, texto);
+      await sb.from("crm_ia_eventos").insert({ atendimento_id: a.id, texto: "Lead parou de responder: a IA retomou a conversa" });
+    }
+  } catch (erro) {
+    console.error("crm-ia-atendimento retomada", a.id, (erro as Error)?.message || erro);
+    const erros = Number(a.erros || 0) + 1, desiste = erros >= MAX_ERROS;
+    await sb.from("crm_ia_atendimentos").update({ erros: desiste ? 0 : erros, retomar_em: desiste ? null : new Date(Date.now() + 10 * 60000).toISOString() }).eq("id", a.id).eq("retomar_em", a.retomar_em);
+  }
+  const { data: ag } = await sb.from("crm_ia_atendimentos").update({ processando_ate: null }).eq("id", a.id).select("responder_em,pausada").single();
+  // O lead escreveu enquanto a retomada saía: responde já.
+  if (ag?.responder_em && !ag.pausada) {
+    await dormir(new Date(ag.responder_em).getTime() - Date.now() + 200);
+    await atender(sb, a.id);
+  }
+}
+
+// Chat "Testar a IA": usa os textos da tela, ainda sem salvar. Não grava e não envia.
+async function testar(sb: Banco, cfg: Linha, p: Linha) {
+  const c = { ...cfg, ...(p.config || {}) }, regra = await lerRegra(sb), d = p.dados || {};
+  const a: Linha = { origem: "whatsapp", etapa: ["roleta", "desqualificado"].includes(p.etapa) ? p.etapa : "qualificacao", nome: d.nome || null, renda: d.renda ?? null, regiao: d.regiao || null, nome_situacao: d.nome_situacao || null };
+  const ia = await perguntarIA(c, regra.cidades_rm || [], a, p.mensagens || [], null);
+  const dados = { nome: ia.dados.nome || a.nome, renda: ia.dados.renda ?? a.renda, regiao: ia.dados.regiao || a.regiao, nome_situacao: ia.dados.nome_situacao || a.nome_situacao };
+  let mensagem = ia.mensagem, etapa = a.etapa, nota = null;
+  if (etapa !== "roleta") {
+    nota = await rpc(sb, "crm_calcular_nota", { p_renda: dados.renda, p_regiao: dados.regiao, p_nome: dados.nome_situacao, p_alta: regra.renda_alta, p_minima: regra.renda_minima });
+    if (nota !== null && !(nota === 0 && etapa === "desqualificado")) {
+      etapa = nota > 0 ? "roleta" : "desqualificado";
+      mensagem = preencher(nota > 0 ? c.mensagem_qualificado : c.mensagem_desqualificado, dados.nome);
+    }
+  }
+  return { ok: true, mensagem, dados, etapa, nota, pausaria: ia.pediu_pessoa && !!c.pausar_pedido && etapa === a.etapa };
+}
+
 async function tique(sb: Banco) {
   await sb.from("crm_ia_config").update({ tique_em: new Date().toISOString() }).eq("id", 1);
   const entregues = await rpc(sb, "crm_roleta_distribuir", {});
   const { data: pend, error } = await sb.from("crm_ia_atendimentos").select("id").eq("pausada", false).lt("responder_em", new Date(Date.now() - 5000).toISOString()).order("responder_em").limit(5);
   if (error) throw error;
-  await Promise.all([...(pend || []).map((p: Linha) => atender(sb, p.id)), chamarProximo(sb)]);
+  const paradas = (await rpc(sb, "crm_ia_proximas_retomadas", {}) || []) as Linha[];
+  await Promise.all([...(pend || []).map((p: Linha) => atender(sb, p.id)), ...paradas.map((a) => retomar(sb, a)), chamarProximo(sb)]);
   return { entregues, pendentes: (pend || []).length };
 }
 
@@ -424,6 +503,8 @@ Deno.serve(async (req) => {
     const cfg = await lerConfig(sb);
     if (chave) {
       if (!iguais(chave, String(cfg.tique_chave))) return resposta({ error: "Não autorizado" }, 401);
+      const p = await req.json().catch(() => null) as Linha | null;
+      if (p?.event === "teste") return resposta(await testar(sb, cfg, p));
       return resposta({ ok: true, ...(await tique(sb)) });
     }
     if (!iguais(token, await tokenDaInstancia(cfg.instancia))) return resposta({ error: "Não autorizado" }, 401);
