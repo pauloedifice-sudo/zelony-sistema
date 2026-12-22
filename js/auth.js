@@ -86,7 +86,7 @@ function forcarDashboardInicial() {
     setMod('dashboard', btnDashboard || undefined);
     return;
   }
-  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento','conta-ato','financas-pessoais','crm','marketing','configuracoes']
+  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento','conta-ato','financas-pessoais','crm','marketing','ia','configuracoes']
     .forEach(x => document.getElementById('mod-' + x)?.classList.add('hidden'));
   document.getElementById('mod-dashboard')?.classList.remove('hidden');
   document.querySelectorAll('.sb-item').forEach(t => t.classList.remove('active'));
@@ -411,7 +411,7 @@ const modTitles = {
   dashboard:'Dashboard',
   rh:'Dash RH',
   agendamentos:'Agendamentos', envios:'Envios WhatsApp', trein:'Treinamentos', documentos:'Documentos', proc:'Processos Operacionais',
-  usuarios:'Usuários', financeiro:'Financeiro', 'reembolsos-ato':'Reembolsos de ATO', 'conta-ato':'Conta de ATO', 'folha-pagamento':'Folha de Pagamento', 'financas-pessoais':'Finanças pessoais', crm:'CRM', marketing:'Marketing', configuracoes:'Configurações'
+  usuarios:'Usuários', financeiro:'Financeiro', 'reembolsos-ato':'Reembolsos de ATO', 'conta-ato':'Conta de ATO', 'folha-pagamento':'Folha de Pagamento', 'financas-pessoais':'Finanças pessoais', crm:'CRM', marketing:'Marketing', ia:'IA', configuracoes:'Configurações'
 };
 
 function appMobileNavAtivo() {
@@ -476,6 +476,10 @@ function setMod(m, el) {
     if (typeof forcarDashboardInicial === 'function') forcarDashboardInicial();
     return;
   }
+  if (m === 'ia' && !(typeof ziaPodeAcessar === 'function' && ziaPodeAcessar())) {
+    if (typeof forcarDashboardInicial === 'function') forcarDashboardInicial();
+    return;
+  }
   if (m === 'configuracoes' && !(typeof crmPodeAcessar === 'function' && crmPodeAcessar() && crmPodeConfigurar)) {
     if (typeof forcarDashboardInicial === 'function') forcarDashboardInicial();
     return;
@@ -485,7 +489,7 @@ function setMod(m, el) {
     return;
   }
   try { localStorage.setItem('zel_ultimo_modulo', m); } catch (e) {}
-  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento','conta-ato','financas-pessoais','crm','marketing','configuracoes']
+  ['carteira','vendas','dashboard','rh','agendamentos','envios','trein','documentos','proc','usuarios','financeiro','reembolsos-ato','folha-pagamento','conta-ato','financas-pessoais','crm','marketing','ia','configuracoes']
     .forEach(x => document.getElementById('mod-' + x).classList.add('hidden'));
   document.getElementById('mod-' + m).classList.remove('hidden');
   document.querySelectorAll('.sb-item').forEach(t => t.classList.remove('active'));
@@ -515,6 +519,7 @@ function setMod(m, el) {
   if (m === 'financas-pessoais' && typeof pfAoAbrirModulo === 'function') pfAoAbrirModulo();
   if (m === 'crm' && typeof crmAoAbrirModulo === 'function') crmAoAbrirModulo();
   if (m === 'marketing' && typeof mktAoAbrirModulo === 'function') mktAoAbrirModulo();
+  if (m === 'ia' && typeof ziaAoAbrirModulo === 'function') ziaAoAbrirModulo();
   if (m === 'configuracoes' && typeof configuracoesAoAbrirModulo === 'function') configuracoesAoAbrirModulo();
 }
 

@@ -1,0 +1,124 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const ler = f => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+const AGORA = new Date('2026-12-22T15:00:00-03:00').getTime();
+
+function contexto() {
+  const ctx = { console, Date, Math, JSON, Set, Map, Intl, setTimeout, clearInterval, document: { getElementById: () => null }, localStorage: { getItem: () => null, setItem() {} } };
+  vm.createContext(ctx);
+  vm.runInContext(ler('js/crm.js') + '\n' + ler('js/ia.js') + '\nthis.setZia = v => { zia = Object.assign(ziaVazio(), v); }; this.liberar = c => { crmPermitido = true; crmPodeConfigurar = c; };', ctx);
+  return ctx;
+}
+
+// Trecho puro da Edge Function (sem os imports do Deno e sem subir o servidor).
+function funcao() {
+  const { stripTypeScriptTypes } = require('node:module');
+  const fonte = ler('supabase/functions/crm-ia-atendimento/index.ts');
+  const js = stripTypeScriptTypes(fonte).replace(/^import .*$/gm, '').replace(/^export /gm, '').replace(/Deno\.serve\([\s\S]*$/, '');
+  const ctx = { Deno: { env: { get: () => '' } }, crypto, TextEncoder, setTimeout, fetch() {}, console };
+  vm.createContext(ctx);
+  vm.runInContext(js, ctx);
+  return ctx;
+}
+const semTipos = typeof require('node:module').stripTypeScriptTypes !== 'function' ? 'Node sem stripTypeScriptTypes' : false;
+const at = o => Object.assign({ id: 1, nome: 'Bruna', telefone: '41900000001', origem: 'formulario', etapa: 'aguardando', nota: null, renda: null, regiao: null, nome_situacao: null, tentativas: 0, pausada: false }, o);
+
+test('IA começa fechada, com menu escondido, e só abre para quem configura o CRM', () => {
+  const ctx = contexto();
+  assert.equal(ctx.ziaPodeAcessar(), false);
+  ctx.liberar(false);
+  assert.equal(ctx.ziaPodeAcessar(), false);
+  ctx.liberar(true);
+  assert.equal(ctx.ziaPodeAcessar(), true);
+  assert.match(ler('index.html'), /id="sb-ia"[^>]*style="display:none;"/);
+  assert.match(ler('js/auth.js'), /m === 'ia' && !\(typeof ziaPodeAcessar === 'function' && ziaPodeAcessar\(\)\)/);
+});
+
+test('toda ação da IA e da roleta confere a permissão antes de qualquer coisa', () => {
+  const fonte = ler('supabase/functions/usuario-self-service/index.ts');
+  const acoes = [...fonte.matchAll(/action === "(crm_(?:ia|roleta)_\w+)"\) \{\s*return await (\w+)\(/g)];
+  assert.equal(acoes.length, 11);
+  for (const [, acao, fn] of acoes) {
+    assert.match(fonte, new RegExp(`async function ${fn}\\([^)]*\\) \\{\\n  const ctx = await crmEntradasAuth\\(req\\);\\n  if \\("response" in ctx\\) return ctx\\.response;`), acao);
+  }
+  assert.doesNotMatch(fonte.match(/const CRM_IA_CONFIG = .*/)[0], /tique_chave/);
+});
+
+test('a migração fecha tabelas e funções para quem usa a chave pública', () => {
+  const sql = ler('supabase/migrations/20261222120000_ia_atendimento.sql');
+  for (const t of ['crm_ia_config', 'crm_roletas', 'crm_roleta_participantes', 'crm_ia_atendimentos', 'crm_ia_mensagens', 'crm_ia_eventos', 'crm_roleta_entregas']) assert.ok(sql.includes(`'${t}'`), t);
+  assert.match(sql, /enable row level security/);
+  assert.doesNotMatch(sql, /create policy/i);
+});
+
+test('evolução conta cada etapa e a porcentagem sobre a anterior', () => {
+  const ctx = contexto();
+  const tres = { renda: 4000, regiao: 'curitiba', nome_situacao: 'limpo' };
+  const ev = ctx.ziaEvolucao([at({}), at({ chamado_em: 'x' }), at({ chamado_em: 'x', respondeu_em: 'x' }), at({ chamado_em: 'x', respondeu_em: 'x', etapa: 'roleta', ...tres })]);
+  assert.equal(ev.map(e => e.total).join(), '4,3,2,1,1');
+  assert.equal(ev[1].frase, '75% dos que entraram');
+  assert.equal(ctx.ziaEvolucao([])[0].largura, 0);
+});
+
+test('filtros por nome sem acento, telefone, campanha, nota e pausada', () => {
+  const ctx = contexto();
+  const lista = [at({ id: 1, nome: 'Otávio', campanha: 'A', nota: 3 }), at({ id: 2, telefone: '41911112222', pausada: true })];
+  const f = o => ctx.ziaFiltrar(lista, Object.assign({ busca: '', origem: '', campanha: '', nota: '', pausada: false }, o)).map(a => a.id).join();
+  assert.equal(f({ busca: 'otavio' }), '1');
+  assert.equal(f({ busca: '1111-2222' }), '2');
+  assert.equal(f({ campanha: 'Sem campanha' }), '2');
+  assert.equal(f({ nota: '3' }), '1');
+  assert.equal(f({ nota: 'sem' }), '2');
+  assert.equal(f({ pausada: true }), '2');
+});
+
+test('nome e mensagem do lead não viram HTML na tela', () => {
+  const ctx = contexto();
+  const mau = '<img src=x onerror=alert(1)>';
+  ctx.setZia({ dados: { config: { ativa: true, falta: [], wa_status: 'conectado' }, corretores: [], atendimentos: [] } });
+  const a = at({ nome: mau, campanha: mau, resumo: mau, criado_em: new Date(AGORA).toISOString(), etapa_desde: new Date(AGORA).toISOString() });
+  const html = ctx.ziaCartaoHtml(a, AGORA) + ctx.ziaLadoHtml(a, AGORA) + ctx.ziaMsgsHtml({ atendimento: a, mensagens: [{ id: 1, autor: 'lead', texto: mau, enviado_em: a.criado_em }], eventos: [{ texto: mau, criado_em: a.criado_em }] }, AGORA);
+  assert.doesNotMatch(html, /<img src=x/);
+});
+
+test('roleta incompleta não é salva, e quem sai da roleta sai da escala', () => {
+  const ctx = contexto();
+  const r = { nome: 'A', tipo: 'periodo', dias: [1], periodos: [], horarios: [], escala: [] };
+  assert.match(ctx.ziaRolProblema(r), /período/);
+  assert.equal(ctx.ziaRolProblema({ ...r, periodos: [{ ini: '09:00', fim: '19:00' }] }), '');
+  assert.match(ctx.ziaRolProblema({ ...r, tipo: 'continuo', dias: [] }), /dia/);
+  const rol = { participantes: [{ id: 1 }, { id: 2 }], escala: [{ dia: 1, participantes: [1, 2] }], edPes: [1] };
+  ctx.setZia({ rol });
+  ctx.ziaRolRemover([1]);
+  assert.equal(rol.escala[0].participantes.join(), '2');
+  assert.equal(rol.edPes.length, 0);
+});
+
+test('mensagens prontas trocam nome e corretor, e ficam corretas sem o nome', { skip: semTipos }, () => {
+  const { preencher } = funcao();
+  assert.equal(preencher('Oi, {nome}! {corretor} vai te chamar.', 'JULIANO prado', 'ANA LIMA'), 'Oi, Juliano! Ana vai te chamar.');
+  assert.equal(preencher('Oi, {nome}! {corretor} vai te chamar.', '', null), 'Oi! Um corretor da nossa equipe vai te chamar.');
+  assert.equal(preencher('Oi, {nome}!', '🔥🔥', ''), 'Oi!');
+});
+
+test('resposta da IA fora do formato ou com valor estranho não é gravada', { skip: semTipos }, () => {
+  const { lerResposta } = funcao();
+  const base = { mensagem: 'oi', nome: null, renda: 4100, regiao: 'curitiba', nome_situacao: 'limpo', pediu_pessoa: false, resumo: '' };
+  assert.equal(lerResposta(JSON.stringify(base)).dados.renda, 4100);
+  const ruim = lerResposta(JSON.stringify({ ...base, renda: -5, regiao: 'marte', nome_situacao: 'x', pediu_pessoa: 'sim' }));
+  assert.equal([ruim.dados.renda, ruim.dados.regiao, ruim.dados.nome_situacao, ruim.pediu_pessoa].join(), ',,,false');
+  assert.throws(() => lerResposta('{"mensagem":1}'));
+  assert.throws(() => lerResposta('texto solto'));
+});
+
+test('histórico para a IA começa pelo lead e pula o que não foi enviado', { skip: semTipos }, () => {
+  const { historico } = funcao();
+  const h = historico({ origem: 'formulario' }, [{ autor: 'ia', texto: 'Oi' }, { autor: 'ia', texto: 'falhou', status: 'erro' }, { autor: 'lead', tipo: 'audio', texto: null }, { autor: 'equipe', texto: 'Sou o Yuri' }]);
+  assert.equal(h.map(m => m.role).join(), 'user,assistant,user,assistant');
+  assert.equal(h[2].content, '[áudio]');
+  assert.match(h[3].content, /pessoa da equipe/);
+});

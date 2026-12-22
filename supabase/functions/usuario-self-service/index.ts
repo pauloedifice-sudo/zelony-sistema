@@ -3152,13 +3152,13 @@ function crmWaQr(data: any) {
   return b64 ? (b64.startsWith("data:") ? b64 : "data:image/png;base64," + b64) : null;
 }
 
-async function crmWaWebhookConfig(instancia: string) {
+async function crmWaWebhookConfig(instancia: string, funcao = "crm-whatsapp-webhook") {
   const anon = Deno.env.get("SUPABASE_ANON_KEY") || "";
   const headers: Record<string, string> = { "x-crm-token": await crmWaToken(instancia) };
   if (anon) { headers.Authorization = "Bearer " + anon; headers.apikey = anon; }
   return {
     enabled: true,
-    url: (Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "") + "/functions/v1/crm-whatsapp-webhook",
+    url: (Deno.env.get("SUPABASE_URL") || "").replace(/\/+$/, "") + "/functions/v1/" + funcao,
     byEvents: false,
     base64: false,
     headers,
@@ -3297,12 +3297,12 @@ async function crmWaInstanciaConectada(ctx: CrmCtx) {
 
 // Foto de perfil do WhatsApp dos leads. O link do WhatsApp expira, então renova a cada 24h
 // (no máximo 15 por chamada). Sem WhatsApp conectado ou com foto escondida, fica sem foto.
-async function crmWaFotos(ctx: CrmCtx, leads: Array<Record<string, any>>) {
+async function crmWaFotos(ctx: CrmCtx, leads: Array<Record<string, any>>, daIa: string | null = null) {
   const limite = Date.now() - 24 * 3600 * 1000;
   const vencidas = leads.filter((l) => l && l.telefone && (!l.wa_foto_em || new Date(String(l.wa_foto_em)).getTime() < limite)).slice(0, 15);
   if (!vencidas.length) return;
-  let instancia: string | null = null;
-  try { instancia = await crmWaInstanciaConectada(ctx); } catch { return; }
+  let instancia: string | null = daIa;
+  if (!instancia) { try { instancia = await crmWaInstanciaConectada(ctx); } catch { return; } }
   if (!instancia) return;
   const agora = new Date().toISOString();
   await Promise.all(vencidas.map(async (l) => {
@@ -3314,7 +3314,7 @@ async function crmWaFotos(ctx: CrmCtx, leads: Array<Record<string, any>>) {
       if (!r.ok) return;
       const url = String(r.data?.profilePictureUrl || "");
       const foto = /^https:\/\//.test(url) ? url.slice(0, 2000) : null;
-      await ctx.supabase.from("crm_leads").update({ wa_foto_url: foto, wa_foto_em: agora }).eq("id", l.id);
+      await ctx.supabase.from(daIa ? "crm_ia_atendimentos" : "crm_leads").update({ wa_foto_url: foto, wa_foto_em: agora }).eq("id", l.id);
       l.wa_foto_url = foto; l.wa_foto_em = agora;
     } catch { /* tenta de novo na próxima vez */ }
   }));
@@ -3580,6 +3580,304 @@ async function crmEntradaApagarTestes(req: Request) {
   return jsonResponse({ ok: true, apagados: (data || []).length });
 }
 
+// ---------- IA que atende os leads e roleta (módulo IA) ----------
+// As regras (nota, vez na roleta, pausa quando alguém da equipe escreve) ficam
+// em funções do banco, usadas também pela função crm-ia-atendimento. Só Dono e
+// Diretor de crm_acessos (crmEntradasAuth), como o resto do Marketing.
+
+const CRM_IA_CAMPOS = "id,nome,telefone,origem,etapa,etapa_desde,pausada,pausada_em,pausa_motivo,teste,renda,regiao,nome_situacao,nota,resumo,campanha,conjunto,anuncio,lead_id,corretor_id,tentativas,contato_em,responder_em,chamado_em,respondeu_em,concluido_em,ultima_msg_em,ultima_msg_autor,ultima_msg_texto,wa_foto_url,wa_foto_em,criado_em";
+// A senha do agendador (tique_chave) nunca entra nesta lista.
+const CRM_IA_CONFIG = "ativa,modelo,primeira_mensagem,mensagem_retorno,mensagem_qualificado,mensagem_desqualificado,pergunta_renda,pergunta_regiao,pergunta_nome,pode_explicar,hora_ini,hora_fim,tentativas,por_hora,pausar_pedido,instancia,wa_status,wa_numero,tique_em";
+const CRM_IA_MODELOS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"];
+
+async function crmIaConfig(sb: CrmCtx["supabase"]) {
+  const { data, error } = await sb.from("crm_ia_config").select(CRM_IA_CONFIG).eq("id", 1).single();
+  if (error) throw error;
+  return data as Record<string, any>;
+}
+
+// O que falta para a IA poder ser ligada.
+function crmIaFalta(cfg: Record<string, any>) {
+  const falta: string[] = [];
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) falta.push("chave");
+  if (cfg.wa_status !== "conectado") falta.push("whatsapp");
+  return falta;
+}
+
+async function crmIaCarregar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const sb = ctx.supabase;
+  const dias = [1, 7, 30, 90].includes(Number(body.dias)) ? Number(body.dias) : 7;
+  // Início do dia em Brasília (UTC-3, sem horário de verão).
+  const desde = new Date(new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10) + "T00:00:00-03:00").getTime() - (dias - 1) * 86400000;
+  const [cfg, lista, rol, part, ent, usu] = await Promise.all([
+    crmIaConfig(sb),
+    crmLerPaginado((de, ate) => sb.from("crm_ia_atendimentos").select(CRM_IA_CAMPOS).eq("oculto", false).gte("criado_em", new Date(desde).toISOString()).order("id", { ascending: false }).range(de, ate), 5000),
+    sb.from("crm_roletas").select("id,nome,padrao,ativa,tipo,dias,horarios,periodos,escala").order("id"),
+    sb.from("crm_roleta_participantes").select("roleta_id,usuario_id,ativo,ultimo_em"),
+    sb.from("crm_roleta_entregas").select("id,roleta_id,atendimento_id,lead_id,corretor_id,status,nota,criado_em,entregue_em,crm_leads(nome)").order("id", { ascending: false }).limit(50),
+    sb.from("usuarios").select("id,nome,status,equipe").order("nome"),
+  ]);
+  for (const r of [rol, part, ent, usu]) if (r.error) throw r.error;
+  const sete = new Date(Date.now() - 7 * 86400000).toISOString();
+  const { data: conta, error: ec } = await sb.from("crm_roleta_entregas").select("roleta_id").eq("status", "entregue").gte("entregue_em", sete).limit(5000);
+  if (ec) throw ec;
+  if (cfg.wa_status === "conectado") await crmWaFotos(ctx, lista as Array<Record<string, any>>, cfg.instancia).catch(() => null);
+  return jsonResponse({
+    ok: true, dias, agora: new Date().toISOString(),
+    config: { ...cfg, falta: crmIaFalta(cfg) },
+    atendimentos: lista,
+    roletas: (rol.data || []).map((r: any) => ({
+      ...r,
+      participantes: (part.data || []).filter((p: any) => p.roleta_id === r.id).map((p: any) => ({ id: p.usuario_id, ativo: p.ativo, ultimo_em: p.ultimo_em })),
+      leads7: (conta || []).filter((x: any) => x.roleta_id === r.id).length,
+    })),
+    entregas: (ent.data || []).map(({ crm_leads, ...e }: any) => ({ ...e, nome: crm_leads?.nome || null })),
+    corretores: (usu.data || []).map((u: any) => ({ id: u.id, nome: u.nome, equipe: u.equipe ?? null, ativo: isUsuarioAtivo(u.status) })),
+  });
+}
+
+async function crmIaAtendimento(ctx: CrmCtx, id: number) {
+  if (!id) return null;
+  const { data, error } = await ctx.supabase.from("crm_ia_atendimentos").select(CRM_IA_CAMPOS + ",jid").eq("id", id).eq("oculto", false).maybeSingle();
+  if (error) throw error;
+  return data as Record<string, any> | null;
+}
+
+async function crmIaConversaDados(ctx: CrmCtx, id: number) {
+  const [at, msgs, evs] = await Promise.all([
+    crmIaAtendimento(ctx, id),
+    ctx.supabase.from("crm_ia_mensagens").select("id,autor,usuario_id,tipo,texto,arquivo_nome,status,enviado_em").eq("atendimento_id", id).order("enviado_em", { ascending: false }).order("id", { ascending: false }).limit(300),
+    ctx.supabase.from("crm_ia_eventos").select("id,usuario_id,texto,criado_em").eq("atendimento_id", id).order("id").limit(200),
+  ]);
+  for (const r of [msgs, evs]) if (r.error) throw r.error;
+  return { atendimento: at, mensagens: (msgs.data || []).reverse(), eventos: evs.data || [] };
+}
+
+async function crmIaConversa(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const d = await crmIaConversaDados(ctx, crmIdNum(body.id));
+  if (!d.atendimento) return jsonResponse({ error: "Conversa não encontrada." }, { status: 404 });
+  return jsonResponse({ ok: true, ...d });
+}
+
+// Mensagem escrita por uma pessoa na tela: a IA pausa antes de a mensagem sair.
+async function crmIaEnviar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const at = await crmIaAtendimento(ctx, crmIdNum(body.id));
+  if (!at) return jsonResponse({ error: "Conversa não encontrada." }, { status: 404 });
+  const texto = crmTexto(body.texto, 4000);
+  if (!texto) return jsonResponse({ error: "Escreva a mensagem." }, { status: 400 });
+  const cfg = await crmIaConfig(ctx.supabase);
+  if (cfg.wa_status !== "conectado") return jsonResponse({ error: "O número da IA não está conectado." }, { status: 409 });
+  const jid = at.jid || await crmWaJidDoLead(cfg.instancia, at.telefone);
+  if (!jid) return jsonResponse({ error: "Esse telefone não tem WhatsApp." }, { status: 400 });
+  const { error: ep } = await ctx.supabase.rpc("crm_ia_pausar", { p_atend: at.id, p_motivo: ctx.usuario.nome + " respondeu", p_usuario: ctx.eu });
+  if (ep) throw ep;
+  // Gravada antes de sair, para o aviso do WhatsApp não virar uma segunda mensagem.
+  const { data: pend, error } = await ctx.supabase.from("crm_ia_mensagens")
+    .insert({ atendimento_id: at.id, wa_id: "pend:" + crypto.randomUUID(), autor: "equipe", usuario_id: ctx.eu, texto, status: "pendente" }).select("id").single();
+  if (error) throw error;
+  const r = await crmWaApi("/message/sendText/" + encodeURIComponent(cfg.instancia), { method: "POST", body: { number: String(jid).split("@")[0], text: texto } }).catch(() => null);
+  const waId = r?.ok ? r.data?.key?.id : null;
+  if (!waId) {
+    await ctx.supabase.from("crm_ia_mensagens").update({ status: "erro" }).eq("id", pend.id).like("wa_id", "pend:%");
+    throw new Error("O WhatsApp não enviou a mensagem. Confira se o número da IA está conectado.");
+  }
+  await ctx.supabase.from("crm_ia_mensagens").update({ wa_id: cfg.instancia + ":" + waId }).eq("id", pend.id);
+  await ctx.supabase.from("crm_ia_mensagens").update({ status: "enviada" }).eq("id", pend.id).eq("status", "pendente");
+  await ctx.supabase.from("crm_ia_atendimentos").update({ jid, ultima_msg_em: new Date().toISOString(), ultima_msg_autor: "equipe", ultima_msg_texto: texto.slice(0, 160) }).eq("id", at.id);
+  return jsonResponse({ ok: true, ...(await crmIaConversaDados(ctx, at.id)) });
+}
+
+async function crmIaDevolver(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const at = await crmIaAtendimento(ctx, crmIdNum(body.id));
+  if (!at) return jsonResponse({ error: "Conversa não encontrada." }, { status: 404 });
+  if (at.pausada) {
+    // Se a última palavra foi do lead, a IA responde em até um minuto.
+    const agora = new Date().toISOString();
+    const { error } = await ctx.supabase.from("crm_ia_atendimentos").update({ pausada: false, pausada_em: null, pausa_motivo: null, erros: 0, responder_em: at.ultima_msg_autor === "lead" ? agora : null }).eq("id", at.id);
+    if (error) throw error;
+    const { error: ee } = await ctx.supabase.from("crm_ia_eventos").insert({ atendimento_id: at.id, usuario_id: ctx.eu, texto: "Conversa devolvida para a IA" });
+    if (ee) throw ee;
+  }
+  return jsonResponse({ ok: true, ...(await crmIaConversaDados(ctx, at.id)) });
+}
+
+// Coloca um lead na fila para a IA chamar (enquanto o formulário da Meta não está ligado, e para testes).
+async function crmIaNovoLead(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const telefone = crmSoDigitos(body.telefone);
+  if (telefone.length < 10 || telefone.length > 13) return jsonResponse({ error: "Informe o telefone com DDD." }, { status: 400 });
+  const { data, error } = await ctx.supabase.rpc("crm_ia_abrir", { p_telefone: telefone, p_origem: "formulario", p: { nome: crmTexto(body.nome, 120), campanha: crmTexto(body.campanha, 120), teste: body.teste === true } });
+  if (error) throw error;
+  return jsonResponse({ ok: true, ...(data as Record<string, unknown>) });
+}
+
+// Apaga a conversa do Zelony (não do WhatsApp). O lead no CRM só sai junto se era de teste.
+async function crmIaApagar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const at = await crmIaAtendimento(ctx, crmIdNum(body.id));
+  if (!at) return jsonResponse({ error: "Conversa não encontrada." }, { status: 404 });
+  const { error } = await ctx.supabase.from("crm_ia_atendimentos").delete().eq("id", at.id);
+  if (error) throw error;
+  if (at.teste && at.lead_id) {
+    const { error: el } = await ctx.supabase.from("crm_leads").delete().eq("id", at.lead_id).eq("teste", true);
+    if (el) throw el;
+  }
+  return jsonResponse({ ok: true });
+}
+
+const CRM_HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+async function crmIaConfigSalvar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const erro = (m: string) => jsonResponse({ error: m }, { status: 400 });
+  const campos: Record<string, unknown> = { atualizado_em: new Date().toISOString() };
+  const textos: Array<[string, string, number]> = [["primeira_mensagem", "a primeira mensagem", 1000], ["mensagem_retorno", "a mensagem de nova tentativa", 1000], ["mensagem_qualificado", "a mensagem de quem foi qualificado", 1000], ["mensagem_desqualificado", "a mensagem de quem não se encaixou", 1000], ["pergunta_renda", "a pergunta da renda", 300], ["pergunta_regiao", "a pergunta da região", 300], ["pergunta_nome", "a pergunta do nome", 300], ["pode_explicar", "o que a IA pode explicar", 2000]];
+  for (const [k, rotulo, max] of textos) {
+    if (!(k in body)) continue;
+    const v = String(body[k] ?? "").trim().slice(0, max);
+    if (!v) return erro("Preencha " + rotulo + ".");
+    campos[k] = v;
+  }
+  if ("hora_ini" in body || "hora_fim" in body) {
+    const i = String(body.hora_ini || "").slice(0, 5), f = String(body.hora_fim || "").slice(0, 5);
+    if (!CRM_HORA.test(i) || !CRM_HORA.test(f) || i >= f) return erro("Confira o horário: o fim precisa ser depois do início.");
+    campos.hora_ini = i; campos.hora_fim = f;
+  }
+  for (const [k, min, max, rotulo] of [["tentativas", 1, 5, "As tentativas"], ["por_hora", 1, 60, "O ritmo"]] as Array<[string, number, number, string]>) {
+    if (!(k in body)) continue;
+    const n = Number(body[k]);
+    if (!Number.isInteger(n) || n < min || n > max) return erro(`${rotulo} vai de ${min} a ${max}.`);
+    campos[k] = n;
+  }
+  if ("modelo" in body) {
+    if (!CRM_IA_MODELOS.includes(String(body.modelo))) return erro("Modelo inválido.");
+    campos.modelo = body.modelo;
+  }
+  if (typeof body.pausar_pedido === "boolean") campos.pausar_pedido = body.pausar_pedido;
+  if (typeof body.ativa === "boolean") {
+    if (body.ativa) {
+      const falta = crmIaFalta(await crmIaConfig(ctx.supabase));
+      if (falta.includes("whatsapp")) return erro("Conecte o número da IA antes de ligar.");
+      if (falta.includes("chave")) return erro("Falta a chave da IA (ANTHROPIC_API_KEY) no Supabase.");
+    }
+    campos.ativa = body.ativa;
+  }
+  const { error } = await ctx.supabase.from("crm_ia_config").update(campos).eq("id", 1);
+  if (error) throw error;
+  return jsonResponse({ ok: true });
+}
+
+// Número da IA: uma instância própria na Evolution, separada das dos corretores.
+async function crmIaWa(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const cfg = await crmIaConfig(ctx.supabase);
+  const nome = encodeURIComponent(cfg.instancia);
+  const gravar = async (campos: Record<string, unknown>) => {
+    const { error } = await ctx.supabase.from("crm_ia_config").update({ ...campos, atualizado_em: new Date().toISOString() }).eq("id", 1);
+    if (error) throw error;
+  };
+  if (body.fazer === "desconectar") {
+    await crmWaApi("/instance/logout/" + nome, { method: "DELETE" }).catch(() => null);
+    await crmWaApi("/instance/delete/" + nome, { method: "DELETE" }).catch(() => null);
+    await gravar({ wa_status: "desconectado", wa_numero: null, ativa: false });
+    return jsonResponse({ ok: true, status: "desconectado", numero: null, qr: null });
+  }
+  if (body.fazer === "conectar") {
+    const webhook = await crmWaWebhookConfig(cfg.instancia, "crm-ia-atendimento");
+    const criar = await crmWaApi("/instance/create", { method: "POST", body: { instanceName: cfg.instancia, integration: "WHATSAPP-BAILEYS", qrcode: true, groupsIgnore: true, alwaysOnline: false, readMessages: false, syncFullHistory: false, webhook } });
+    if (!criar.ok) {
+      const set = await crmWaApi("/webhook/set/" + nome, { method: "POST", body: { webhook } });
+      if (!set.ok) throw new Error("Não foi possível preparar o WhatsApp (" + criar.status + "/" + set.status + ").");
+    }
+    await gravar({ wa_status: "conectando", wa_numero: null });
+    const qr = (criar.ok ? crmWaQr(criar.data) : null) || crmWaQr((await crmWaApi("/instance/connect/" + nome)).data);
+    return jsonResponse({ ok: true, status: "conectando", numero: null, qr });
+  }
+  const st = await crmWaApi("/instance/connectionState/" + nome);
+  if (!st.ok && st.status !== 404) throw new Error("Servidor do WhatsApp não respondeu (" + st.status + ").");
+  const estado = st.ok ? String(st.data?.instance?.state || st.data?.state || "") : "";
+  const status = estado === "open" ? "conectado" : estado === "connecting" ? "conectando" : "desconectado";
+  let numero = status === "conectado" ? cfg.wa_numero : null;
+  if (status === "conectado" && !numero) {
+    const f = await crmWaApi("/instance/fetchInstances?instanceName=" + nome);
+    const it = Array.isArray(f.data) ? f.data[0] : null;
+    numero = String(it?.ownerJid || it?.instance?.owner || "").split("@")[0].split(":")[0] || null;
+  }
+  if (status !== cfg.wa_status || numero !== cfg.wa_numero) await gravar({ wa_status: status, wa_numero: numero });
+  const qr = body.qr === true && status === "conectando" ? crmWaQr((await crmWaApi("/instance/connect/" + nome)).data) : null;
+  return jsonResponse({ ok: true, status, numero, qr });
+}
+
+async function crmRoletaSalvar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const erro = (m: string) => jsonResponse({ error: m }, { status: 400 });
+  const id = crmIdNum(body.id) || null;
+  const nome = crmTexto(body.nome, 60);
+  if (!nome) return erro("Dê um nome para a roleta.");
+  const tipo = String(body.tipo || "");
+  if (!["continuo", "horarios", "periodo", "escala"].includes(tipo)) return erro("Escolha o tipo de sorteio.");
+  const lista = (v: unknown) => Array.isArray(v) ? v.slice(0, 200) as any[] : [];
+  const dias = [...new Set(lista(body.dias).map(Number).filter((d) => Number.isInteger(d) && d >= 1 && d <= 7))];
+  const horarios = [...new Set(lista(body.horarios).map(String).filter((h) => CRM_HORA.test(h)))];
+  const faixa = (p: any) => CRM_HORA.test(String(p?.ini)) && CRM_HORA.test(String(p?.fim)) && p.ini < p.fim;
+  const participantes = [...new Map(lista(body.participantes).map((p) => [crmIdNum(p?.id), { id: crmIdNum(p?.id), ativo: p?.ativo !== false }])).values()].filter((p) => p.id);
+  const ids = new Set(participantes.map((p) => p.id));
+  if (lista(body.periodos).some((p) => !faixa(p)) || lista(body.escala).some((p) => !faixa(p))) return erro("Confira os horários: o fim precisa ser depois do início.");
+  const periodos = lista(body.periodos).map((p) => ({ ini: p.ini, fim: p.fim }));
+  const escala = lista(body.escala).map((p) => ({ dia: Number(p.dia), ini: p.ini, fim: p.fim, participantes: [...new Set(lista(p.participantes).map(crmIdNum))].filter((x) => ids.has(x)) }))
+    .filter((p) => Number.isInteger(p.dia) && p.dia >= 1 && p.dia <= 7);
+  if (tipo !== "escala" && !dias.length) return erro("Escolha pelo menos um dia da semana.");
+  if (tipo === "horarios" && !horarios.length) return erro("Insira pelo menos um horário.");
+  if (tipo === "periodo" && !periodos.length) return erro("Insira pelo menos um período.");
+  if (tipo === "escala" && !escala.some((p) => p.participantes.length)) return erro("Monte a escala com pelo menos um período e um participante.");
+  if (ids.size) {
+    const { data, error } = await ctx.supabase.from("usuarios").select("id").in("id", [...ids]);
+    if (error) throw error;
+    if ((data || []).length !== ids.size) return erro("Um dos participantes não existe mais. Atualize a tela.");
+  }
+  const { data, error } = await ctx.supabase.rpc("crm_roleta_salvar", { p_id: id, p: { nome, tipo, dias, horarios, periodos, escala, participantes, padrao: body.padrao === true, ...(typeof body.ativa === "boolean" ? { ativa: body.ativa } : {}) } });
+  if (error) throw error;
+  await crmRoletaDistribuir(ctx);
+  return jsonResponse({ ok: true, id: data });
+}
+
+async function crmRoletaDistribuir(ctx: CrmCtx) {
+  const { error } = await ctx.supabase.rpc("crm_roleta_distribuir", {});
+  if (error) throw error;
+}
+
+async function crmRoletaAtivar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const { data, error } = await ctx.supabase.from("crm_roletas").update({ ativa: body.ativa === true, atualizado_em: new Date().toISOString() }).eq("id", crmIdNum(body.id)).select("id");
+  if (error) throw error;
+  if (!data?.length) return jsonResponse({ error: "Roleta não encontrada." }, { status: 404 });
+  if (body.ativa === true) await crmRoletaDistribuir(ctx);
+  return jsonResponse({ ok: true });
+}
+
+async function crmRoletaApagar(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const { data, error } = await ctx.supabase.from("crm_roletas").delete().eq("id", crmIdNum(body.id)).eq("padrao", false).select("id");
+  if (error) throw error;
+  if (!data?.length) return jsonResponse({ error: "A roleta padrão não pode ser apagada. Torne outra a padrão antes." }, { status: 400 });
+  return jsonResponse({ ok: true });
+}
+
 async function crmConfigSalvar(req: Request, body: Record<string, unknown>) {
   const ctx = await crmAuth(req);
   if ("response" in ctx) return ctx.response;
@@ -3688,6 +3986,50 @@ Deno.serve(async (req) => {
 
     if (action === "crm_acesso") {
       return await crmAcesso(req);
+    }
+
+    if (action === "crm_ia_carregar") {
+      return await crmIaCarregar(req, body);
+    }
+
+    if (action === "crm_ia_conversa") {
+      return await crmIaConversa(req, body);
+    }
+
+    if (action === "crm_ia_enviar") {
+      return await crmIaEnviar(req, body);
+    }
+
+    if (action === "crm_ia_devolver") {
+      return await crmIaDevolver(req, body);
+    }
+
+    if (action === "crm_ia_novo_lead") {
+      return await crmIaNovoLead(req, body);
+    }
+
+    if (action === "crm_ia_apagar") {
+      return await crmIaApagar(req, body);
+    }
+
+    if (action === "crm_ia_config_salvar") {
+      return await crmIaConfigSalvar(req, body);
+    }
+
+    if (action === "crm_ia_wa") {
+      return await crmIaWa(req, body);
+    }
+
+    if (action === "crm_roleta_salvar") {
+      return await crmRoletaSalvar(req, body);
+    }
+
+    if (action === "crm_roleta_ativar") {
+      return await crmRoletaAtivar(req, body);
+    }
+
+    if (action === "crm_roleta_apagar") {
+      return await crmRoletaApagar(req, body);
     }
 
     if (action === "crm_carregar") {

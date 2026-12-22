@@ -82,7 +82,10 @@ const CRM_ICONES = {
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
   send: '<path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/>',
-  chat: '<path d="M4 5h16v11H9l-5 4z"/>'
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  spark: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4 4-6 8-6s7.2 2 8 6"/>'
 };
 
 function crmDadosVazios() {
@@ -117,6 +120,8 @@ function crmAtualizarMenu() {
   if (item) item.style.display = crmPermitido ? 'flex' : 'none';
   const mkt = crmEl('sb-marketing');
   if (mkt) mkt.style.display = crmPermitido && crmPodeConfigurar ? 'flex' : 'none';
+  const ia = crmEl('sb-ia');
+  if (ia) ia.style.display = crmPermitido && crmPodeConfigurar ? 'flex' : 'none';
   const cfg = crmEl('sb-configuracoes');
   if (cfg) cfg.style.display = crmPermitido && crmPodeConfigurar ? 'flex' : 'none';
 }
@@ -159,6 +164,7 @@ function crmLimpar() {
   crmQual = null;
   crmCfg = null;
   if (typeof mktLimpar === 'function') mktLimpar();
+  if (typeof ziaLimpar === 'function') ziaLimpar();
   crmDesc = { leads: [], total: 0, pagina: 1, carregando: false, carregado: false };
   crmDescF = { de: '', ate: '', motivo: 0, origem: '', busca: '' };
   crmBG = { termo: '', res: [], carregando: false, aberto: false, local: false, seq: 0 };
@@ -1743,7 +1749,7 @@ function renderConfiguracoes() {
       <div class="crm-row"><button class="crm-btn" id="crm-c-desc" onclick="crmCfgDescartar()" ${c.alterado || c.regraAlterada ? '' : 'disabled'}>Descartar</button><button class="crm-btn gold" onclick="crmCfgSalvar()" ${crmSalvando ? 'disabled' : ''}>${crmIcone('check')}${crmSalvando ? 'Salvando…' : 'Salvar alterações'}</button></div></div>
     <div class="crm-tabs"><button class="on">${crmIcone('kan')}CRM</button></div>
     ${c.erro ? `<div class="crm-aviso">${crmIcone('alert')}<div>${crmEsc(c.erro)}</div></div>` : ''}
-    <div class="crm-cfgwrap"><div class="crm-cfgnav"><button class="${crmCfgSec === 'etapas' ? 'on' : ''}" onclick="crmCfgSetSec('etapas')">${crmIcone('kan')}Etapas do funil</button><button class="${crmCfgSec === 'motivos' ? 'on' : ''}" onclick="crmCfgSetSec('motivos')">${crmIcone('xc')}Motivos de descarte</button>${c.regra ? `<button class="${crmCfgSec === 'qualificacao' ? 'on' : ''}" onclick="crmCfgSetSec('qualificacao')">${crmIcone('check')}Qualificação</button>` : ''}<span class="soon">Roleta<small>em breve</small></span><span class="soon">Lead expirado<small>em breve</small></span><span class="soon">Origens e campanhas<small>em breve</small></span><span class="soon">Etiquetas<small>em breve</small></span></div>
+    <div class="crm-cfgwrap"><div class="crm-cfgnav"><button class="${crmCfgSec === 'etapas' ? 'on' : ''}" onclick="crmCfgSetSec('etapas')">${crmIcone('kan')}Etapas do funil</button><button class="${crmCfgSec === 'motivos' ? 'on' : ''}" onclick="crmCfgSetSec('motivos')">${crmIcone('xc')}Motivos de descarte</button>${c.regra ? `<button class="${crmCfgSec === 'qualificacao' ? 'on' : ''}" onclick="crmCfgSetSec('qualificacao')">${crmIcone('check')}Qualificação</button>` : ''}<span class="soon">Lead expirado<small>em breve</small></span><span class="soon">Origens e campanhas<small>em breve</small></span><span class="soon">Etiquetas<small>em breve</small></span></div>
       <div class="crm-cfgcol">${crmCfgSec === 'motivos' ? motivosCard : crmCfgSec === 'qualificacao' && qualCard ? qualCard : etapasCard}</div></div>
   </div>`;
 }

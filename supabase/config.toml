@@ -12,3 +12,6 @@ verify_jwt = false
 
 [functions.crm-entrada-leads]
 verify_jwt = false
+
+[functions.crm-ia-atendimento]
+verify_jwt = false
