@@ -142,6 +142,9 @@ test('fim das perguntas responde a dúvida do lead, e desqualificado não recebe
   assert.equal(mensagemFinal(cfg, 1, 'jonas', 'Dá para seguir.', 'Yuri Lima'), 'Dá para seguir.\n\nObrigada, Jonas! Yuri vai te chamar.');
   assert.equal(mensagemFinal(cfg, 3, 'Ana', ''), 'Obrigada, Ana! Um corretor da nossa equipe vai te chamar.');
   assert.equal(mensagemFinal(cfg, 0, 'Ana', 'Dá para seguir.'), 'Obrigada, Ana!');
+  assert.equal(mensagemFinal({ ...cfg, mensagem_fora_regiao: 'Não atendemos aí, {nome}.' }, 0, 'Ana', '', null, new Date(), 'fora'), 'Não atendemos aí, Ana.');
+  assert.equal(mensagemFinal({ ...cfg, mensagem_fora_regiao: 'Não atendemos aí.' }, 0, 'Ana', '', null, new Date(), 'rm'), 'Obrigada, Ana!');
+  assert.match(instrucoes(CFG, []), /sem perguntar se aceitaria Curitiba/);
   assert.match(situacao({ etapa: 'desqualificado' }, null), /nenhum corretor vai chamar/);
   assert.doesNotMatch(semPromessa('desqualificado', 'Já anotei. Um corretor da Zelony vai te chamar.'), /corretor/);
   assert.equal(semPromessa('desqualificado', 'Obrigada, Ana!'), 'Obrigada, Ana!');
@@ -178,7 +181,8 @@ test('tela e servidor editam os mesmos ajustes, e o banco tem todos eles', () =>
   const valida = servidor.slice(servidor.indexOf('const CRM_IA_TEXTOS'), servidor.indexOf('async function crmIaConfigSalvar'));
   const tabela = ler('supabase/migrations/20261222120000_ia_atendimento.sql').split('create table if not exists public.crm_roletas')[0]
     + ler('supabase/migrations/20261223200000_ia_conversa_calibrada.sql').replace(/add column if not exists /g, '')
-    + ler('supabase/migrations/20261223233000_ia_roteiro_e_regras.sql').replace(/add column if not exists /g, '');
+    + ler('supabase/migrations/20261223233000_ia_roteiro_e_regras.sql').replace(/add column if not exists /g, '')
+    + ler('supabase/migrations/20261223235900_ia_fora_da_regiao.sql').replace(/add column if not exists /g, '');
   for (const k of tela) {
     assert.ok(lidos.includes(k), 'lido: ' + k);
     assert.ok(valida.includes(`"${k}"`), 'validado: ' + k);
