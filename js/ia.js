@@ -28,11 +28,12 @@ const ZIA_MODELOS = [
   ['claude-haiku-5-5', 'Haiku 5.5 (mais barato)']
 ];
 const ZIA_ESFORCOS = [['low', 'Esforço baixo'], ['medium', 'Esforço médio'], ['high', 'Esforço alto']];
-const ZIA_MENU = [['quem', 'user', 'Quem é a IA'], ['sabe', 'book', 'O que ela sabe'], ['perguntas', 'chat', 'Perguntas e retomada'], ['mensagens', 'note', 'Mensagens prontas'], ['horario', 'clock', 'Horário e número']];
+const ZIA_MENU = [['quem', 'user', 'Quem é a IA'], ['atende', 'inbox', 'Quando atender'], ['sabe', 'book', 'O que ela sabe'], ['perguntas', 'chat', 'Perguntas e retomada'], ['mensagens', 'note', 'Mensagens prontas'], ['horario', 'clock', 'Horário e número']];
 // Tudo o que se edita em Ajustes (e que "Voltar à versão anterior" traz de volta).
 const ZIA_CFG = ['modelo', 'esforco', 'personalidade', 'objetivo', 'pode_prometer', 'nao_pode', 'conhecimento', 'duvidas', 'pergunta_renda', 'pergunta_regiao', 'pergunta_nome',
   'retomar', 'retomar_min', 'retomar_adaptar', 'retomada_renda', 'retomada_regiao', 'retomada_nome', 'primeira_mensagem', 'mensagem_retorno', 'mensagem_qualificado', 'mensagem_desqualificado',
-  'hora_ini', 'hora_fim', 'tentativas', 'por_hora', 'pausar_pedido'];
+  'hora_ini', 'hora_fim', 'tentativas', 'por_hora', 'pausar_pedido',
+  'atende_anuncio', 'atende_formulario', 'atende_organico', 'frases_anuncio', 'pula_cliente', 'pula_corretor', 'pula_equipe', 'pula_assunto', 'mensagem_assunto'];
 const ZIA_MIDIA = { imagem: 'Foto', documento: 'Documento', audio: 'Áudio', video: 'Vídeo', figurinha: 'Figurinha', outro: 'Mensagem que não abre aqui' };
 const ZIA_POR_COLUNA = 30;
 
@@ -766,7 +767,7 @@ function ziaAjustesHtml(agora) {
   const c = zia.cfg, conectado = g.wa_status === 'conectado';
   const campo = (k, max, linhas) => `<textarea id="zia-c-${k}" class="crm-in" rows="${linhas}" maxlength="${max}" oninput="ziaCfgSet('${k}',this.value)">${crmEsc(c[k])}</textarea>`;
   const area = (k, rot, max, linhas = 3) => `<div class="crm-fld"><label for="zia-c-${k}">${rot}</label>${campo(k, max, linhas)}</div>`;
-  const rg = (t, f, campo) => `<div class="zia-rg"><div><b>${t}</b><p>${f}</p></div>${campo}</div>`;
+  const rg = (t, f, campo, cls = '') => `<div class="zia-rg ${cls}"><div><b>${t}</b><p>${f}</p></div>${campo}</div>`;
   const op = (l, v) => l.map(([k, n]) => `<option value="${k}" ${String(k) === String(v) ? 'selected' : ''}>${n}</option>`).join('');
   const sel = (k, rot, l) => `<select id="zia-c-${k}" class="crm-in" aria-label="${rot}" onchange="ziaCfgSet('${k}',this.value)">${op(l, c[k])}</select>`;
   const cab = (t, f, lado = '') => `<div class="crm-between nw"><div><div class="crm-cfg-t">${t}</div>${f ? `<div class="muted sm" style="margin-top:3px">${f}</div>` : ''}</div>${lado}</div>`;
@@ -794,15 +795,32 @@ function ziaAjustesHtml(agora) {
 
   const mensagens = () => bx('Mensagens prontas', '{nome} vira o primeiro nome do lead e {corretor}, o de quem a roleta escolheu.', area('primeira_mensagem', 'Primeira mensagem, para quem veio do formulário', 1000) + area('mensagem_retorno', 'Nova tentativa, para quem nunca respondeu', 1000) + area('mensagem_qualificado', 'Quando o lead é qualificado', 1000) + area('mensagem_desqualificado', 'Quando o lead não se encaixa', 1000));
 
+  const tg = (k, t, f) => rg(t, f, ziaTgHtml(c[k], `ziaCfgTg('${k}')`, t), 'nw');
+  const sempre = '<span class="zia-chip ok gd">Sempre</span>';
+  const atende = () => bx('Quem a IA atende', 'Quem fica de fora aparece em Conversas, em Pausadas. Ali você responde ou passa para a IA.', '<div>'
+      + tg('atende_anuncio', 'Anúncio da Meta que abre o WhatsApp', 'A pessoa clicou no anúncio e mandou mensagem.')
+      + tg('atende_formulario', 'Formulário da Meta', 'A IA chama a pessoa no WhatsApp. Começa a valer quando o formulário for ligado em Marketing.')
+      + tg('atende_organico', 'Contato orgânico', 'Quem achou o número por conta própria: indicação, placa, Instagram ou site.') + '</div>')
+    + bx('<label for="zia-c-frases_anuncio">Mensagens que contam como anúncio</label>', 'O WhatsApp nem sempre avisa que a pessoa veio de um anúncio. Escreva aqui a mensagem que já vem pronta em cada anúncio, uma por linha: quem chegar com ela é atendido.', campo('frases_anuncio', 2000, 3), `<span class="zia-ct" id="zia-ct-frases_anuncio" data-max="2000">${ziaConta(c.frases_anuncio, 2000)}</span>`)
+    + bx('Quem ela deixa para a equipe', 'Vale mesmo que a pessoa tenha vindo de um anúncio.', '<div>'
+      + tg('pula_cliente', 'Já é cliente', 'O telefone está em uma venda.')
+      + tg('pula_corretor', 'Já tem corretor no CRM', 'O lead está em andamento com alguém da equipe.')
+      + tg('pula_equipe', 'É alguém da Zelony', 'O telefone é de um usuário do sistema.')
+      + tg('pula_assunto', 'O assunto não é compra de imóvel', 'Vaga, boleto, fornecedor ou pós-venda. Ela manda a mensagem abaixo e para.') + '</div>'
+      + (c.pula_assunto ? area('mensagem_assunto', 'Mensagem quando o assunto é outro', 500, 2) : ''))
+    + bx('Quando ela para', 'Depois de parar, só volta se alguém devolver a conversa.', '<div>'
+      + rg('Alguém da equipe respondeu', 'Vale para o celular e para o sistema.', sempre, 'nw')
+      + tg('pausar_pedido', 'O lead pediu para falar com uma pessoa', 'A conversa fica marcada como pausada.')
+      + rg('O lead foi para a roleta', 'Ela não faz mais perguntas. Só tira uma dúvida curta e lembra que o corretor vai chamar.', sempre, 'nw') + '</div>');
+
   const horario = () => `<div class="zia-bx crm-between"><div class="crm-row nw"><span class="crm-itic" style="width:42px;height:42px">${crmIcone('wa')}</span><div><div class="crm-cfg-t">Número da IA${g.wa_numero ? ': ' + crmEsc(crmTelefoneFmt(String(g.wa_numero).replace(/^55/, ''))) : ''}</div><div class="muted sm" style="margin-top:3px">${conectado ? 'Conectado pelo QR Code. É o número que deve aparecer nos anúncios.' : 'Use um número separado, só para a IA.'}</div></div></div>
       <div class="crm-row"><span class="zia-chip gd ${conectado ? 'ok' : ''}">${conectado ? 'Conectado' : 'Desconectado'}</span>${conectado ? `<button class="crm-btn sm ${zia.confirma === 'numero' ? 'red' : ''}" onclick="ziaWaDesconectar()" ${zia.salvando ? 'disabled' : ''}>${zia.confirma === 'numero' ? 'Desconectar mesmo?' : 'Desconectar'}</button>` : `<button class="crm-btn sm gold" onclick="ziaWaConectar()">${crmIcone('wa')}Conectar número</button>`}</div></div>`
     + bx('Horário e tentativas', 'Quem chama no WhatsApp é atendido a qualquer hora.', '<div>' + rg('Horário de atendimento', 'Para chamar leads de formulário e retomar quem parou.', `<div class="crm-row"><input type="time" id="zia-c-ini" class="crm-in" aria-label="Início" value="${crmEsc(c.hora_ini)}" onchange="ziaCfgSet('hora_ini',this.value)"><span class="muted">às</span><input type="time" id="zia-c-fim" class="crm-in" aria-label="Fim" value="${crmEsc(c.hora_fim)}" onchange="ziaCfgSet('hora_fim',this.value)"></div>`)
       + rg('Tentativas sem resposta', 'Depois da última, o lead fica em Sem resposta.', sel('tentativas', 'Tentativas', [1, 2, 3, 4, 5].map(n => [n, n === 1 ? '1 tentativa' : n + ' tentativas'])))
-      + rg('Ritmo de novos contatos', 'Ajuda a evitar bloqueio do número pelo WhatsApp.', sel('por_hora', 'Ritmo', [...new Set([5, 10, 20, 30, 40, 60, Number(c.por_hora)])].sort((a, b) => a - b).map(n => [n, `Até ${n} por hora`]))) + '</div>')
-    + bx('Quando uma pessoa responde', 'Vale para o celular e para o sistema.', '<div>' + rg('Pausar a IA na hora', 'Uma mensagem da equipe na conversa já para a IA, até alguém devolver.', '<span class="zia-chip ok gd">Sempre</span>') + rg('Lead pede para falar com uma pessoa', 'A IA para de perguntar e a conversa fica marcada como pausada.', ziaTgHtml(c.pausar_pedido, "ziaCfgTg('pausar_pedido')", 'Pausar quando o lead pede uma pessoa')) + '</div>');
+      + rg('Ritmo de novos contatos', 'Ajuda a evitar bloqueio do número pelo WhatsApp.', sel('por_hora', 'Ritmo', [...new Set([5, 10, 20, 30, 40, 60, Number(c.por_hora)])].sort((a, b) => a - b).map(n => [n, `Até ${n} por hora`]))) + '</div>');
 
   return `${avisos}<div class="zia-cf"><div class="zia-sn" role="tablist">${ZIA_MENU.map(([k, i, n]) => `<button role="tab" aria-selected="${zia.cfgAba === k}" class="${zia.cfgAba === k ? 'on' : ''}" onclick="ziaCfgAba('${k}')">${crmIcone(i)}<span>${n}</span></button>`).join('')}</div>
-    <div class="zia-cc">${{ quem, sabe, perguntas, mensagens, horario }[zia.cfgAba]()}<button class="crm-btn zia-so-cel" style="justify-content:center;padding:12px" onclick="ziaTesteAbrir(true)">${crmIcone('chat')}Testar a IA</button></div>${ziaTesteHtml()}</div>`;
+    <div class="zia-cc">${{ quem, atende, sabe, perguntas, mensagens, horario }[zia.cfgAba]()}<button class="crm-btn zia-so-cel" style="justify-content:center;padding:12px" onclick="ziaTesteAbrir(true)">${crmIcone('chat')}Testar a IA</button></div>${ziaTesteHtml()}</div>`;
 }
 
 function ziaNovoHtml() {

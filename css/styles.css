@@ -9761,7 +9761,7 @@ button.zia-chip{cursor:pointer;}button.zia-chip.on{box-shadow:0 0 0 2px var(--c-
 .zia-cc{display:flex;flex-direction:column;gap:14px;min-width:0;}
 .zia-cc .zia-bx{display:flex;flex-direction:column;gap:12px;}.zia-cc .zia-bx.crm-between{flex-direction:row;}
 .zia-cc textarea.crm-in{line-height:1.55;font-size:13px;min-height:72px;width:100%;flex:1 0 auto;}
-.zia-cc .crm-between.nw{align-items:flex-start;}.zia-cc .crm-between.nw .crm-btn{flex:none;}
+.zia-cc .crm-between.nw{align-items:flex-start;flex-wrap:nowrap;}.zia-cc .crm-between.nw .crm-btn{flex:none;}
 .zia-chip[hidden]{display:none;}
 #mod-ia .crm-cfg-t label{font:inherit;color:inherit;letter-spacing:normal;text-transform:none;margin:0;}
 .zia-ct{font-size:11.5px;color:var(--tm);white-space:nowrap;}
@@ -9814,7 +9814,7 @@ button.zia-chip{cursor:pointer;}button.zia-chip.on{box-shadow:0 0 0 2px var(--c-
   .zia-volta{display:inline-flex !important;}.zia-so-pc{display:none !important;}
   .zia-dw-b,.zia-dw-f,.zia-dw-h{padding-left:16px;padding-right:16px;}
   .zia-hr,.zia-hr+.zia-lns{margin-left:0;}
-  .zia-rg{flex-wrap:wrap;gap:10px;}
+  .zia-rg{flex-wrap:wrap;gap:10px;}.zia-rg.nw{flex-wrap:nowrap;gap:16px;}.zia-rg.nw>:last-child{flex:none;}
 }
 @media (min-width:921px){.zia-so-cel{display:none !important;}}
 html[data-theme="light"] .zia-ms{background:#F6F2EA;}
