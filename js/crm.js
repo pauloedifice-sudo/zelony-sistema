@@ -90,7 +90,7 @@ const CRM_ICONES = {
 };
 
 function crmDadosVazios() {
-  return { agora: '', eu: { id: 0, nome: '', gestor: false, config: false }, etapas: [], motivos: [], corretores: [], leads: [], regra: null };
+  return { agora: '', eu: { id: 0, nome: '', gestor: false, config: false }, etapas: [], motivos: [], corretores: [], leads: [], regra: null, naRoleta: new Set(), aoVencer: null };
 }
 
 function crmEsc(v) {
@@ -456,7 +456,10 @@ async function crmCarregar(opcoes = {}) {
       motivos: Array.isArray(data.motivos) ? data.motivos : [],
       corretores: Array.isArray(data.corretores) ? data.corretores : [],
       leads: Array.isArray(data.leads) ? data.leads : [],
-      regra: data.regra || null
+      regra: data.regra || null,
+      naRoleta: new Set((Array.isArray(data.na_roleta) ? data.na_roleta : []).map(Number)),
+      // Regras de "ao expirar" e roletas (só para quem configura; null antes do SQL).
+      aoVencer: data.ao_vencer && Array.isArray(data.ao_vencer.roletas) ? data.ao_vencer : null
     };
     crmPodeConfigurar = !!crmDados.eu.config;
     crmAtualizarMenu();
@@ -1416,7 +1419,7 @@ function crmCartaoHtml(it, agora) {
   const warn = !late && s.semAcao && it.etapa.tipo === 'andamento';
   return `<div class="crm-card ${late ? 'late' : ''} ${warn ? 'warn' : ''}" draggable="true" ondragstart="crmDragStart(event,${l.id})" onclick="crmAbrirLead(${l.id})">
     <div class="crm-card-t">${crmDados.regra ? crmNotaHtml(l.nota, true) : ''}<span class="crm-nm">${crmEsc(l.nome)}</span><span class="crm-src ${/meta/i.test(l.origem || '') ? 'meta' : ''}">${crmEsc(l.campanha ? l.origem + ' · ' + l.campanha : l.origem)}</span></div>
-    ${it.etapa.tipo === 'andamento' ? `<div class="crm-na">${crmIcone(crmIconeAcao(l, s))}<span>${crmEsc(crmFraseAcao(l, s, agora))}</span></div>` : ''}
+    ${it.etapa.tipo !== 'andamento' ? '' : crmDados.naRoleta && crmDados.naRoleta.has(Number(l.id)) ? `<div class="crm-na roleta">${crmIcone('refresh')}<span>Na roleta · esperando outro corretor</span></div>` : `<div class="crm-na">${crmIcone(crmIconeAcao(l, s))}<span>${crmEsc(crmFraseAcao(l, s, agora))}</span></div>`}
     <div class="crm-ft"><span class="crm-av" title="${crmEsc(crmNomeCorretor(l.corretor_id))}">${crmEsc(crmIniciais(crmNomeCorretor(l.corretor_id)))}</span><span>${crmEsc(crmTempo(Math.max(0, Math.floor((agora - crmMs(l.etapa_desde)) / 60000))))} na etapa</span><span class="crm-sp"></span>${l.telefone ? `<a class="crm-wa" href="${crmLinkWhats(l.telefone)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="WhatsApp">${crmIcone('wa')}</a>` : ''}</div>
   </div>`;
 }
@@ -1585,8 +1588,11 @@ function crmCfgIniciar() {
     etapas: crmDados.etapas.slice().sort((a, b) => a.ordem - b.ordem).map(e => {
       const min = Number(e.expira_minutos) || 0;
       const un = min && min % 1440 === 0 ? 'd' : min && min % 60 === 0 ? 'h' : 'min';
-      return { id: e.id, nome: e.nome, cor: e.cor, tipo: e.tipo, expira_regra: e.expira_regra, qtd: min ? min / CRM_UNIDADES[un] : 24, un, ativa: e.ativa !== false, eraAtiva: e.ativa !== false };
+      return { id: e.id, nome: e.nome, cor: e.cor, tipo: e.tipo, expira_regra: e.expira_regra, qtd: min ? min / CRM_UNIDADES[un] : 24, un, ativa: e.ativa !== false, eraAtiva: e.ativa !== false,
+        ao_vencer: e.ao_vencer === 'roleta' ? 'roleta' : 'marcar', ao_vencer_roleta_id: e.ao_vencer_roleta_id || null, ao_vencer_etapa_id: e.ao_vencer_etapa_id || null, ao_vencer_horario: e.ao_vencer_horario || null };
     }),
+    aoVencer: crmDados.aoVencer ? Object.assign({ excluir_dono: true, max_voltas: 3, apos_limite: 'descartar', motivo_id: null }, crmDados.aoVencer.regras || {}) : null,
+    acoes: null,   // etapa com a janela "Ações" aberta: { i, ...rascunho }
     motivos: crmDados.motivos.filter(m => m.ativo !== false).map(m => ({ id: m.id, nome: m.nome })),
     regra: crmDados.regra ? { alta: crmRendaFmt(crmDados.regra.renda_alta), minima: crmRendaFmt(crmDados.regra.renda_minima), cidades: (crmDados.regra.cidades_rm || []).join(', ') } : null,
     regraAlterada: false,
@@ -1607,6 +1613,10 @@ function crmCfgLerCampos() {
   });
   crmCfg.motivos.forEach((m, i) => { const el = crmEl('crm-c-mot-' + i); if (el) m.nome = el.value; });
   if (crmCfg.regra) for (const k of ['alta', 'minima', 'cidades']) { const el = crmEl('crm-c-regra-' + k); if (el) crmCfg.regra[k] = el.value; }
+  if (crmCfg.aoVencer) {
+    const v = crmEl('crm-c-av-voltas'); if (v) crmCfg.aoVencer.max_voltas = v.value;
+    const m = crmEl('crm-c-av-motivo'); if (m) crmCfg.aoVencer.motivo_id = m.value ? Number(m.value) : null;
+  }
 }
 
 function crmCfgSet(i, campo, valor) {
@@ -1661,7 +1671,8 @@ function crmCfgContarLeads(id) {
 
 async function crmCfgSalvar() {
   crmCfgLerCampos();
-  const etapas = crmCfg.etapas.map(e => ({ id: e.id, nome: e.nome, cor: e.cor, tipo: e.tipo, expira_regra: e.expira_regra, expira_minutos: e.expira_regra === 'nao_expira' ? null : Math.round(Number(e.qtd) * CRM_UNIDADES[e.un]), ativa: e.ativa }));
+  const etapas = crmCfg.etapas.map(e => ({ id: e.id, nome: e.nome, cor: e.cor, tipo: e.tipo, expira_regra: e.expira_regra, expira_minutos: e.expira_regra === 'nao_expira' ? null : Math.round(Number(e.qtd) * CRM_UNIDADES[e.un]), ativa: e.ativa,
+    ao_vencer: e.ao_vencer, ao_vencer_roleta_id: e.ao_vencer_roleta_id, ao_vencer_etapa_id: e.ao_vencer_etapa_id, ao_vencer_horario: e.ao_vencer_horario }));
   const mover = {};
   crmCfg.etapas.forEach(e => { if (e.id && !e.ativa && e.eraAtiva && crmCfg.mover[e.id]) mover[e.id] = Number(crmCfg.mover[e.id]); });
   crmCfg.erro = '';
@@ -1676,7 +1687,13 @@ async function crmCfgSalvar() {
     crmCfg.regraAlterada = false;
     if (!crmCfg.alterado) { crmCfg = null; renderConfiguracoes(); return; }
   }
-  const ok = await crmExecutar('crm_config_salvar', { etapas, motivos: crmCfg.motivos, mover }, {
+  const extra = {};
+  if (crmCfg.aoVencer) {
+    const voltas = Number(crmCfg.aoVencer.max_voltas);
+    if (!(Number.isInteger(voltas) && voltas >= 0 && voltas <= 20)) { crmCfg.erro = 'Número de voltas na roleta: de 0 a 20 (0 = sem limite).'; renderConfiguracoes(); return; }
+    extra.ao_vencer_regras = { excluir_dono: crmCfg.aoVencer.excluir_dono !== false, max_voltas: voltas, apos_limite: crmCfg.aoVencer.apos_limite, motivo_id: crmCfg.aoVencer.motivo_id };
+  }
+  const ok = await crmExecutar('crm_config_salvar', Object.assign({ etapas, motivos: crmCfg.motivos, mover }, extra), {
     ok: 'Configuração salva.', historico: false,
     erro: (erro, msg) => { crmCfg.erro = msg; renderConfiguracoes(); }
   });
@@ -1715,6 +1732,139 @@ function crmCfgQualHtml(c) {
       <div class="crm-note">${crmIcone('alert')}<div>O lead desqualificado vai para Descartados${nomes ? ' com o motivo ' + nomes : ''}. Dá para reativar depois. Notas 1, 2 e 3 contam como qualificado no Marketing.</div></div></div>`;
 }
 
+// ---------- Ao expirar: o que acontece com o lead vencido em cada etapa ----------
+const CRM_DIAS_SEMANA = [[1, 'Seg'], [2, 'Ter'], [3, 'Qua'], [4, 'Qui'], [5, 'Sex'], [6, 'Sáb'], [7, 'Dom']];
+
+function crmCfgPrazo(e) {
+  const q = Number(e.qtd);
+  return q + ' ' + ({ min: 'min', h: q === 1 ? 'hora' : 'horas', d: q === 1 ? 'dia' : 'dias' }[e.un] || '');
+}
+
+function crmCfgPodeAoVencer(e) { return e.tipo === 'andamento' && e.expira_regra !== 'nao_expira'; }
+
+function crmCfgRoletaNome(id) {
+  const rs = (crmDados.aoVencer && crmDados.aoVencer.roletas) || [];
+  const r = id ? rs.find(x => Number(x.id) === Number(id)) : rs.find(x => x.padrao);
+  return r ? r.nome : 'Roleta padrão';
+}
+
+// Texto curto da ação, para a linha da etapa e para o resumo.
+function crmCfgAoVencerResumo(e) {
+  if (!crmCfgPodeAoVencer(e)) return '';
+  if (e.ao_vencer !== 'roleta') return 'Só marca como expirado';
+  const destino = e.ao_vencer_etapa_id && crmCfg.etapas.find(x => Number(x.id) === Number(e.ao_vencer_etapa_id));
+  return crmCfgRoletaNome(e.ao_vencer_roleta_id) + (destino && Number(destino.id) !== Number(e.id) ? ' → ' + destino.nome : '');
+}
+
+function crmCfgAcoesAbrir(i) {
+  crmCfgLerCampos();
+  const e = crmCfg.etapas[i];
+  if (!e || !crmCfgPodeAoVencer(e)) return;
+  const h = e.ao_vencer_horario;
+  crmCfg.acoes = { i, ao_vencer: e.ao_vencer, roleta: e.ao_vencer_roleta_id || '', etapa: e.ao_vencer_etapa_id || '', horario: !!h,
+    dias: h ? h.dias.slice() : [1, 2, 3, 4, 5], ini: h ? h.ini : '08:00', fim: h ? h.fim : '20:00', erro: '' };
+  renderConfiguracoes();
+}
+
+function crmCfgAcoesFechar() { crmCfg.acoes = null; renderConfiguracoes(); }
+function crmCfgAcoesFundo(ev) { if (ev && ev.target === ev.currentTarget) crmCfgAcoesFechar(); }
+
+function crmCfgAcoesLer() {
+  const a = crmCfg.acoes;
+  const v = id => { const el = crmEl(id); return el ? el.value : null; };
+  for (const [campo, id] of [['ao_vencer', 'crm-av-acao'], ['roleta', 'crm-av-roleta'], ['etapa', 'crm-av-etapa'], ['ini', 'crm-av-ini'], ['fim', 'crm-av-fim']]) {
+    const x = v(id); if (x !== null) a[campo] = x;
+  }
+}
+
+function crmCfgAcoesSet(campo, valor) {
+  crmCfgAcoesLer();
+  const a = crmCfg.acoes;
+  if (campo === 'dia') a.dias = a.dias.includes(valor) ? a.dias.filter(d => d !== valor) : a.dias.concat(valor).sort();
+  else if (campo === 'horario') a.horario = !a.horario;
+  else a[campo] = valor;
+  renderConfiguracoes();
+}
+
+function crmCfgAcoesSalvar() {
+  crmCfgAcoesLer();
+  const a = crmCfg.acoes, e = crmCfg.etapas[a.i];
+  if (a.ao_vencer === 'roleta' && a.horario) {
+    if (!a.dias.length) { a.erro = 'Escolha ao menos um dia.'; renderConfiguracoes(); return; }
+    if (!(a.ini && a.fim && a.ini < a.fim)) { a.erro = 'O horário de início precisa ser antes do fim.'; renderConfiguracoes(); return; }
+  }
+  e.ao_vencer = a.ao_vencer === 'roleta' ? 'roleta' : 'marcar';
+  e.ao_vencer_roleta_id = e.ao_vencer === 'roleta' && a.roleta ? Number(a.roleta) : null;
+  e.ao_vencer_etapa_id = e.ao_vencer === 'roleta' && a.etapa ? Number(a.etapa) : null;
+  e.ao_vencer_horario = e.ao_vencer === 'roleta' && a.horario ? { dias: a.dias.slice(), ini: a.ini, fim: a.fim } : null;
+  crmCfg.acoes = null;
+  crmCfg.alterado = true;
+  crmCfgSalvar();
+}
+
+function crmCfgAcoesHtml(c) {
+  const a = c.acoes, e = c.etapas[a.i];
+  const roleta = a.ao_vencer === 'roleta';
+  const roletas = (crmDados.aoVencer && crmDados.aoVencer.roletas) || [];
+  const destinos = c.etapas.filter(x => x.id && x.ativa && x.tipo === 'andamento');
+  const sel = (ok) => ok ? 'selected' : '';
+  const dis = roleta ? '' : 'disabled';
+  const tempo = e.expira_regra === 'apos_acao' ? crmCfgPrazo(e) + ' depois da data da ação' : crmCfgPrazo(e) + ' sem atualização';
+  return `<div class="crm-modal-bg" onclick="crmCfgAcoesFundo(event)"><div class="crm-modal crm-av-modal" style="max-width:820px" role="dialog" aria-label="Ações ao expirar">
+    <div class="crm-between"><div><div class="crm-h1 sm">Ações</div><div class="muted sm">${crmEsc(e.nome)} · expira com ${crmEsc(tempo)}</div></div><button type="button" class="crm-ibtn" onclick="crmCfgAcoesFechar()" title="Fechar">${crmIcone('x')}</button></div>
+    <div class="crm-av-txt">Quando um lead expirar nesta etapa, o sistema faz sozinho o que estiver escolhido aqui.</div>
+    ${a.erro ? `<div class="crm-aviso">${crmIcone('alert')}<div>${crmEsc(a.erro)}</div></div>` : ''}
+    <div class="crm-av-g">
+      <div class="crm-fld"><label for="crm-av-acao">Ação ao expirar</label><select id="crm-av-acao" class="crm-in" onchange="crmCfgAcoesSet('ao_vencer',this.value)"><option value="marcar" ${sel(!roleta)}>Só marcar como expirado</option><option value="roleta" ${sel(roleta)}>Mover para roleta</option></select></div>
+      <div class="crm-fld"><label for="crm-av-roleta">Roleta</label><select id="crm-av-roleta" class="crm-in" ${dis}>${roletas.length ? roletas.map(r => `<option value="${r.padrao ? '' : r.id}" ${sel(r.padrao ? !a.roleta : String(a.roleta) === String(r.id))}>${crmEsc(r.nome)}${r.padrao ? ' (padrão)' : ''}${r.ativa === false ? ' · pausada' : ''}</option>`).join('') : '<option value="">Roleta padrão</option>'}</select></div>
+      <div class="crm-fld"><label for="crm-av-etapa">Etapa do funil <span class="muted">(opcional)</span></label><select id="crm-av-etapa" class="crm-in" ${dis}><option value="">Continuar na etapa</option>${destinos.filter(x => Number(x.id) !== Number(e.id)).map(x => `<option value="${x.id}" ${sel(String(a.etapa) === String(x.id))}>${crmEsc(x.nome)}</option>`).join('')}</select></div>
+    </div>
+    <div class="crm-av-info">${roleta
+      ? `O lead sai do corretor que deixou expirar e vai para quem está há mais tempo sem receber nessa roleta, no horário em que ela está aberta. Se o corretor atender enquanto o lead espera, ele continua com o lead. ${c.aoVencer ? (c.aoVencer.excluir_dono !== false ? 'Ele não volta para o mesmo corretor, a não ser que seja o único disponível.' : '') : ''}`
+      : 'O lead fica com o mesmo corretor e só aparece em vermelho como expirado, como funciona hoje.'}</div>
+    <div class="crm-av-hr ${roleta ? '' : 'off'}">
+      <label class="crm-av-chk"><input type="checkbox" ${a.horario ? 'checked' : ''} ${dis} onchange="crmCfgAcoesSet('horario')"><span><b>Horário para a ação ao expirar</b><small class="muted">Definir dias e horários em que a ação pode acontecer. Fora deles, o lead espera.</small></span></label>
+      ${roleta && a.horario ? `<div class="crm-av-dias">${CRM_DIAS_SEMANA.map(([n, t]) => `<button type="button" class="crm-chip ${a.dias.includes(n) ? 'gold' : ''}" onclick="crmCfgAcoesSet('dia',${n})">${t}</button>`).join('')}
+        <span class="crm-av-de">das <input id="crm-av-ini" type="time" class="crm-in" value="${crmEsc(a.ini)}"> às <input id="crm-av-fim" type="time" class="crm-in" value="${crmEsc(a.fim)}"></span></div>` : ''}
+    </div>
+    <div class="crm-row end"><button type="button" class="crm-btn" onclick="crmCfgAcoesFechar()">Cancelar</button><button type="button" class="crm-btn gold" onclick="crmCfgAcoesSalvar()" ${crmSalvando ? 'disabled' : ''}>${crmIcone('check')}Salvar</button></div>
+  </div></div>`;
+}
+
+function crmCfgAvSet(campo, valor) {
+  crmCfgLerCampos();
+  crmCfg.aoVencer[campo] = campo === 'excluir_dono' ? !crmCfg.aoVencer.excluir_dono : valor;
+  crmCfg.alterado = true;
+  renderConfiguracoes();
+}
+
+// Aba "Lead expirado": regras gerais + o que cada etapa faz.
+function crmCfgExpiradoHtml(c) {
+  if (!c.aoVencer) return `<div class="crm-card-cfg"><div class="pad"><div class="crm-cfg-t">Lead expirado</div><div class="muted sm" style="margin-top:6px">Falta rodar a atualização do banco para liberar esta parte.</div></div></div>`;
+  const r = c.aoVencer;
+  const motivos = crmDados.motivos.filter(m => m.ativo !== false);
+  const linhas = c.etapas.filter(e => e.ativa).map(e => {
+    const i = c.etapas.indexOf(e);
+    const pode = crmCfgPodeAoVencer(e);
+    const rol = pode && e.ao_vencer === 'roleta';
+    const tempo = e.expira_regra === 'nao_expira' ? 'Não expira' : crmCfgPrazo(e) + ' ' + CRM_REGRAS[e.expira_regra];
+    const hr = rol && e.ao_vencer_horario ? e.ao_vencer_horario.dias.map(d => CRM_DIAS_SEMANA[d - 1][1]).join(', ') + ' · ' + e.ao_vencer_horario.ini + ' às ' + e.ao_vencer_horario.fim : rol ? 'A qualquer hora' : '';
+    return `<tr><td><span class="crm-dot" style="background:${crmEsc(e.cor)}"></span>${crmEsc(e.nome)}</td><td class="muted">${crmEsc(e.tipo === 'andamento' ? tempo : e.tipo === 'ganho' ? 'Venda' : 'Descartados')}</td>
+      <td>${pode ? `<span class="crm-av-tag ${rol ? 'on' : ''}">${rol ? crmIcone('refresh') : ''}${crmEsc(crmCfgAoVencerResumo(e))}</span>${hr ? `<div class="muted sm">${crmEsc(hr)}</div>` : ''}` : '<span class="muted">—</span>'}</td>
+      <td>${pode ? `<button class="crm-btn sm" onclick="crmCfgAcoesAbrir(${i})">${crmIcone('gear')}Ações</button>` : ''}</td></tr>`;
+  }).join('');
+  return `<div class="crm-card-cfg"><div class="crm-between pad"><div><div class="crm-cfg-t">O que acontece quando o lead expira</div><div class="muted sm">O prazo de cada etapa fica em Etapas do funil. Aqui você escolhe a ação. O sistema confere de minuto em minuto.</div></div></div>
+      <table class="crm-tbl crm-av-t"><thead><tr><th>Etapa</th><th>Expira com</th><th>Ação ao expirar</th><th></th></tr></thead><tbody>${linhas}</tbody></table></div>
+    <div class="crm-card-cfg"><div class="pad"><div class="crm-cfg-t">Regras da roleta para lead expirado</div><div class="muted sm">Valem para todas as etapas que mandam para a roleta.</div></div>
+      <div class="crm-av-regras">
+        <label class="crm-av-chk"><button type="button" class="crm-tg ${r.excluir_dono !== false ? 'on' : ''}" onclick="crmCfgAvSet('excluir_dono')" aria-label="Não devolver ao mesmo corretor"></button><span><b>Não devolver ao corretor que deixou expirar</b><small class="muted">Se ele for o único disponível na roleta, recebe mesmo assim.</small></span></label>
+        <div class="crm-av-lin"><span>Cada lead pode passar pela roleta</span><input id="crm-c-av-voltas" class="crm-in" type="number" min="0" max="20" value="${crmEsc(r.max_voltas)}" oninput="crmCfg.alterado=true"><span>vezes seguidas sem atendimento <small class="muted">(0 = sem limite)</small></span></div>
+        <div class="crm-av-lin"><span>Depois disso,</span><select class="crm-in" onchange="crmCfgAvSet('apos_limite',this.value)"><option value="descartar" ${r.apos_limite !== 'manter' ? 'selected' : ''}>vai para Descartados</option><option value="manter" ${r.apos_limite === 'manter' ? 'selected' : ''}>fica com o último corretor</option></select>
+          ${r.apos_limite !== 'manter' ? `<span>com o motivo</span><select id="crm-c-av-motivo" class="crm-in" onchange="crmCfg.alterado=true">${motivos.map(m => `<option value="${m.id}" ${Number(r.motivo_id) === Number(m.id) ? 'selected' : ''}>${crmEsc(m.nome)}</option>`).join('')}</select>` : ''}</div>
+      </div>
+      <div class="crm-note">${crmIcone('alert')}<div>Se o corretor atender o lead (mudar etapa, anotar, marcar ação ou conversar), a contagem de voltas recomeça. Cada passagem fica no histórico do lead. As roletas e os corretores de cada uma ficam em IA > Roleta.</div></div></div>`;
+}
+
 function renderConfiguracoes() {
   const alvo = crmEl('configuracoes-content');
   if (!alvo) return;
@@ -1732,6 +1882,7 @@ function renderConfiguracoes() {
       <input id="crm-c-nome-${i}" class="crm-in" maxlength="60" value="${crmEsc(e.nome)}" oninput="crmCfg.alterado=true">
       <select class="crm-in ${e.tipo === 'ganho' ? 'grn' : e.tipo === 'perdido' ? 'red' : ''}" onchange="crmCfgSet(${i},'tipo',this.value)"><option value="andamento" ${e.tipo === 'andamento' ? 'selected' : ''}>Em andamento</option><option value="ganho" ${e.tipo === 'ganho' ? 'selected' : ''}>Ganho (venda)</option><option value="perdido" ${e.tipo === 'perdido' ? 'selected' : ''}>Perdido</option></select>
       <div class="crm-exp">${e.expira_regra === 'nao_expira' ? '' : `<input id="crm-c-qtd-${i}" class="crm-in" type="number" min="1" max="999" value="${crmEsc(e.qtd)}" oninput="crmCfg.alterado=true"><select class="crm-in" onchange="crmCfgSet(${i},'un',this.value)"><option value="min" ${e.un === 'min' ? 'selected' : ''}>min</option><option value="h" ${e.un === 'h' ? 'selected' : ''}>horas</option><option value="d" ${e.un === 'd' ? 'selected' : ''}>dias</option></select>`}<select class="crm-in" onchange="crmCfgSet(${i},'expira_regra',this.value)">${Object.entries(CRM_REGRAS).map(([k, v]) => `<option value="${k}" ${e.expira_regra === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+      ${c.aoVencer ? (crmCfgPodeAoVencer(e) && e.id ? `<button class="crm-av-btn ${e.ao_vencer === 'roleta' ? 'on' : ''}" onclick="crmCfgAcoesAbrir(${i})" title="Ações ao expirar">${crmIcone(e.ao_vencer === 'roleta' ? 'refresh' : 'gear')}<span>${e.ao_vencer === 'roleta' ? 'Roleta' : 'Ações'}</span></button>` : '<span class="muted">—</span>') : ''}
       <span class="muted">${e.id ? leads + (leads === 1 ? ' lead' : ' leads') : 'nova'}</span>
       ${e.id ? `<button class="crm-tg ${e.ativa ? 'on' : ''}" onclick="crmCfgSet(${i},'ativa')" title="${e.ativa ? 'Desativar' : 'Ativar'}"></button>` : `<button class="crm-ibtn" onclick="crmCfgRemoverNova(${i})" title="Remover">${crmIcone('x')}</button>`}
       ${sai && leads ? `<div class="crm-mover">${crmIcone('alert')}Os ${leads} leads desta etapa vão para <select id="crm-c-mover-${i}" class="crm-in">${ativasValidas.map(a => `<option value="${a.id}" ${String(c.mover[e.id]) === String(a.id) ? 'selected' : ''}>${crmEsc(a.nome)}</option>`).join('')}</select></div>` : ''}
@@ -1739,8 +1890,8 @@ function renderConfiguracoes() {
   }).join('');
   const prev = c.etapas.filter(e => e.ativa).map(e => `<span style="color:${crmEsc(e.cor)};background:${crmEsc(e.cor)}1f;border-color:${crmEsc(e.cor)}55">${crmEsc(e.nome)}</span>`).join('');
   const motivos = c.motivos.map((m, i) => `<div class="crm-mot"><input id="crm-c-mot-${i}" class="crm-in" maxlength="80" value="${crmEsc(m.nome)}" placeholder="Motivo" oninput="crmCfg.alterado=true"><button class="crm-ibtn" onclick="crmCfgMotivo('remover',${i})" title="Remover">${crmIcone('x')}</button></div>`).join('');
-  const etapasCard = `<div class="crm-card-cfg"><div class="crm-between pad"><div><div class="crm-cfg-t">Etapas do funil</div><div class="muted sm">Use as setas para mudar a ordem. O tipo diz ao relatório o que é venda e o que é perda, mesmo que vocês mudem os nomes.</div></div><button class="crm-btn sm" onclick="crmCfgNovaEtapa()">${crmIcone('plus')}Nova etapa</button></div>
-    <div class="crm-stg-row h"><span></span><span></span><span>Etapa</span><span>Tipo</span><span>Expira quando</span><span>Leads</span><span>Ativa</span></div>${linhas}
+  const etapasCard = `<div class="crm-card-cfg ${c.aoVencer ? 'crm-av-on' : ''}"><div class="crm-between pad"><div><div class="crm-cfg-t">Etapas do funil</div><div class="muted sm">Use as setas para mudar a ordem. O tipo diz ao relatório o que é venda e o que é perda, mesmo que vocês mudem os nomes.</div></div><button class="crm-btn sm" onclick="crmCfgNovaEtapa()">${crmIcone('plus')}Nova etapa</button></div>
+    <div class="crm-stg-row h"><span></span><span></span><span>Etapa</span><span>Tipo</span><span>Expira quando</span>${c.aoVencer ? '<span>Ao expirar</span>' : ''}<span>Leads</span><span>Ativa</span></div>${linhas}
     <div class="crm-note">${crmIcone('alert')}<div>Etapa com leads não é apagada, só desativada. Ao desativar, escolha para qual etapa os leads dela vão. Deixe uma etapa ativa do tipo Ganho e uma do tipo Perdido.</div></div>
     <div class="crm-prev"><span class="muted">Como fica o funil:</span>${prev}</div></div>`;
   const motivosCard = `<div class="crm-card-cfg"><div class="crm-between pad"><div><div class="crm-cfg-t">Motivos de descarte</div><div class="muted sm">O corretor escolhe um ao descartar o lead. Vira relatório na aba Descartados.</div></div><button class="crm-btn sm" onclick="crmCfgMotivo('novo')">${crmIcone('plus')}Novo motivo</button></div><div class="crm-mots">${motivos || '<div class="muted">Nenhum motivo.</div>'}</div></div>`;
@@ -1750,9 +1901,9 @@ function renderConfiguracoes() {
       <div class="crm-row"><button class="crm-btn" id="crm-c-desc" onclick="crmCfgDescartar()" ${c.alterado || c.regraAlterada ? '' : 'disabled'}>Descartar</button><button class="crm-btn gold" onclick="crmCfgSalvar()" ${crmSalvando ? 'disabled' : ''}>${crmIcone('check')}${crmSalvando ? 'Salvando…' : 'Salvar alterações'}</button></div></div>
     <div class="crm-tabs"><button class="on">${crmIcone('kan')}CRM</button></div>
     ${c.erro ? `<div class="crm-aviso">${crmIcone('alert')}<div>${crmEsc(c.erro)}</div></div>` : ''}
-    <div class="crm-cfgwrap"><div class="crm-cfgnav"><button class="${crmCfgSec === 'etapas' ? 'on' : ''}" onclick="crmCfgSetSec('etapas')">${crmIcone('kan')}Etapas do funil</button><button class="${crmCfgSec === 'motivos' ? 'on' : ''}" onclick="crmCfgSetSec('motivos')">${crmIcone('xc')}Motivos de descarte</button>${c.regra ? `<button class="${crmCfgSec === 'qualificacao' ? 'on' : ''}" onclick="crmCfgSetSec('qualificacao')">${crmIcone('check')}Qualificação</button>` : ''}<span class="soon">Lead expirado<small>em breve</small></span><span class="soon">Origens e campanhas<small>em breve</small></span><span class="soon">Etiquetas<small>em breve</small></span></div>
-      <div class="crm-cfgcol">${crmCfgSec === 'motivos' ? motivosCard : crmCfgSec === 'qualificacao' && qualCard ? qualCard : etapasCard}</div></div>
-  </div>`;
+    <div class="crm-cfgwrap"><div class="crm-cfgnav"><button class="${crmCfgSec === 'etapas' ? 'on' : ''}" onclick="crmCfgSetSec('etapas')">${crmIcone('kan')}Etapas do funil</button><button class="${crmCfgSec === 'motivos' ? 'on' : ''}" onclick="crmCfgSetSec('motivos')">${crmIcone('xc')}Motivos de descarte</button>${c.regra ? `<button class="${crmCfgSec === 'qualificacao' ? 'on' : ''}" onclick="crmCfgSetSec('qualificacao')">${crmIcone('check')}Qualificação</button>` : ''}${c.aoVencer ? `<button class="${crmCfgSec === 'expirado' ? 'on' : ''}" onclick="crmCfgSetSec('expirado')">${crmIcone('refresh')}Lead expirado</button>` : '<span class="soon">Lead expirado<small>em breve</small></span>'}<span class="soon">Origens e campanhas<small>em breve</small></span><span class="soon">Etiquetas<small>em breve</small></span></div>
+      <div class="crm-cfgcol">${crmCfgSec === 'motivos' ? motivosCard : crmCfgSec === 'qualificacao' && qualCard ? qualCard : crmCfgSec === 'expirado' ? crmCfgExpiradoHtml(c) : etapasCard}</div></div>
+  </div>${c.acoes ? crmCfgAcoesHtml(c) : ''}`;
 }
 
 if (typeof zRegisterModule === 'function') {
