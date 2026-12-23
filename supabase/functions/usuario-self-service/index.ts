@@ -2871,9 +2871,32 @@ async function crmLerPaginado(montar: (de: number, ate: number) => PromiseLike<{
 }
 
 async function crmEtapas(sb: CrmCtx["supabase"]) {
+  const r1 = await sb.from("crm_etapas").select("id,nome,cor,tipo,ordem,expira_regra,expira_minutos,ativa,ao_vencer,ao_vencer_roleta_id,ao_vencer_etapa_id,ao_vencer_horario").order("ordem").order("id");
+  if (!r1.error) return (r1.data || []) as Array<Record<string, unknown>>;
+  // Antes do SQL 20261223150000 as colunas de "ao vencer" não existem.
   const { data, error } = await sb.from("crm_etapas").select("id,nome,cor,tipo,ordem,expira_regra,expira_minutos,ativa").order("ordem").order("id");
   if (error) throw error;
   return (data || []) as Array<Record<string, unknown>>;
+}
+
+// Configurações > CRM: regras gerais do "ao vencer" e as roletas para escolher.
+// null quando o SQL ainda não rodou.
+async function crmAoVencerDados(sb: CrmCtx["supabase"]) {
+  const { data: regras, error } = await sb.from("crm_ao_vencer_config").select("excluir_dono,max_voltas,apos_limite,motivo_id").eq("id", 1).maybeSingle();
+  if (error) return null;
+  const { data: roletas, error: er } = await sb.from("crm_roletas").select("id,nome,padrao,ativa").order("padrao", { ascending: false }).order("nome");
+  if (er) return null;
+  return { regras, roletas: roletas || [] };
+}
+
+function crmHorarioAoVencer(v: unknown) {
+  if (!v || typeof v !== "object") return null;
+  const h = v as Record<string, unknown>;
+  const hora = (x: unknown) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(x)) ? String(x) : null;
+  const dias = Array.isArray(h.dias) ? [...new Set(h.dias.map(Number).filter((d) => d >= 1 && d <= 7))].sort() : [];
+  const ini = hora(h.ini), fim = hora(h.fim);
+  if (!dias.length || !ini || !fim || ini >= fim) return undefined;
+  return { dias, ini, fim };
 }
 
 async function crmLeadVisivel(ctx: CrmCtx, leadId: number) {
@@ -2888,6 +2911,13 @@ async function crmLeadVisivel(ctx: CrmCtx, leadId: number) {
 async function crmEvento(ctx: CrmCtx, leadId: number, tipo: string, texto: string | null) {
   const { error } = await ctx.supabase.from("crm_eventos").insert({ lead_id: leadId, usuario_id: ctx.eu, tipo, texto: texto ? texto.slice(0, CRM_NOTA_MAX) : null });
   if (error) throw error;
+}
+
+// Leads que venceram e estão esperando a roleta entregar a outro corretor.
+async function crmNaRoleta(sb: CrmCtx["supabase"]) {
+  const { data, error } = await sb.from("crm_roleta_entregas").select("lead_id").eq("status", "esperando").eq("origem", "vencido").limit(2000);
+  if (error) return [];
+  return (data || []).map((x: any) => Number(x.lead_id));
 }
 
 async function crmCarregar(req: Request) {
@@ -2919,6 +2949,8 @@ async function crmCarregar(req: Request) {
     agora: new Date().toISOString(),
     eu: { id: ctx.eu, nome: ctx.usuario.nome, gestor: ctx.gestor, config: ctx.config },
     etapas, motivos: motivos || [], corretores, leads, regra: await crmRegraNota(sb),
+    na_roleta: await crmNaRoleta(sb),
+    ao_vencer: ctx.config ? await crmAoVencerDados(sb) : null,
   });
 }
 
@@ -3959,8 +3991,28 @@ async function crmConfigSalvar(req: Request, body: Record<string, unknown>) {
       expira_regra: regra,
       expira_minutos: min,
       ativa: e.ativa !== false,
+      ao_vencer: e.ao_vencer === "roleta" ? "roleta" : "marcar",
+      ao_vencer_roleta_id: crmIdNum(e.ao_vencer_roleta_id) || null,
+      ao_vencer_etapa_id: crmIdNum(e.ao_vencer_etapa_id) || null,
+      ao_vencer_horario: crmHorarioAoVencer(e.ao_vencer_horario) as unknown,
     };
   });
+  if (etapas.some((e) => e.ao_vencer_horario === undefined)) return jsonResponse({ error: "Confira os dias e horários da ação ao vencer (início antes do fim e ao menos um dia)." }, { status: 400 });
+  const temAoVencer = atuais.some((a) => "ao_vencer" in a);
+  const extras = temAoVencer ? await crmAoVencerDados(sb) : null;
+  for (const e of etapas) {
+    // Só etapa em andamento que expira pode mandar para a roleta.
+    if (e.tipo !== "andamento" || e.expira_regra === "nao_expira") e.ao_vencer = "marcar";
+    if (e.ao_vencer_roleta_id && !extras?.roletas.some((r: any) => Number(r.id) === e.ao_vencer_roleta_id)) return jsonResponse({ error: "Roleta não encontrada." }, { status: 400 });
+    if (e.ao_vencer_etapa_id && !etapas.some((x) => x.id === e.ao_vencer_etapa_id && x.ativa && x.tipo === "andamento")) {
+      return jsonResponse({ error: `A etapa de destino de "${e.nome}" precisa ser uma etapa ativa em andamento.` }, { status: 400 });
+    }
+    if (e.ao_vencer === "marcar") { e.ao_vencer_roleta_id = null; e.ao_vencer_etapa_id = null; e.ao_vencer_horario = null; }
+  }
+  const semAoVencer = (e: Record<string, unknown>) => {
+    const { ao_vencer: _a, ao_vencer_roleta_id: _b, ao_vencer_etapa_id: _c, ao_vencer_horario: _d, ...resto } = e;
+    return resto;
+  };
   if (etapas.some((e) => !e.nome)) return jsonResponse({ error: "Toda etapa precisa de nome." }, { status: 400 });
   if (etapas.some((e) => e.expira_regra !== "nao_expira" && !(Number(e.expira_minutos) >= 5 && Number(e.expira_minutos) <= 525600))) {
     return jsonResponse({ error: "Tempo de expiração inválido (mínimo 5 minutos)." }, { status: 400 });
@@ -3984,7 +4036,8 @@ async function crmConfigSalvar(req: Request, body: Record<string, unknown>) {
   }
   const agora = new Date().toISOString();
   for (const e of etapas) {
-    const { id, ...campos } = e;
+    const { id, ...todos } = e;
+    const campos = temAoVencer ? todos : semAoVencer(todos);
     if (id) {
       const { error } = await sb.from("crm_etapas").update({ ...campos, atualizado_em: agora }).eq("id", id);
       if (error) throw error;
@@ -4028,6 +4081,23 @@ async function crmConfigSalvar(req: Request, body: Record<string, unknown>) {
       const { error } = await sb.from("crm_motivos_perda").update({ ativo: false }).in("id", sair);
       if (error) throw error;
     }
+  }
+  // Regras gerais do "ao vencer".
+  const rg = body.ao_vencer_regras as Record<string, unknown> | undefined;
+  if (rg && typeof rg === "object" && extras) {
+    const voltas = Math.round(Number(rg.max_voltas));
+    if (!(voltas >= 0 && voltas <= 20)) return jsonResponse({ error: "Número de voltas inválido (0 a 20)." }, { status: 400 });
+    const motivo = crmIdNum(rg.motivo_id) || null;
+    if (motivo) {
+      const { data: m, error: emv } = await sb.from("crm_motivos_perda").select("id").eq("id", motivo).eq("ativo", true).maybeSingle();
+      if (emv) throw emv;
+      if (!m) return jsonResponse({ error: "Motivo de descarte inválido." }, { status: 400 });
+    }
+    const { error } = await sb.from("crm_ao_vencer_config").upsert({
+      id: 1, excluir_dono: rg.excluir_dono !== false, max_voltas: voltas,
+      apos_limite: rg.apos_limite === "manter" ? "manter" : "descartar", motivo_id: motivo, atualizado_em: agora,
+    });
+    if (error) throw error;
   }
   return jsonResponse({ ok: true });
 }
