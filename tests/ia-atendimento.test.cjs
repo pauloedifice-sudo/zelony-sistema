@@ -147,6 +147,13 @@ test('fim das perguntas responde a dúvida do lead, e desqualificado não recebe
   assert.match(instrucoes(CFG, []), /Enquanto faltar alguma resposta, não diga que um corretor vai chamar/);
 });
 
+test('resposta de pergunta antiga não volta no fim da conversa', { skip: semTipos }, () => {
+  const { duvidaAtual } = funcao();
+  assert.equal(duvidaAtual([{ texto: 'qual a parcela?' }, { texto: 'não devo nada, nome limpo' }], 'O corretor simula.'), '');
+  assert.equal(duvidaAtual([{ texto: 'limpo. aceita FGTS' }], 'Dá para usar.'), 'Dá para usar.');
+  assert.equal(duvidaAtual([], 'x'), '');
+});
+
 test('retomada usa a primeira pergunta que falta', { skip: semTipos }, () => {
   const { perguntaPendente } = funcao();
   assert.equal([{}, { renda: 0 }, { renda: 1, regiao: 'rm' }, { renda: 1, regiao: 'rm', nome_situacao: 'sujo' }].map(perguntaPendente).join(), 'regiao,regiao,nome,');
