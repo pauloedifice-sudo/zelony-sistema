@@ -134,12 +134,15 @@ test('textos da tela entram nas instruções, sem tirar as regras fixas', { skip
 });
 
 test('fim das perguntas responde a dúvida do lead, e desqualificado não recebe promessa de corretor', { skip: semTipos }, () => {
-  const { mensagemFinal, situacao, instrucoes } = funcao();
+  const { mensagemFinal, semPromessa, situacao, instrucoes } = funcao();
   const cfg = { mensagem_qualificado: 'Obrigada, {nome}! {corretor} vai te chamar.', mensagem_desqualificado: 'Obrigada, {nome}!' };
   assert.equal(mensagemFinal(cfg, 1, 'jonas', 'Dá para seguir.', 'Yuri Lima'), 'Dá para seguir.\n\nObrigada, Jonas! Yuri vai te chamar.');
   assert.equal(mensagemFinal(cfg, 3, 'Ana', ''), 'Obrigada, Ana! Um corretor da nossa equipe vai te chamar.');
   assert.equal(mensagemFinal(cfg, 0, 'Ana', 'Dá para seguir.'), 'Obrigada, Ana!');
-  assert.match(situacao({ etapa: 'desqualificado' }, null), /não diga que um corretor vai chamar/);
+  assert.match(situacao({ etapa: 'desqualificado' }, null), /nenhum corretor vai chamar/);
+  assert.doesNotMatch(semPromessa('desqualificado', 'Já anotei. Um corretor da Zelony vai te chamar.'), /corretor/);
+  assert.equal(semPromessa('desqualificado', 'Obrigada, Ana!'), 'Obrigada, Ana!');
+  assert.equal(semPromessa('qualificacao', 'O corretor confirma.'), 'O corretor confirma.');
   assert.match(instrucoes(CFG, []), /Enquanto faltar alguma resposta, não diga que um corretor vai chamar/);
 });
 
