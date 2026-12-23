@@ -30,8 +30,8 @@ const ZIA_MODELOS = [
 const ZIA_ESFORCOS = [['low', 'Esforço baixo'], ['medium', 'Esforço médio'], ['high', 'Esforço alto']];
 const ZIA_MENU = [['quem', 'user', 'Quem é a IA'], ['sabe', 'book', 'O que ela sabe'], ['perguntas', 'chat', 'Perguntas e retomada'], ['mensagens', 'note', 'Mensagens prontas'], ['horario', 'clock', 'Horário e número']];
 // Tudo o que se edita em Ajustes (e que "Voltar à versão anterior" traz de volta).
-const ZIA_CFG = ['modelo', 'esforco', 'personalidade', 'objetivo', 'pode_prometer', 'nao_pode', 'conhecimento', 'duvidas', 'pergunta_regiao', 'pergunta_tipo', 'pergunta_renda', 'pergunta_nome',
-  'retomar', 'retomar_min', 'retomar_adaptar', 'retomada_regiao', 'retomada_tipo', 'retomada_renda', 'retomada_nome', 'primeira_mensagem', 'mensagem_retorno', 'mensagem_qualificado', 'mensagem_desqualificado',
+const ZIA_CFG = ['modelo', 'esforco', 'personalidade', 'varias_mensagens', 'objetivo', 'roteiro', 'pode_prometer', 'nao_pode', 'conhecimento', 'duvidas', 'pergunta_regiao', 'pergunta_tipo', 'pergunta_renda', 'pergunta_nome',
+  'retomar', 'retomar_min', 'retomar_adaptar', 'retomada_regiao', 'retomada_tipo', 'retomada_renda', 'retomada_nome', 'primeira_mensagem', 'mensagem_retorno', 'mensagem_qualificado', 'mensagem_fora_horario', 'mensagem_desqualificado',
   'hora_ini', 'hora_fim', 'tentativas', 'por_hora', 'pausar_pedido'];
 const ZIA_IMOVEL = { casa: 'Casa', apartamento: 'Apartamento', tanto_faz: 'Casa ou apartamento' };
 const ZIA_MIDIA = { imagem: 'Foto', documento: 'Documento', audio: 'Áudio', video: 'Vídeo', figurinha: 'Figurinha', outro: 'Mensagem que não abre aqui' };
@@ -401,9 +401,9 @@ async function ziaTesteEnviar() {
   if (zia.teste !== t || t.n !== n) return;
   t.enviando = false;
   if (res) {
-    if (res.mensagem) t.msgs.push({ autor: 'ia', texto: res.mensagem });
+    if (res.mensagem) (res.mensagens || [res.mensagem]).forEach(texto => t.msgs.push({ autor: 'ia', texto }));
     else t.msgs.push({ autor: 'nota', texto: 'A IA entendeu que não precisa responder.' });
-    if (res.pausaria) t.msgs.push({ autor: 'nota', texto: 'Aqui a IA pausaria e esperaria alguém da equipe.' });
+    if (res.pausaria) t.msgs.push({ autor: 'nota', texto: `Aqui a IA pausaria e esperaria alguém da equipe${res.motivo ? ': ' + res.motivo[0].toLowerCase() + res.motivo.slice(1) : ''}.` });
     if (res.etapa !== t.etapa) t.msgs.push({ autor: 'nota', texto: res.nota > 0 ? `Qualificado com nota ${res.nota}. Iria para a roleta.` : 'Desqualificado. Iria para Descartados.' });
     Object.assign(t, { dados: res.dados, etapa: res.etapa });
     if (res.nota !== null) t.nota = res.nota;
@@ -779,7 +779,9 @@ function ziaAjustesHtml(agora) {
     parado ? 'O agendador não está rodando: a IA responde quem escreve, mas não chama os leads do formulário, não retoma quem parou nem roda a roleta no horário.' : ''
   ].filter(Boolean).map(t => `<div class="crm-aviso">${crmIcone('alert')}<div>${t}</div></div>`).join('');
 
-  const quem = () => livre('personalidade', 'Como ela é e como fala', 'Quem ela é, o tom e o tamanho das mensagens.', 2000, 5) + livre('objetivo', 'Objetivo da conversa', 'O que ela precisa conseguir.', 2000, 4)
+  const quem = () => livre('personalidade', 'Como ela é e como fala', 'Quem ela é, o tom e o tamanho das mensagens.', 2000, 5) + bx('Jeito de responder', '', rg('Dividir em mais de uma mensagem', 'Responde a dúvida em uma mensagem e faz a pergunta em outra, como uma pessoa digitando.', ziaTgHtml(c.varias_mensagens, "ziaCfgTg('varias_mensagens')", 'Dividir em mais de uma mensagem')))
+    + livre('objetivo', 'Objetivo da conversa', 'O que ela precisa conseguir.', 2000, 4)
+    + livre('roteiro', 'Roteiro e regras', 'Escreva com as suas palavras como ela conduz a conversa. A nota, a roleta e as perguntas são cuidadas pelo sistema.', 10000, 14)
     + `<div class="zia-2">${livre('pode_prometer', 'Pode prometer', 'O que ela pode falar sem medo.', 1000, 5)}${livre('nao_pode', 'Não pode', 'O que fica só com o corretor.', 1000, 5)}</div>`
     + bx('Motor da IA', 'Os mais capazes e com mais esforço entendem melhor a conversa e custam mais.', `<div class="zia-2">${sel('modelo', 'Modelo', ZIA_MODELOS)}${sel('esforco', 'Esforço', ZIA_ESFORCOS)}</div>`);
 
@@ -793,14 +795,14 @@ function ziaAjustesHtml(agora) {
     + bx('Retomada', 'Uma mensagem por pergunta, só dentro do horário de atendimento.', '<div>' + rg('Retomar quem parou no meio', 'Quem respondeu uma parte e sumiu recebe a mensagem acima.', `<div class="crm-row">${sel('retomar_min', 'Tempo para retomar', [[30, 'Depois de 30 minutos'], [60, 'Depois de 1 hora'], [120, 'Depois de 2 horas'], [240, 'Depois de 4 horas'], [1440, 'Depois de 1 dia']])}${ziaTgHtml(c.retomar, "ziaCfgTg('retomar')", 'Retomar quem parou no meio')}</div>`)
       + rg('Adaptar o texto à conversa', 'A IA ajusta a retomada ao que o lead já contou e não insiste com quem disse que não quer.', ziaTgHtml(c.retomar_adaptar, "ziaCfgTg('retomar_adaptar')", 'Adaptar o texto à conversa')) + '</div>');
 
-  const mensagens = () => bx('Mensagens prontas', '{nome} vira o primeiro nome do lead e {corretor}, o de quem a roleta escolheu.', area('primeira_mensagem', 'Primeira mensagem, para quem veio do formulário', 1000) + area('mensagem_retorno', 'Nova tentativa, para quem nunca respondeu', 1000) + area('mensagem_qualificado', 'Quando o lead é qualificado', 1000) + area('mensagem_desqualificado', 'Quando o lead não se encaixa', 1000));
+  const mensagens = () => bx('Mensagens prontas', '{nome} vira o primeiro nome do lead e {corretor}, o de quem a roleta escolheu.', area('primeira_mensagem', 'Primeira mensagem, para quem veio do formulário', 1000) + area('mensagem_retorno', 'Nova tentativa, para quem nunca respondeu', 1000) + area('mensagem_qualificado', 'Quando o lead é qualificado', 1000) + area('mensagem_fora_horario', 'Quando é qualificado fora do horário ou no domingo', 1000) + area('mensagem_desqualificado', 'Quando o lead não se encaixa', 1000));
 
   const horario = () => `<div class="zia-bx crm-between"><div class="crm-row nw"><span class="crm-itic" style="width:42px;height:42px">${crmIcone('wa')}</span><div><div class="crm-cfg-t">Número da IA${g.wa_numero ? ': ' + crmEsc(crmTelefoneFmt(String(g.wa_numero).replace(/^55/, ''))) : ''}</div><div class="muted sm" style="margin-top:3px">${conectado ? 'Conectado pelo QR Code. É o número que deve aparecer nos anúncios. O nome do perfil no WhatsApp precisa dizer que o atendimento é virtual.' : 'Use um número separado, só para a IA. O nome do perfil no WhatsApp precisa dizer que o atendimento é virtual.'}</div></div></div>
       <div class="crm-row"><span class="zia-chip gd ${conectado ? 'ok' : ''}">${conectado ? 'Conectado' : 'Desconectado'}</span>${conectado ? `<button class="crm-btn sm ${zia.confirma === 'numero' ? 'red' : ''}" onclick="ziaWaDesconectar()" ${zia.salvando ? 'disabled' : ''}>${zia.confirma === 'numero' ? 'Desconectar mesmo?' : 'Desconectar'}</button>` : `<button class="crm-btn sm gold" onclick="ziaWaConectar()">${crmIcone('wa')}Conectar número</button>`}</div></div>`
     + bx('Horário e tentativas', 'Quem chama no WhatsApp é atendido a qualquer hora.', '<div>' + rg('Horário de atendimento', 'Para chamar leads de formulário e retomar quem parou.', `<div class="crm-row"><input type="time" id="zia-c-ini" class="crm-in" aria-label="Início" value="${crmEsc(c.hora_ini)}" onchange="ziaCfgSet('hora_ini',this.value)"><span class="muted">às</span><input type="time" id="zia-c-fim" class="crm-in" aria-label="Fim" value="${crmEsc(c.hora_fim)}" onchange="ziaCfgSet('hora_fim',this.value)"></div>`)
       + rg('Tentativas sem resposta', 'Depois da última, o lead fica em Sem resposta.', sel('tentativas', 'Tentativas', [1, 2, 3, 4, 5].map(n => [n, n === 1 ? '1 tentativa' : n + ' tentativas'])))
       + rg('Ritmo de novos contatos', 'Ajuda a evitar bloqueio do número pelo WhatsApp.', sel('por_hora', 'Ritmo', [...new Set([5, 10, 20, 30, 40, 60, Number(c.por_hora)])].sort((a, b) => a - b).map(n => [n, `Até ${n} por hora`]))) + '</div>')
-    + bx('Quando uma pessoa responde', 'Vale para o celular e para o sistema.', '<div>' + rg('Pausar a IA na hora', 'Uma mensagem da equipe na conversa já para a IA, até alguém devolver.', '<span class="zia-chip ok gd">Sempre</span>') + rg('Lead pede para falar com uma pessoa', 'A IA para de perguntar e a conversa fica marcada como pausada.', ziaTgHtml(c.pausar_pedido, "ziaCfgTg('pausar_pedido')", 'Pausar quando o lead pede uma pessoa')) + '</div>');
+    + bx('Quando uma pessoa responde', 'Vale para o celular e para o sistema.', '<div>' + rg('Pausar a IA na hora', 'Uma mensagem da equipe na conversa já para a IA, até alguém devolver.', '<span class="zia-chip ok gd">Sempre</span>') + rg('Passar para uma pessoa', 'Pediu pessoa, ligação ou visita, reclamou ou já comprou: a IA para e a conversa fica em Pausadas, com o motivo. Quem pede para não receber mensagens é sempre respeitado.', ziaTgHtml(c.pausar_pedido, "ziaCfgTg('pausar_pedido')", 'Pausar quando o lead pede uma pessoa')) + '</div>');
 
   return `${avisos}<div class="zia-cf"><div class="zia-sn" role="tablist">${ZIA_MENU.map(([k, i, n]) => `<button role="tab" aria-selected="${zia.cfgAba === k}" class="${zia.cfgAba === k ? 'on' : ''}" onclick="ziaCfgAba('${k}')">${crmIcone(i)}<span>${n}</span></button>`).join('')}</div>
     <div class="zia-cc">${{ quem, sabe, perguntas, mensagens, horario }[zia.cfgAba]()}<button class="crm-btn zia-so-cel" style="justify-content:center;padding:12px" onclick="ziaTesteAbrir(true)">${crmIcone('chat')}Testar a IA</button></div>${ziaTesteHtml()}</div>`;

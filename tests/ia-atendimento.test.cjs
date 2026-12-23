@@ -107,10 +107,12 @@ test('mensagens prontas trocam nome e corretor, e ficam corretas sem o nome', { 
 
 test('resposta da IA fora do formato ou com valor estranho não é gravada', { skip: semTipos }, () => {
   const { lerResposta } = funcao();
-  const base = { mensagem: 'oi', nome: null, renda: 4100, regiao: 'curitiba', nome_situacao: 'limpo', pediu_pessoa: false, resumo: '' };
+  const base = { mensagem: 'oi', nome: null, renda: 4100, regiao: 'curitiba', nome_situacao: 'limpo', passar_para: null, entregar: false, resumo: '' };
   assert.equal(lerResposta(JSON.stringify(base)).dados.renda, 4100);
-  const ruim = lerResposta(JSON.stringify({ ...base, renda: -5, regiao: 'marte', nome_situacao: 'x', pediu_pessoa: 'sim' }));
-  assert.equal([ruim.dados.renda, ruim.dados.regiao, ruim.dados.nome_situacao, ruim.pediu_pessoa].join(), ',,,false');
+  const ruim = lerResposta(JSON.stringify({ ...base, renda: -5, regiao: 'marte', nome_situacao: 'x', passar_para: 'xx', entregar: 'sim' }));
+  assert.equal([ruim.dados.renda, ruim.dados.regiao, ruim.dados.nome_situacao, ruim.passar, ruim.entregar].join(), ',,,,false');
+  const visita = lerResposta(JSON.stringify({ ...base, passar_para: 'visita', entregar: true }));
+  assert.equal([visita.passar, visita.entregar].join(), 'visita,false');
   assert.throws(() => lerResposta('{"mensagem":1}'));
   assert.throws(() => lerResposta('texto solto'));
 });
@@ -154,6 +156,16 @@ test('resposta de pergunta antiga não volta no fim da conversa', { skip: semTip
   assert.equal(duvidaAtual([], 'x'), '');
 });
 
+test('fora do horário e no domingo a mensagem final avisa que o corretor chama depois', { skip: semTipos }, () => {
+  const { mensagemFinal, partes } = funcao();
+  const cfg = { mensagem_qualificado: 'Já já.', mensagem_fora_horario: 'Depois.', hora_ini: '08:00:00', hora_fim: '20:00:00' };
+  const em = t => mensagemFinal(cfg, 2, 'Ana', '', null, new Date(t));
+  assert.equal(['2026-12-23T07:59-03:00', '2026-12-23T08:00-03:00', '2026-12-23T19:59-03:00', '2026-12-23T20:00-03:00', '2026-12-27T10:00-03:00'].map(em).join(' '), 'Depois. Já já. Já já. Depois. Depois.');
+  assert.equal([...partes({ varias_mensagens: true }, 'a\n\nb\n\nc\n\nd')].join('|'), 'a|b|c\n\nd');
+  assert.equal([...partes({}, 'a\n\nb')].join('|'), 'a\n\nb');
+  assert.equal(partes({ varias_mensagens: true }, '').length, 0);
+});
+
 test('retomada usa a primeira pergunta que falta', { skip: semTipos }, () => {
   const { perguntaPendente } = funcao();
   assert.equal([{}, { renda: 0 }, { renda: 1, regiao: 'rm' }, { renda: 1, regiao: 'rm', nome_situacao: 'sujo' }].map(perguntaPendente).join(), 'regiao,regiao,nome,');
@@ -165,7 +177,8 @@ test('tela e servidor editam os mesmos ajustes, e o banco tem todos eles', () =>
   const servidor = ler('supabase/functions/usuario-self-service/index.ts'), lidos = servidor.match(/const CRM_IA_CONFIG = "(.*)"/)[1].split(',');
   const valida = servidor.slice(servidor.indexOf('const CRM_IA_TEXTOS'), servidor.indexOf('async function crmIaConfigSalvar'));
   const tabela = ler('supabase/migrations/20261222120000_ia_atendimento.sql').split('create table if not exists public.crm_roletas')[0]
-    + ler('supabase/migrations/20261223200000_ia_conversa_calibrada.sql').replace(/add column if not exists /g, '');
+    + ler('supabase/migrations/20261223200000_ia_conversa_calibrada.sql').replace(/add column if not exists /g, '')
+    + ler('supabase/migrations/20261223233000_ia_roteiro_e_regras.sql').replace(/add column if not exists /g, '');
   for (const k of tela) {
     assert.ok(lidos.includes(k), 'lido: ' + k);
     assert.ok(valida.includes(`"${k}"`), 'validado: ' + k);

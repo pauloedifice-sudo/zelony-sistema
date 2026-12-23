@@ -3619,7 +3619,7 @@ async function crmEntradaApagarTestes(req: Request) {
 
 const CRM_IA_CAMPOS = "id,nome,telefone,origem,etapa,etapa_desde,pausada,pausada_em,pausa_motivo,teste,renda,regiao,tipo_imovel,nome_situacao,nota,resumo,campanha,conjunto,anuncio,lead_id,corretor_id,tentativas,contato_em,responder_em,chamado_em,respondeu_em,concluido_em,ultima_msg_em,ultima_msg_autor,ultima_msg_texto,wa_foto_url,wa_foto_em,criado_em";
 // A senha do agendador (tique_chave) nunca entra nesta lista.
-const CRM_IA_CONFIG = "ativa,modelo,primeira_mensagem,mensagem_retorno,mensagem_qualificado,mensagem_desqualificado,pergunta_renda,pergunta_regiao,pergunta_tipo,pergunta_nome,personalidade,objetivo,pode_prometer,nao_pode,conhecimento,duvidas,esforco,retomar,retomar_min,retomar_adaptar,retomada_renda,retomada_regiao,retomada_tipo,retomada_nome,hora_ini,hora_fim,tentativas,por_hora,pausar_pedido,anterior,instancia,wa_status,wa_numero,tique_em";
+const CRM_IA_CONFIG = "ativa,modelo,primeira_mensagem,mensagem_retorno,mensagem_qualificado,mensagem_fora_horario,mensagem_desqualificado,varias_mensagens,roteiro,pergunta_renda,pergunta_regiao,pergunta_tipo,pergunta_nome,personalidade,objetivo,pode_prometer,nao_pode,conhecimento,duvidas,esforco,retomar,retomar_min,retomar_adaptar,retomada_renda,retomada_regiao,retomada_tipo,retomada_nome,hora_ini,hora_fim,tentativas,por_hora,pausar_pedido,anterior,instancia,wa_status,wa_numero,tique_em";
 const CRM_IA_MODELOS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"];
 
 async function crmIaConfig(sb: CrmCtx["supabase"]) {
@@ -3771,12 +3771,12 @@ const CRM_HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // [campo, como chamar na mensagem de erro, tamanho máximo, pode ficar vazio]
 const CRM_IA_TEXTOS: Array<[string, string, number, boolean]> = [
-  ["personalidade", "como ela é e como fala", 2000, false], ["objetivo", "o objetivo da conversa", 2000, false],
+  ["personalidade", "como ela é e como fala", 2000, false], ["objetivo", "o objetivo da conversa", 2000, false], ["roteiro", "o roteiro e as regras", 10000, true],
   ["pode_prometer", "o que ela pode prometer", 1000, true], ["nao_pode", "o que ela não pode", 1000, true], ["conhecimento", "o que ela sabe da Zelony", 4000, true],
   ["pergunta_renda", "a pergunta da renda", 300, false], ["pergunta_regiao", "a pergunta da região", 300, false], ["pergunta_tipo", "a pergunta de casa ou apartamento", 300, false], ["pergunta_nome", "a pergunta do nome", 300, false],
   ["retomada_renda", "a retomada da renda", 500, false], ["retomada_regiao", "a retomada da região", 500, false], ["retomada_tipo", "a retomada de casa ou apartamento", 500, false], ["retomada_nome", "a retomada do nome", 500, false],
   ["primeira_mensagem", "a primeira mensagem", 1000, false], ["mensagem_retorno", "a mensagem de nova tentativa", 1000, false],
-  ["mensagem_qualificado", "a mensagem de quem foi qualificado", 1000, false], ["mensagem_desqualificado", "a mensagem de quem não se encaixou", 1000, false],
+  ["mensagem_qualificado", "a mensagem de quem foi qualificado", 1000, false], ["mensagem_fora_horario", "a mensagem de quem foi qualificado fora do horário", 1000, false], ["mensagem_desqualificado", "a mensagem de quem não se encaixou", 1000, false],
 ];
 
 // Confere os ajustes que vieram da tela. Usada para salvar e para o chat de teste.
@@ -3813,7 +3813,7 @@ function crmIaConfigCampos(body: Record<string, unknown>): { erro: string } | { 
     if (!["low", "medium", "high"].includes(String(body.esforco))) return { erro: "Esforço inválido." };
     campos.esforco = body.esforco;
   }
-  for (const k of ["pausar_pedido", "retomar", "retomar_adaptar"]) if (typeof body[k] === "boolean") campos[k] = body[k];
+  for (const k of ["pausar_pedido", "retomar", "retomar_adaptar", "varias_mensagens"]) if (typeof body[k] === "boolean") campos[k] = body[k];
   return { campos };
 }
 
