@@ -3617,9 +3617,9 @@ async function crmEntradaApagarTestes(req: Request) {
 // em funções do banco, usadas também pela função crm-ia-atendimento. Só Dono e
 // Diretor de crm_acessos (crmEntradasAuth), como o resto do Marketing.
 
-const CRM_IA_CAMPOS = "id,nome,telefone,origem,etapa,etapa_desde,pausada,pausada_em,pausa_motivo,teste,renda,regiao,nome_situacao,nota,resumo,campanha,conjunto,anuncio,lead_id,corretor_id,tentativas,contato_em,responder_em,chamado_em,respondeu_em,concluido_em,ultima_msg_em,ultima_msg_autor,ultima_msg_texto,wa_foto_url,wa_foto_em,criado_em";
+const CRM_IA_CAMPOS = "id,nome,telefone,origem,etapa,etapa_desde,pausada,pausada_em,pausa_motivo,teste,renda,regiao,tipo_imovel,nome_situacao,nota,resumo,campanha,conjunto,anuncio,lead_id,corretor_id,tentativas,contato_em,responder_em,chamado_em,respondeu_em,concluido_em,ultima_msg_em,ultima_msg_autor,ultima_msg_texto,wa_foto_url,wa_foto_em,criado_em";
 // A senha do agendador (tique_chave) nunca entra nesta lista.
-const CRM_IA_CONFIG = "ativa,modelo,primeira_mensagem,mensagem_retorno,mensagem_qualificado,mensagem_desqualificado,pergunta_renda,pergunta_regiao,pergunta_nome,personalidade,objetivo,pode_prometer,nao_pode,conhecimento,duvidas,esforco,retomar,retomar_min,retomar_adaptar,retomada_renda,retomada_regiao,retomada_nome,hora_ini,hora_fim,tentativas,por_hora,pausar_pedido,anterior,instancia,wa_status,wa_numero,tique_em";
+const CRM_IA_CONFIG = "ativa,modelo,primeira_mensagem,mensagem_retorno,mensagem_qualificado,mensagem_desqualificado,pergunta_renda,pergunta_regiao,pergunta_tipo,pergunta_nome,personalidade,objetivo,pode_prometer,nao_pode,conhecimento,duvidas,esforco,retomar,retomar_min,retomar_adaptar,retomada_renda,retomada_regiao,retomada_tipo,retomada_nome,hora_ini,hora_fim,tentativas,por_hora,pausar_pedido,anterior,instancia,wa_status,wa_numero,tique_em";
 const CRM_IA_MODELOS = ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"];
 
 async function crmIaConfig(sb: CrmCtx["supabase"]) {
@@ -3773,8 +3773,8 @@ const CRM_HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 const CRM_IA_TEXTOS: Array<[string, string, number, boolean]> = [
   ["personalidade", "como ela é e como fala", 2000, false], ["objetivo", "o objetivo da conversa", 2000, false],
   ["pode_prometer", "o que ela pode prometer", 1000, true], ["nao_pode", "o que ela não pode", 1000, true], ["conhecimento", "o que ela sabe da Zelony", 4000, true],
-  ["pergunta_renda", "a pergunta da renda", 300, false], ["pergunta_regiao", "a pergunta da região", 300, false], ["pergunta_nome", "a pergunta do nome", 300, false],
-  ["retomada_renda", "a retomada da renda", 500, false], ["retomada_regiao", "a retomada da região", 500, false], ["retomada_nome", "a retomada do nome", 500, false],
+  ["pergunta_renda", "a pergunta da renda", 300, false], ["pergunta_regiao", "a pergunta da região", 300, false], ["pergunta_tipo", "a pergunta de casa ou apartamento", 300, false], ["pergunta_nome", "a pergunta do nome", 300, false],
+  ["retomada_renda", "a retomada da renda", 500, false], ["retomada_regiao", "a retomada da região", 500, false], ["retomada_tipo", "a retomada de casa ou apartamento", 500, false], ["retomada_nome", "a retomada do nome", 500, false],
   ["primeira_mensagem", "a primeira mensagem", 1000, false], ["mensagem_retorno", "a mensagem de nova tentativa", 1000, false],
   ["mensagem_qualificado", "a mensagem de quem foi qualificado", 1000, false], ["mensagem_desqualificado", "a mensagem de quem não se encaixou", 1000, false],
 ];
@@ -3858,7 +3858,8 @@ async function crmIaTestar(req: Request, body: Record<string, unknown>) {
   const d = (body.dados || {}) as Record<string, unknown>, renda = Number(d.renda);
   const dados = {
     nome: crmTexto(d.nome, 120), renda: d.renda !== null && d.renda !== undefined && Number.isFinite(renda) && renda >= 0 ? renda : null,
-    regiao: ["curitiba", "rm", "fora"].includes(String(d.regiao)) ? d.regiao : null, nome_situacao: ["limpo", "sujo"].includes(String(d.nome_situacao)) ? d.nome_situacao : null,
+    regiao: ["curitiba", "rm", "fora"].includes(String(d.regiao)) ? d.regiao : null,
+    tipo_imovel: ["casa", "apartamento", "tanto_faz"].includes(String(d.tipo_imovel)) ? d.tipo_imovel : null, nome_situacao: ["limpo", "sujo"].includes(String(d.nome_situacao)) ? d.nome_situacao : null,
   };
   const { data: chave, error } = await ctx.supabase.from("crm_ia_config").select("tique_chave").eq("id", 1).single();
   if (error) throw error;
