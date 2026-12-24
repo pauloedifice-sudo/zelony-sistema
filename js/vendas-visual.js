@@ -124,11 +124,19 @@ function renderVendasResumo(lista){
   }else{
     cards.push({ic:'check',l:'Comissão recebida',v:vxValorCurto(recebida),d:'vendas concluídas'});
   }
-  alvo.innerHTML=cards.map(c=>`<div class="vx-kpi${c.acc?' acc':''}${c.warn?' warn':''}${c.on?' on':''}${c.click?' click':''}"${c.click?` onclick="${c.click}" role="button" tabindex="0"`:''}><div class="vx-kpi-ic">${vxIcon(c.ic)}</div><div class="vx-kpi-tx"><div class="vx-kpi-l">${zUiText(c.l)}</div><div class="vx-kpi-v">${c.v}</div><div class="vx-kpi-d">${zUiText(c.d)}</div></div></div>`).join('');
+  alvo.innerHTML=cards.map(c=>`<div title="${zUiText(c.l)}: ${zUiText(c.d)}" class="vx-kpi${c.acc?' acc':''}${c.warn?' warn':''}${c.on?' on':''}${c.click?' click':''}"${c.click?` onclick="${c.click}" role="button" tabindex="0"`:''}><div class="vx-kpi-ic">${vxIcon(c.ic)}</div><div class="vx-kpi-tx"><div class="vx-kpi-l">${zUiText(c.l)}</div><div class="vx-kpi-v">${c.v}</div><div class="vx-kpi-d">${zUiText(c.d)}</div></div></div>`).join('');
 }
 
 // Abas do detalhe da venda. A aba escolhida fica guardada ao trocar de venda.
 let vxAbaDetalhe='resumo';
+// Abre a venda pela lista. Ao trocar de venda, o card volta para o começo.
+function vxAbrirVenda(id){
+  const mudou=curVId!==id;
+  showVDetail(id);
+  const corpo=document.getElementById('vd-body');
+  if(mudou&&corpo) corpo.scrollTop=0;
+}
+
 function setVxAbaDetalhe(aba){
   vxAbaDetalhe=aba||'resumo';
   const corpo=document.getElementById('vd-body');

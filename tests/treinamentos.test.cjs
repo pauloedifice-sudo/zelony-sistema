@@ -6,7 +6,7 @@ const vm = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const utilsSource = fs.readFileSync(path.join(root, 'js/utils.js'), 'utf8').replace(/\r\n/g, '\n');
-const TREIN_PARTES = ['js/treinamentos-nucleo.js', 'js/treinamentos-paineis-legado.js', 'js/treinamentos-paineis.js', 'js/treinamentos-catalogo.js'];
+const TREIN_PARTES = ['js/treinamentos-nucleo.js', 'js/treinamentos-paineis-legado.js', 'js/treinamentos-paineis.js', 'js/treinamentos-visual.js', 'js/treinamentos-catalogo.js'];
 const treinSources = TREIN_PARTES.map(p => ({
   filename: p,
   code: fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n')
@@ -29,7 +29,7 @@ function sourceFunction(source, name) {
 
 function makeContext(overrides = {}) {
   const ctx = vm.createContext({
-    console, Date, Math, Array, Number, String, Object, JSON, URL, URLSearchParams,
+    console, Date, Math, Array, Number, String, Object, JSON, URL, URLSearchParams, setTimeout, clearTimeout,
     window: {}, localStorage: { getItem: () => null, setItem: () => {} },
     document: { addEventListener: () => {}, getElementById: () => null },
     role: 'dir',
@@ -147,4 +147,86 @@ test('zUiHtml realmente escapa um nome de arquivo malicioso (integracao com util
   const escapado = ctx.zUiHtml('<img src=x onerror=alert(1)>.mp4');
   assert.doesNotMatch(escapado, /<img/);
   assert.match(escapado, /&lt;img src=x onerror=alert\(1\)&gt;/);
+});
+
+// ---- visual novo (treinamentos-visual.js) ----
+function makeTela(treinos, extra = {}) {
+  const partes = {};
+  const root = {
+    dataset: {}, scrollTop: 0, innerHTML: '',
+    querySelector(sel) {
+      return partes[sel] = partes[sel] || { innerHTML: '', classList: { toggle() {} } };
+    }
+  };
+  const ctx = makeContext({
+    TREIN: treinos,
+    document: { addEventListener: () => {}, getElementById: id => id === 'trein-content' ? root : null, querySelector: () => null, activeElement: null },
+    ...extra
+  });
+  // Estado de topo (let/const) vive no contexto, não no objeto global.
+  vm.runInContext("garantirTreinVideosCarregados = () => {}; treinVideosCompartilhadosNoBanco = () => true;", ctx);
+  return { ctx, root, partes, parte: nome => partes[`[data-tnx="${nome}"]`] };
+}
+const cursos = () => [
+  { id: 1, titulo: 'Atendimento <b>x</b>', cat: 'Corretor', aulas: 3, dur: '1h', videos: [{ id: 'a', nome: 'Aula A', provider: 'youtube', youtubeVideoId: 'AAA' }] },
+  { id: 2, titulo: 'Proposta', cat: 'Corretor', aulas: 2, dur: '30 min', videos: [], prerequisito: 'id:1' }
+];
+
+test('abre no catalogo, sem escolher curso sozinho, e escapa o titulo', () => {
+  const { ctx, root } = makeTela(cursos());
+  ctx.renderTrein();
+  assert.equal(root.dataset.tela, 'catalogo');
+  assert.equal((root.innerHTML.match(/<article class="tnx-card/g) || []).length, 2);
+  assert.doesNotMatch(root.innerHTML, /<b>x<\/b>/);
+  assert.match(root.innerHTML, /Libera depois de/);
+});
+
+test('abrir um curso pelo cartao nao marca aula como concluida', () => {
+  const lista = cursos();
+  const { ctx, root, parte } = makeTela(lista);
+  ctx.renderTrein();
+  const acao = root.innerHTML.match(/class="tnx-card-abrir" onclick="([^"]+)"/)[1];
+  assert.match(acao, /^selecionarTrein\(/);
+  vm.runInContext(acao, ctx);
+  assert.equal(root.dataset.tela, 'estudo:id:1');
+  assert.equal(ctx.getTreinProgresso(lista[0]).concluidas, 0);
+  assert.match(parte('acoes').innerHTML, /Concluir aula 1/);
+});
+
+test('marcar aula nao recria o player do video', () => {
+  const lista = cursos();
+  const { ctx, parte } = makeTela(lista);
+  const token = ctx.treinToken(lista[0]);
+  ctx.selecionarTrein(token);
+  assert.match(parte('player').innerHTML, /youtube-nocookie\.com\/embed\/AAA/);
+  parte('player').innerHTML = 'tocando';
+  ctx.marcarProximaAulaTrein(token);
+  assert.equal(ctx.getTreinProgresso(lista[0]).concluidas, 1);
+  assert.equal(parte('player').innerHTML, 'tocando');
+});
+
+test('curso selecionado que deixou de existir volta para o catalogo', () => {
+  const { ctx, root } = makeTela(cursos());
+  vm.runInContext("treinSelKey = 'id:99'", ctx);
+  ctx.renderTrein();
+  assert.equal(root.dataset.tela, 'catalogo');
+});
+
+test('novo treinamento usa a categoria escolhida no modal', () => {
+  const ctx = makeContext({
+    getPerfil: p => ({ Gerente: 'ger' }[p] || 'cor'),
+    document: { addEventListener: () => {}, getElementById: id => id === 'mt-cat' ? { value: 'Gerente' } : null }
+  });
+  assert.equal(ctx.lerMtCategoria(), 'Gerente');
+  const salvar = sourceFunction(treinSource, 'salvarTrein');
+  assert.match(salvar, /cat: lerMtCategoria\(\)/);
+  assert.doesNotMatch(salvar, /tcatAtivo/);
+});
+
+test('cartao usa a capa do primeiro video e mantem o icone quando nao ha video', () => {
+  const { ctx, root } = makeTela(cursos());
+  ctx.renderTrein();
+  const capas = root.innerHTML.match(/<img src="[^"]+"/g);
+  assert.deepEqual(capas, ['<img src="https://img.youtube.com/vi/AAA/hqdefault.jpg"']);
+  assert.equal((root.innerHTML.match(/class="tnx-emoji g"/g) || []).length, 2);
 });

@@ -1,4 +1,4 @@
-// TREINAMENTOS - parte 1/4: constantes, categorias, progresso (localStorage), banco de videos e busca/filtro
+// TREINAMENTOS - parte 1/5: constantes, categorias, progresso (localStorage), banco de videos e busca/filtro
 // TREINAMENTOS
 
 const CAT_BADGE = {
@@ -36,15 +36,15 @@ const TREIN_VIDEO_STORE = 'videos';
 const TREIN_VIDEO_MAX_MB = 80;
 const TREIN_META_KEY = 'zel_trein_meta_v1';
 const TREIN_CAT_ALL = 'Todos';
-const TREIN_CATS_CATALOGO = [TREIN_CAT_ALL, 'Corretor', 'CapitÃ£o', 'Gerente'];
+const TREIN_CATS_CATALOGO = [TREIN_CAT_ALL, 'Corretor', 'Capitão', 'Gerente'];
 const TREIN_STATUS_META = {
   todos: { label: 'Todos' },
   nao_iniciado: { label: 'Não iniciados', badge: 'Não iniciado', cls: 'idle' },
   em_andamento: { label: 'Em andamento', badge: 'Em andamento', cls: 'progress' },
-  concluido: { label: 'Concluído', badge: 'Concluído', cls: 'done' }
+  concluido: { label: 'Falta finalizar', badge: 'Concluído', cls: 'done' }
 };
 
-TREIN_STATUS_META.aprovado = { label: 'Aprovados', badge: 'Certificado', cls: 'approved' };
+TREIN_STATUS_META.aprovado = { label: 'Com certificado', badge: 'Certificado', cls: 'approved' };
 
 let tcatAtivo = TREIN_CAT_ALL;
 let emojiSel = '🏠';

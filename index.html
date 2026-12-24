@@ -7,10 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600;700&family=Playfair+Display:wght@400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <!-- CSS modular -->
-<link rel="stylesheet" href="css/styles.css?v=20261224.1">
+<link rel="stylesheet" href="css/styles.css?v=20261224.4">
 <meta name="theme-color" content="#0B0B0B">
 <!-- Tema claro/escuro: precisa vir logo depois do CSS para não piscar -->
-<script src="js/tema.js?v=20261224.1"></script>
+<script src="js/tema.js?v=20261224.4"></script>
 </head>
 <body>
 <body>
@@ -666,7 +666,7 @@
         <div class="modal-top mt-top">
           <div class="mt-head-copy">
             <div class="modal-title" id="mt-modal-title">Novo Treinamento</div>
-            <div class="mt-head-meta">Categoria do treinamento <span class="mt-cat-chip" id="mt-cat-lbl"></span></div>
+            <div class="mt-head-meta"><label for="mt-cat">Categoria</label> <select class="mt-cat-chip" id="mt-cat" onchange="atualizarMtRegras()"><option>Corretor</option><option>Capitão</option><option>Gerente</option></select></div>
           </div>
           <button class="mclose" onclick="fecharMT()">✕</button>
         </div>
@@ -716,12 +716,12 @@
             <div class="f-field">
               <div class="mt-label-row">
                 <label>Regras da trilha</label>
-                <span class="mt-label-hint">Defina se o curso e obrigatorio e se depende de outro treinamento</span>
+                <span class="mt-label-hint">Defina se o curso é obrigatório e se depende de outro treinamento</span>
               </div>
               <div class="mt-rule-card">
                 <div class="rh-toggle-wrap mt-toggle-wrap">
                   <div>
-                    <div class="rh-toggle-label">Treinamento obrigatorio</div>
+                    <div class="rh-toggle-label">Treinamento obrigatório</div>
                     <div class="rh-toggle-sub">Destaca o curso como prioridade para o colaborador</div>
                   </div>
                   <label class="toggle-switch">
@@ -730,7 +730,7 @@
                   </label>
                 </div>
                 <div class="f-field">
-                  <label>Pre-requisito</label>
+                  <label>Pré-requisito</label>
                   <select id="mt-prereq">
                     <option value="">Nenhum</option>
                   </select>
@@ -741,15 +741,15 @@
 
           <div class="mt-section">
             <div class="mt-section-head">
-              <div class="mt-section-kicker">Conteudo em video</div>
-              <div class="mt-section-sub">Use upload local ou cole o link do YouTube para liberar o video dentro do treinamento.</div>
+              <div class="mt-section-kicker">Conteúdo em vídeo</div>
+              <div class="mt-section-sub">Use upload local ou cole o link do YouTube para liberar o vídeo dentro do treinamento.</div>
             </div>
             <div class="f-field">
-              <label>Videos do treinamento</label>
+              <label>Vídeos do treinamento</label>
               <div class="trein-video-upload" onclick="document.getElementById('mt-videos-input').click()">
                 <div class="trein-video-upload-icon">🎬</div>
                 <div class="trein-video-upload-main">
-                  <strong>Adicionar videos</strong>
+                  <strong>Adicionar vídeos</strong>
                   <span>MP4, WEBM ou MOV · até 80MB por arquivo</span>
                 </div>
                 <button type="button" class="btn-c trein-video-upload-btn">Selecionar</button>
@@ -758,8 +758,8 @@
               <div class="trein-video-link-card">
                 <div class="f-row">
                   <div class="f-field">
-                    <label>Nome do video</label>
-                    <input type="text" id="mt-video-nome" placeholder="Ex: Aula 1 - Apresentacao">
+                    <label>Nome do vídeo</label>
+                    <input type="text" id="mt-video-nome" placeholder="Ex: Aula 1 - Apresentação">
                   </div>
                   <div class="f-field">
                     <label>Link do YouTube</label>
@@ -767,7 +767,7 @@
                   </div>
                 </div>
                 <div class="mt-video-link-actions">
-                  <span class="mt-label-hint">Ao adicionar o link, o video fica disponivel para todos os usuarios desse treinamento.</span>
+                  <span class="mt-label-hint">Ao adicionar o link, o vídeo fica disponível para todos os usuários desse treinamento.</span>
                   <button type="button" class="btn-c" onclick="adicionarMtVideoYoutube()">Adicionar link</button>
                 </div>
               </div>
@@ -797,15 +797,15 @@
       <div class="v-toolbar">
         <div class="v-toolbar-top">
           <div class="vl-ht">
-            <span id="vx-title-txt">Acompanhamento de vendas</span> <span class="zbg bg-a" id="vc">0</span>
+            <span id="vx-title-txt">Vendas</span> <span class="zbg bg-a" id="vc">0</span>
           </div>
+          <div class="vx-kpis" id="vx-kpis"></div>
           <div class="vl-tabs">
             <button class="vtab active" onclick="setVTab('acomp',this)">Acompanhamento</button>
             <button class="vtab" onclick="setVTab('rel',this)">Relatório</button>
           </div>
           <div id="btn-nova-venda-wrap"></div>
         </div>
-        <div class="vx-kpis" id="vx-kpis"></div>
         <div class="vf-panel">
           <div class="v-toolbar-main">
             <div class="vl-srch"><span class="vl-si"><svg class="vx-i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span><input type="text" id="vsearch" placeholder="Buscar cliente, produto ou pessoa (corretor, gerente, diretor)..." oninput="renderVList()"></div>
@@ -1389,17 +1389,7 @@
     </div>
 
     <div class="page hidden" id="mod-trein">
-      <div class="trein-wrap">
-        <div class="trein-top">
-          <div style="font-family:'Playfair Display',serif;font-size:16px;font-weight:500;">Treinamentos</div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <div class="trein-cats" id="tcats"></div>
-            <div id="btn-add-wrap"></div>
-          </div>
-        </div>
-        <div class="mets" id="trein-stats"></div>
-        <div class="trein-grid" id="trein-grid"></div>
-      </div>
+      <div class="trein-wrap" id="trein-content"></div>
     </div>
 
     <div class="page hidden" id="mod-agendamentos">
@@ -1436,39 +1426,33 @@
         </div>
         <div class="modal-body md-body">
           <div class="f-field">
-            <label>Titulo do documento *</label>
-            <input type="text" id="md-titulo" placeholder="Ex: Ficha cadastral, Contrato padrao...">
-          </div>
-          <div class="f-row">
-            <div class="f-field">
-              <label>Categoria *</label>
-              <input type="text" id="md-categoria" placeholder="Ex: Contratos, Formularios, RH">
-            </div>
-            <div class="f-field">
-              <label>Status do arquivo</label>
-              <div class="md-file-badge" id="md-file-badge">Nenhum PDF selecionado</div>
-            </div>
+            <label>Título do documento *</label>
+            <input type="text" id="md-titulo" placeholder="Ex: Ficha cadastral, Contrato padrão...">
           </div>
           <div class="f-field">
-            <label>Descricao</label>
-            <textarea id="md-descricao" rows="4" placeholder="Explique quando esse documento deve ser usado e o que ele contem."></textarea>
+            <label>Categoria *</label>
+            <input type="text" id="md-categoria" list="md-categorias" autocomplete="off" placeholder="Ex: Contratos, Formulários, RH">
+            <datalist id="md-categorias"></datalist>
           </div>
           <div class="f-field">
-            <label>Visivel para</label>
+            <label>Descrição</label>
+            <textarea id="md-descricao" rows="3" placeholder="Explique quando esse documento deve ser usado e o que ele contém."></textarea>
+          </div>
+          <div class="f-field">
+            <label>Visível para</label>
             <div class="md-perfis-wrap" id="md-perfis-wrap"></div>
-            <div class="md-file-summary">Nenhum perfil marcado = visivel para todos.</div>
+            <div class="md-file-summary">Sem nenhum perfil marcado, todos conseguem ver.</div>
           </div>
           <div class="f-field">
             <label>Arquivo PDF *</label>
             <div class="md-file-drop" id="md-file-drop" onclick="document.getElementById('md-arquivo').click()">
               <div class="md-file-drop-icon">PDF</div>
               <div class="md-file-drop-main">
-                <strong>Selecionar arquivo</strong>
-                <span>Clique para escolher um PDF e disponibilizar para a equipe.</span>
+                <strong id="md-file-nome">Escolher o PDF</strong>
+                <span id="md-file-info">Clique para escolher um arquivo de até 12 MB</span>
               </div>
             </div>
             <input type="file" id="md-arquivo" accept=".pdf,application/pdf" style="display:none;" onchange="onDocumentoFileChange(event)">
-            <div class="md-file-summary" id="md-file-summary">Selecione um PDF de ate 12 MB.</div>
           </div>
         </div>
         <div class="modal-foot">
@@ -1491,6 +1475,7 @@
           </div>
         </div>
         <div class="modal-body doc-view-body">
+          <div class="doc-view-estado" id="doc-view-estado" hidden></div>
           <iframe id="doc-view-frame" class="doc-view-frame" title="Visualizador de documento"></iframe>
         </div>
       </div>
@@ -1734,75 +1719,78 @@
 
 <!-- â”€â”€â”€ MÃ“DULOS JS â€” ORDEM IMPORTA â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 <!-- 1. UtilitÃ¡rios base (sem dependÃªncias) -->
-<script src="js/utils.js?v=20261224.1"></script>
+<script src="js/utils.js?v=20261224.4"></script>
 <!-- 2. Supabase: conexÃ£o, dados globais, mappers, CRUD, retry -->
-<script src="js/supabase-boot.js?v=20261224.1"></script>
-<script src="js/supabase-mappers.js?v=20261224.1"></script>
-<script src="js/supabase-mappers2.js?v=20261224.1"></script>
-<script src="js/supabase-crud.js?v=20261224.1"></script>
+<script src="js/supabase-boot.js?v=20261224.4"></script>
+<script src="js/supabase-mappers.js?v=20261224.4"></script>
+<script src="js/supabase-mappers2.js?v=20261224.4"></script>
+<script src="js/supabase-crud.js?v=20261224.4"></script>
 <!-- 2.1. Z-API: disparo de notificacoes de evolucao via Edge Functions -->
-<script src="js/zapi.js?v=20261224.1"></script>
+<script src="js/zapi.js?v=20261224.4"></script>
 <!-- 3. Auth: login, sessÃ£o, topbar, navegaÃ§Ã£o â€” depende de supabase + utils -->
-<script src="js/auth.js?v=20261224.1"></script>
+<script src="js/auth.js?v=20261224.4"></script>
 <!-- 4.1. Resumo executivo do dono — depende de auth/supabase -->
-<script src="js/owner-report.js?v=20261224.1"></script>
+<script src="js/owner-report.js?v=20261224.4"></script>
 <!-- 4. Vendas: etapas, comissÃµes, filtros, nova venda, distrato â€” depende de auth -->
-<script src="js/vendas.js?v=20261224.1"></script>
+<script src="js/vendas.js?v=20261224.4"></script>
 <!-- 4.2. Vendas: novo visual (cartoes, abas do detalhe, graficos do relatorio) -->
-<script src="js/vendas-visual.js?v=20261224.1"></script>
+<script src="js/vendas-visual.js?v=20261224.4"></script>
 <!-- 4.3. Vendas: cadastro de construtoras, empreendimentos e CCA -->
-<script src="js/vendas-cadastros.js?v=20261224.1"></script>
+<script src="js/vendas-cadastros.js?v=20261224.4"></script>
 <!-- 5. Carteira: saldo por perfil â€” depende de vendas -->
-<script src="js/carteira-resumo.js?v=20261224.1"></script>
-<script src="js/carteira-distratos.js?v=20261224.1"></script>
-<script src="js/carteira-andamento.js?v=20261224.1"></script>
-<script src="js/carteira-tabela.js?v=20261224.1"></script>
-<script src="js/carteira-visual.js?v=20261224.1"></script>
+<script src="js/carteira-resumo.js?v=20261224.4"></script>
+<script src="js/carteira-distratos.js?v=20261224.4"></script>
+<script src="js/carteira-andamento.js?v=20261224.4"></script>
+<script src="js/carteira-tabela.js?v=20261224.4"></script>
+<script src="js/carteira-visual.js?v=20261224.4"></script>
 <!-- 6. Financeiro: calendÃ¡rio de previsÃµes â€” depende de vendas -->
-<script src="js/financeiro-base.js?v=20261224.1"></script>
-<script src="js/financeiro-plano.js?v=20261224.1"></script>
-<script src="js/financeiro-visual.js?v=20261224.1"></script>
-<script src="js/financeiro-kpis.js?v=20261224.1"></script>
-<script src="js/financeiro-lancamentos.js?v=20261224.1"></script>
-<script src="js/financeiro-render.js?v=20261224.1"></script>
+<script src="js/financeiro-base.js?v=20261224.4"></script>
+<script src="js/financeiro-plano.js?v=20261224.4"></script>
+<script src="js/financeiro-visual.js?v=20261224.4"></script>
+<script src="js/financeiro-kpis.js?v=20261224.4"></script>
+<script src="js/financeiro-lancamentos.js?v=20261224.4"></script>
+<script src="js/financeiro-render.js?v=20261224.4"></script>
 <!-- 6.1. Reembolsos de ATO: controle de valores a devolver aos clientes -->
-<script src="js/reembolsos-ato.js?v=20261224.1"></script>
+<script src="js/reembolsos-ato.js?v=20261224.4"></script>
 <!-- 6.1. Conta de ATO: extrato da conta separada dos ATOs dos clientes -->
-<script src="js/conta-ato.js?v=20261224.1"></script>
+<script src="js/conta-ato.js?v=20261224.4"></script>
 <!-- 6.1. Folha de Pagamento: cadastro salarial e dados de recebimento -->
-<script src="js/folha-pagamento.js?v=20261224.1"></script>
+<script src="js/folha-pagamento.js?v=20261224.4"></script>
 <!-- 6.1. Finanças pessoais: controle financeiro pessoal do dono (privado, por usuário) -->
-<script src="js/financas-pessoais.js?v=20261224.1"></script>
-<script src="js/financas-pessoais-visual.js?v=20261224.1"></script>
-<script src="js/crm.js?v=20261224.1"></script>
-<script src="js/marketing.js?v=20261224.1"></script>
-<script src="js/marketing-campanhas.js?v=20261224.1"></script>
-<script src="js/ia.js?v=20261224.1"></script>
+<script src="js/financas-pessoais.js?v=20261224.4"></script>
+<script src="js/financas-pessoais-visual.js?v=20261224.4"></script>
+<script src="js/crm.js?v=20261224.4"></script>
+<script src="js/marketing.js?v=20261224.4"></script>
+<script src="js/marketing-campanhas.js?v=20261224.4"></script>
+<script src="js/ia.js?v=20261224.4"></script>
 <!-- 7. Dashboard: resultado de vendas em tempo real -->
-<script src="js/dashboard.js?v=20261224.1"></script>
+<script src="js/dashboard.js?v=20261224.4"></script>
 <!-- 7.1. Dash RH: estrutura de usuarios, equipes e unidades -->
-<script src="js/rh.js?v=20261224.1"></script>
+<script src="js/rh.js?v=20261224.4"></script>
+<script src="js/rh-visual.js?v=20261224.4"></script>
 <!-- 8. Envios WhatsApp: monitor da integracao Z-API -->
-<script src="js/envios.js?v=20261224.1"></script>
+<script src="js/envios.js?v=20261224.4"></script>
 <!-- 9. Treinamentos + Processos Operacionais -->
-<script src="js/treinamentos-nucleo.js?v=20261224.1"></script>
-<script src="js/treinamentos-paineis-legado.js?v=20261224.1"></script>
-<script src="js/treinamentos-paineis.js?v=20261224.1"></script>
-<script src="js/treinamentos-catalogo.js?v=20261224.1"></script>
+<script src="js/treinamentos-nucleo.js?v=20261224.4"></script>
+<script src="js/treinamentos-paineis-legado.js?v=20261224.4"></script>
+<script src="js/treinamentos-paineis.js?v=20261224.4"></script>
+<script src="js/treinamentos-visual.js?v=20261224.4"></script>
+<script src="js/treinamentos-catalogo.js?v=20261224.4"></script>
 <!-- 10. Documentos: biblioteca de PDFs, visualizacao e download -->
-<script src="js/documentos.js?v=20261224.1"></script>
+<script src="js/documentos-visual.js?v=20261224.4"></script>
+<script src="js/documentos.js?v=20261224.4"></script>
 <!-- 11. UsuÃ¡rios: CRUD, convite, onboarding, trocar senha -->
-<script src="js/usuarios.js?v=20261224.1"></script>
+<script src="js/usuarios.js?v=20261224.4"></script>
 <!-- 6.1. Usuarios: novo visual (ux-*), so HTML -->
-<script src="js/usuarios-visual.js?v=20261224.1"></script>
-<script src="js/equipes.js?v=20261224.1"></script>
+<script src="js/usuarios-visual.js?v=20261224.4"></script>
+<script src="js/equipes.js?v=20261224.4"></script>
 <!-- 12. Agendamentos: agenda comercial por perfil -->
-<script src="js/agendamentos-base.js?v=20261224.1"></script>
-<script src="js/agendamentos-relatorio-docs.js?v=20261224.1"></script>
-<script src="js/agendamentos-calendario.js?v=20261224.1"></script>
-<script src="js/agendamentos-render.js?v=20261224.1"></script>
+<script src="js/agendamentos-base.js?v=20261224.4"></script>
+<script src="js/agendamentos-relatorio-docs.js?v=20261224.4"></script>
+<script src="js/agendamentos-calendario.js?v=20261224.4"></script>
+<script src="js/agendamentos-render.js?v=20261224.4"></script>
 <!-- 13. App: showVDetail, anexos, relatÃ³rio, exportaÃ§Ãµes â€” depende de tudo -->
-<script src="js/app.js?v=20261224.1"></script>
+<script src="js/app.js?v=20261224.4"></script>
 
 <!-- â”€â”€â”€ INICIALIZAÃ‡ÃƒO â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ -->
 <script>
