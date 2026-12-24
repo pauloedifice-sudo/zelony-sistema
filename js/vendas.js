@@ -1272,6 +1272,7 @@ function setVTab(t,el){
   const a=document.getElementById('vd-acomp'),r=document.getElementById('vd-rel');
   const pagina=document.getElementById('mod-vendas');
   if(pagina) pagina.classList.toggle('vx-modo-rel',t==='rel');
+  if(t==='rel') vxDefinirFoco(false);
   const titulo=document.getElementById('vx-title-txt');
   if(titulo) titulo.textContent=zUiText(t==='rel'?'Relatório do período':'Acompanhamento de vendas');
   if(t==='acomp'){a.style.display='flex';r.classList.add('hidden');}
@@ -1370,7 +1371,7 @@ function renderVList(){
       v.distratada?'vrow-distrato':'vrow-ativa',
       atraso&&atraso.tipo==='atrasada'?'vrow-atrasada':''
     ].filter(Boolean).join(' ');
-    return`<div class="${rowClass}" id="vr-${v.id}" onclick="showVDetail(${v.id})"><div class="vav ${v.distratada?'vav-distrato':'vav-ativa'}">${ini(v.cliente)}</div><div class="vmeta"><div class="vnome">${zUiHtml(clienteVendaTexto(v.cliente) || 'Sem cliente')}</div><div class="vsub">${zUiHtml(v.produto)} ${zUiText('·')} ${zUiHtml(v.construtora)}</div><div class="vbadges">${etapaChip}${prazoTxt}${icones}${prazoTxt?'':unidade}</div></div><div class="vx-row-val"><b>${fmt(v.valor)}</b><small>${v.distratada?'—':fmt(comVis(v))}</small></div></div>`;
+    return`<div class="${rowClass}" id="vr-${v.id}" onclick="vxAbrirVenda(${v.id})"><div class="vav ${v.distratada?'vav-distrato':'vav-ativa'}">${ini(v.cliente)}</div><div class="vmeta"><div class="vnome">${zUiHtml(clienteVendaTexto(v.cliente) || 'Sem cliente')}</div><div class="vsub">${zUiHtml(v.produto)} ${zUiText('·')} ${zUiHtml(v.construtora)}</div><div class="vbadges">${etapaChip}${prazoTxt}${icones}${prazoTxt?'':unidade}</div></div><div class="vx-row-val"><b>${fmt(v.valor)}</b><small>${v.distratada?'—':fmt(comVis(v))}</small></div></div>`;
   }).join('');
   if(typeof showVDetail==='function'&&curVId) showVDetail(curVId);
 }
@@ -2717,7 +2718,7 @@ function irParaVenda(id){
   if(btn) setMod('vendas',btn);
   setTimeout(()=>{
     document.querySelectorAll('.vtab').forEach(b=>{if(b.textContent.includes('Acomp'))b.click();});
-    showVDetail(id);
+    vxAbrirVenda(id);
     const row=document.getElementById('vr-'+id);
     if(row) row.scrollIntoView({behavior:'smooth',block:'center'});
   },100);
