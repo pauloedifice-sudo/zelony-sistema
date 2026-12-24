@@ -196,21 +196,23 @@ export function semPromessa(etapa: string, texto: string) {
 
 // ---------- a IA ----------
 const nulo = (s: Linha) => ({ anyOf: [s, { type: "null" }] });
+// A IA escreve os campos nesta ordem: primeiro anota o que entendeu, depois
+// escreve a mensagem. Ao contrário, ela pergunta de novo o que acabou de ouvir.
 const FORMATO = {
   type: "object", additionalProperties: false,
-  required: ["mensagem", "resposta_duvida", "nome", "falta_nome", "renda", "regiao", "tipo_imovel", "nome_situacao", "passar_para", "entregar", "resumo"],
+  required: ["nome", "falta_nome", "regiao", "renda", "tipo_imovel", "nome_situacao", "passar_para", "entregar", "resumo", "resposta_duvida", "mensagem"],
   properties: {
-    mensagem: { type: "string", description: "Texto para o lead. Vazio se não há o que responder." },
-    resposta_duvida: { type: "string", description: "Vazio se a última mensagem do lead não tem pergunta. Pergunta de mensagem anterior, já respondida, não conta. Se tem, a resposta completa em uma frase, com a informação pedida, sem saudação e sem pergunta. Exemplo: para 'aceita FGTS?', escreva 'Dá para usar o FGTS, e o corretor confere as regras com você.'" },
     nome: { ...nulo({ type: "string" }), description: "Nome da pessoa, se ela disse." },
     falta_nome: { type: "boolean", description: "Verdadeiro enquanto a pessoa não disse como se chama e o nome registrado falta ou não é nome de gente." },
-    renda: { ...nulo({ type: "number" }), description: "Renda familiar mensal em reais. Nulo se não disse ou não ficou claro." },
     regiao: nulo({ type: "string", enum: ["curitiba", "rm", "fora"] }),
+    renda: { ...nulo({ type: "number" }), description: "Renda familiar mensal em reais. Nulo se não disse ou não ficou claro." },
     tipo_imovel: { ...nulo({ type: "string", enum: ["casa", "apartamento", "tanto_faz"] }), description: "O que a pessoa contou por conta própria que prefere comprar. Senão, nulo." },
     nome_situacao: nulo({ type: "string", enum: ["limpo", "sujo"] }),
     passar_para: { ...nulo({ type: "string", enum: Object.keys(PASSAR) }), description: "Preencha só se, na última mensagem, o lead pediu para falar com uma pessoa (pessoa), pediu ligação (ligacao), pediu visita (visita), reclamou (reclamacao), contou que já comprou com a Zelony (ja_comprou) ou pediu para não receber mais mensagens (parar). Senão, nulo. Dúvida que você não sabe responder não conta, nem perguntar se é um robô." },
     entregar: { type: "boolean", description: "Verdadeiro só quando a conversa deve ir para o corretor mesmo com resposta faltando, conforme as regras." },
     resumo: { type: "string", description: "O que o corretor precisa saber, em até quatro frases: o que a pessoa procura, o que contou por conta própria (quartos, com quem compra, registrado ou autônomo, dependentes, FGTS, entrada, financiamento, prazo) e o que pediu (visita, ligação, mandar documento). Só o que ela disse." },
+    resposta_duvida: { type: "string", description: "Vazio se a última mensagem do lead não tem pergunta. Pergunta de mensagem anterior, já respondida, não conta. Se tem, a resposta completa em uma frase, com a informação pedida, sem saudação e sem pergunta. Exemplo: para 'aceita FGTS?', escreva 'Dá para usar o FGTS, e o corretor confere as regras com você.'" },
+    mensagem: { type: "string", description: "Texto para o lead, com a primeira pergunta que ainda falta depois de contar o que você acabou de preencher acima. Nunca pergunte o que já está preenchido. Vazio se não há o que responder." },
   },
 };
 
