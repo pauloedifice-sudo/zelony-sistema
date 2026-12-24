@@ -162,6 +162,24 @@ test('resposta de pergunta antiga não volta no fim da conversa', { skip: semTip
   assert.equal(duvidaAtual([], 'x'), '');
 });
 
+test('resposta clara vale na hora, sem a IA perguntar de novo', { skip: semTipos }, () => {
+  const { respostaClara } = funcao();
+  const rm = ['Colombo', 'São José dos Pinhais', 'Pinhais'];
+  const ver = (ia, ...lead) => { const r = respostaClara([{ autor: 'ia', texto: ia }, ...lead.map(texto => ({ autor: 'lead', texto }))], rm); return r.nome_situacao || r.regiao || '-'; };
+  const nome = 'Hoje tem alguma restrição no nome? Se tiver, sem problema, muitas vezes tem solução 😊';
+  assert.equal(['Não tenho', 'nao', 'Não, nenhuma!', 'Limpo', 'Tenho sim', 'sim', 'acho que não tenho', 'não sei', 'não lembro', 'tenho uma dúvida', 'Não tenho. Aceita FGTS?'].map(x => ver(nome, x)).join(' '),
+    'limpo limpo limpo limpo sujo sujo - - - - -');
+  assert.equal(ver('Não tem restrição no nome? Lembra de alguma dívida em atraso?', 'Não tenho'), 'limpo');
+  assert.equal(ver('Não tem restrição no nome?', 'sim'), '-');
+  assert.equal(ver('Como você se chama? E hoje tem alguma restrição no nome?', 'não tenho'), '-');
+  assert.equal(ver('Qual é a renda da família?', 'não tenho'), '-');
+  const onde = 'Com quem eu falo? E você quer comprar em Curitiba ou na região metropolitana?';
+  assert.equal(['Sou a Lia, em Colombo', 'Ana. São José dos Pinhais', 'Curitiba', 'região metropolitana', 'Curitiba ou Pinhais', 'moro em Colombo', 'Paranaguá', 'não quero Curitiba'].map(x => ver(onde, x)).join(' '),
+    'rm rm curitiba rm - - - -');
+  assert.equal(ver(onde, 'Lia', 'Colombo'), 'rm');
+  assert.equal(Object.keys(respostaClara([{ autor: 'ia', texto: nome }, { autor: 'lead', texto: 'não', tipo: 'audio' }], rm)).length, 0);
+});
+
 test('fora do horário e no domingo a mensagem final avisa que o corretor chama depois', { skip: semTipos }, () => {
   const { mensagemFinal, partes } = funcao();
   const cfg = { mensagem_qualificado: 'Já já.', mensagem_fora_horario: 'Depois.', hora_ini: '08:00:00', hora_fim: '20:00:00' };
