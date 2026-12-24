@@ -1,14 +1,19 @@
 /* Zelony instalado no celular, pelo navegador.
  *  - registra o sw.js (só a página de "sem conexão"; nada do sistema fica em cache);
  *  - mostra "Instalar o app" no menu e no login, só no celular e fora do app;
+ *  - convida a instalar ao abrir o link no celular (no máximo uma vez por semana);
+ *  - no iPhone, impede o zoom automático que desenquadra a tela ao tocar num campo;
  *  - no app aberto há muito tempo, avisa quando existe versão nova.
  */
 (function () {
   'use strict';
 
   var INTERVALO_VERSAO = 10 * 60 * 1000;
+  var CHAVE_CONVITE = 'zelony-app-convite';
+  var INTERVALO_CONVITE = 7 * 24 * 60 * 60 * 1000;
   var scriptAtual = document.currentScript;
   var versaoAberta = (String(scriptAtual && scriptAtual.src || '').match(/[?&]v=([\w.]+)/) || [])[1] || '';
+  var enderecoInicial = String(window.location && window.location.href || '');
   var convite = null;
   var ultimaChecagem = Date.now();
 
@@ -63,31 +68,64 @@
     if (el) el.remove();
   }
 
+  function usarConviteDoNavegador() {
+    var c = convite;
+    convite = null; // o navegador só deixa usar cada convite uma vez
+    fecharPassos();
+    c.prompt();
+  }
+
   function abrirPassos() {
     fecharPassos();
     var ua = navigator.userAgent;
+    var direto = !!convite;
     var passos = zAppPassos(zAppPlataforma(ua, navigator.maxTouchPoints), zAppNavegadorEmbutido(ua));
     var el = document.createElement('div');
     el.id = 'app-passos';
     el.className = 'app-passos';
-    el.innerHTML = '<div class="app-passos-cx" role="dialog" aria-modal="true" aria-labelledby="app-passos-t">' +
+    el.innerHTML = '<div class="app-passos-cx" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="app-passos-t">' +
       '<div class="app-passos-top"><img src="/assets/app/icone-192.png" alt="" width="48" height="48">' +
-      '<div><h2 id="app-passos-t">Instalar o Zelony</h2><p>Abre pelo ícone, em tela cheia.</p></div></div>' +
-      '<ol>' + passos.map(function (p) { return '<li><span>' + p + '</span></li>'; }).join('') + '</ol>' +
-      '<button type="button" class="app-passos-ok">Entendi</button></div>';
+      '<div><h2 id="app-passos-t">Instalar o Zelony</h2><p>Abre pelo ícone, em tela cheia, sem a barra do navegador.</p></div></div>' +
+      (direto ? '<button type="button" class="app-passos-ok" style="margin-top:20px;">Instalar agora</button>'
+        : '<ol>' + passos.map(function (p) { return '<li><span>' + p + '</span></li>'; }).join('') + '</ol>') +
+      '<button type="button" class="app-passos-ag">Continuar no navegador</button></div>';
     el.addEventListener('click', function (e) {
-      if (e.target === el || e.target.closest('.app-passos-ok')) fecharPassos();
+      if (e.target.closest('.app-passos-ok')) usarConviteDoNavegador();
+      else if (e.target === el || e.target.closest('.app-passos-ag')) fecharPassos();
     });
     document.body.appendChild(el);
-    el.querySelector('.app-passos-ok').focus();
+    el.querySelector('.app-passos-cx').focus();
   }
 
   function zAppInstalar() {
     if (typeof window.fecharMenuMobile === 'function') window.fecharMenuMobile();
-    if (!convite) { abrirPassos(); return; }
-    var c = convite;
-    convite = null; // o navegador só deixa usar cada convite uma vez
-    c.prompt();
+    if (convite) usarConviteDoNavegador();
+    else abrirPassos();
+  }
+
+  // Cadastro por convite (?c=) e redefinição de senha não podem ser interrompidos.
+  function zAppDeveConvidar(instalado, plataforma, endereco, ultimo, agora) {
+    if (instalado || plataforma === 'computador') return false;
+    if (/[?&]c=|type=recovery|[?&]code=|access_token=/.test(String(endereco || ''))) return false;
+    return !ultimo || agora - ultimo >= INTERVALO_CONVITE;
+  }
+
+  function convidarAoAbrir() {
+    var ultimo = 0;
+    try { ultimo = Number(localStorage.getItem(CHAVE_CONVITE)) || 0; } catch (e) { return; }
+    var plataforma = zAppPlataforma(navigator.userAgent, navigator.maxTouchPoints);
+    if (!zAppDeveConvidar(zAppInstalado(), plataforma, enderecoInicial, ultimo, Date.now())) return;
+    try { localStorage.setItem(CHAVE_CONVITE, String(Date.now())); } catch (e) { return; }
+    abrirPassos();
+  }
+
+  // O iPhone aproxima a tela ao tocar num campo de letra pequena e não volta.
+  // maximum-scale evita isso e, no iPhone, não impede a pessoa de dar zoom com os dedos.
+  // No Android impediria, por isso é só no iPhone.
+  function evitarZoomAutomatico() {
+    if (zAppPlataforma(navigator.userAgent, navigator.maxTouchPoints) !== 'ios') return;
+    var meta = document.querySelector('meta[name="viewport"]');
+    if (meta) meta.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1');
   }
 
   function mostrarAvisoVersao() {
@@ -119,9 +157,11 @@
     if (zAppPlataforma(navigator.userAgent, navigator.maxTouchPoints) === 'computador') return;
     e.preventDefault();
     convite = e;
+    if (document.getElementById('app-passos')) abrirPassos(); // troca o passo a passo pelo botão direto
   });
   window.addEventListener('appinstalled', function () {
     convite = null;
+    fecharPassos();
     document.querySelectorAll('[data-app-instalar]').forEach(function (b) { b.hidden = true; });
   });
   document.addEventListener('visibilitychange', checarVersao);
@@ -131,6 +171,9 @@
   });
 
   atualizarBotoes();
+  evitarZoomAutomatico();
+  // Espera um pouco: no Android o convite do navegador chega logo depois de carregar.
+  window.addEventListener('load', function () { setTimeout(convidarAoAbrir, 2500); });
 
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', function () {
@@ -144,4 +187,5 @@
   window.zAppPlataforma = zAppPlataforma;
   window.zAppNavegadorEmbutido = zAppNavegadorEmbutido;
   window.zAppPassos = zAppPassos;
+  window.zAppDeveConvidar = zAppDeveConvidar;
 })();

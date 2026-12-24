@@ -15,6 +15,7 @@ const UA = {
 };
 
 function carregar({ ua, instalado = false, versao = '' }) {
+  const viewport = { content: '', setAttribute(_k, v) { this.content = v; } };
   const ouvintes = {}, botao = { hidden: true }, criados = [], buscas = [];
   const agora = { t: 1000 };
   const el = () => ({ setAttribute() {}, addEventListener() {}, querySelector: () => ({ addEventListener() {}, focus() {} }) });
@@ -24,6 +25,7 @@ function carregar({ ua, instalado = false, versao = '' }) {
       currentScript: { src: 'https://x/js/app-instalavel.js?v=20260101.1' },
       visibilityState: 'visible',
       querySelectorAll: () => [botao],
+      querySelector: () => viewport,
       getElementById: id => criados.find(c => c.id === id) || null,
       createElement: el,
       body: { appendChild: e => criados.push(e) },
@@ -38,7 +40,7 @@ function carregar({ ua, instalado = false, versao = '' }) {
   ctx.window = ctx;
   vm.createContext(ctx);
   vm.runInContext(ler('js/app-instalavel.js'), ctx);
-  return { ctx, ouvintes, botao, criados, buscas, agora };
+  return { viewport, ctx, ouvintes, botao, criados, buscas, agora };
 }
 
 test('manifesto do app aponta para icones que existem no tamanho declarado', () => {
@@ -90,4 +92,21 @@ test('service worker guarda apenas a pagina de sem conexao', () => {
   const sw = ler('sw.js');
   assert.match(sw, /mode !== 'navigate'\) return/);
   assert.doesNotMatch(sw, /cache\.put|addAll|\.put\(/);
+});
+
+test('convida a instalar uma vez por semana, sem atrapalhar convite nem troca de senha', () => {
+  const { ctx } = carregar({ ua: UA.android });
+  const dia = 24 * 60 * 60 * 1000, f = ctx.zAppDeveConvidar;
+  assert.equal(f(false, 'android', 'https://x/', 0, 10 * dia), true);
+  assert.equal(f(false, 'android', 'https://x/', 9 * dia, 10 * dia), false);
+  assert.equal(f(false, 'ios', 'https://x/', 1 * dia, 10 * dia), true);
+  assert.equal(f(true, 'ios', 'https://x/', 0, 10 * dia), false);
+  assert.equal(f(false, 'computador', 'https://x/', 0, 10 * dia), false);
+  assert.equal(f(false, 'ios', 'https://x/?c=abc', 0, 10 * dia), false);
+  assert.equal(f(false, 'ios', 'https://x/#access_token=1&type=recovery', 0, 10 * dia), false);
+});
+
+test('zoom automatico e bloqueado so no iPhone', () => {
+  assert.match(carregar({ ua: UA.iphone }).viewport.content, /maximum-scale=1/);
+  assert.equal(carregar({ ua: UA.android }).viewport.content, '');
 });

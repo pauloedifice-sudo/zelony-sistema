@@ -7788,6 +7788,7 @@ html[data-theme="light"] #mod-documentos .dcx-tag:not(.novo):not(.local){backgro
 .login-box .app-inst-btn{margin:18px auto 0;}
 .app-passos{position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;}
 .app-passos-cx{width:100%;max-width:480px;max-height:90dvh;overflow-y:auto;box-sizing:border-box;padding:22px 20px max(22px,env(safe-area-inset-bottom));background:var(--bg2);border:1px solid var(--gold-bd);border-bottom:0;border-radius:20px 20px 0 0;color:var(--tx);font-family:'Inter',sans-serif;}
+.app-passos-cx:focus{outline:none;}
 .app-passos-top{display:flex;align-items:center;gap:14px;}
 .app-passos-top img{border-radius:11px;}
 .app-passos h2{margin:0;font-size:18px;}
@@ -7798,3 +7799,21 @@ html[data-theme="light"] #mod-documentos .dcx-tag:not(.novo):not(.local){backgro
 .app-passos-ok{width:100%;min-height:48px;border:0;border-radius:12px;background:var(--gold);color:#fff;font:600 15px 'Inter',sans-serif;cursor:pointer;}
 .app-versao{position:fixed;left:12px;right:12px;bottom:max(14px,env(safe-area-inset-bottom));z-index:9000;margin:auto;max-width:460px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 10px 10px 16px;background:var(--bg2);border:1px solid var(--gold-bd);border-radius:14px;color:var(--tx);font:500 14px 'Inter',sans-serif;box-shadow:0 12px 34px rgba(0,0,0,.4);}
 .app-versao button{min-height:40px;padding:0 16px;border:0;border-radius:10px;background:var(--gold);color:#fff;font:600 14px 'Inter',sans-serif;cursor:pointer;}
+.app-passos-ag{width:100%;min-height:44px;margin-top:8px;border:0;background:none;color:var(--ts);font:500 14px 'Inter',sans-serif;cursor:pointer;}
+
+/* Enquadramento no celular: nada pode passar da largura da tela */
+@media (max-width:760px){
+  #mod-dashboard .dbx-periodo{grid-template-columns:repeat(2,minmax(0,1fr));}
+  #mod-dashboard .dbx-data,#mod-dashboard .dbx-btn{min-width:0;}
+  #mod-vendas .vx-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));overflow:visible;}
+  #mod-vendas .vx-kpi{grid-column:span 2;min-width:0;padding:10px;}
+  #mod-vendas .vx-kpi:nth-child(-n+2){grid-column:span 3;}
+  #mod-vendas .vx-kpi{align-items:flex-end;}
+  #mod-vendas .vx-kpi-l{font-size:9.5px;letter-spacing:.02em;white-space:normal;line-height:1.25;}
+  #mod-vendas .vx-kpi-v{font-size:16px;}
+}
+@media (max-width:420px){
+  #mod-dashboard .dbx-data{grid-column:1 / -1;}
+  #mod-dashboard .dbx-btn{padding:0 6px;}
+  #mod-dashboard .dbx-stat.big .dbx-stat-v{font-size:19px;}
+}
