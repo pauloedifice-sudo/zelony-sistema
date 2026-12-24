@@ -401,10 +401,9 @@ function showVDetail(id){
   document.getElementById('vd-body').innerHTML=`
   <div class="vx-det-head">
     <div class="vx-between vx-top">
-      <div class="vx-det-id"><div class="vx-av lg${v.distratada?' red':''}">${ini(v.cliente)}</div><div><div class="vx-det-nome">${zUiHtml(clienteVendaTexto(v.cliente) || 'Sem cliente')}${v.distratada?` <span class="vx-chip red">${zUiText('DISTRATADA')}</span>`:''}</div><div class="vx-muted">${zUiHtml(v.produto)} ${zUiText('·')} ${zUiHtml(v.construtora)} ${zUiText('·')} ${zUiText('vendida em')} ${zUiText(v.data)}</div></div></div>
-      <div class="vx-top-acoes">${acoesAdm}${vxBotaoFocoHTML()}</div>
+      <div class="vx-det-id"><div class="vx-av lg${v.distratada?' red':''}">${ini(v.cliente)}</div><div class="vx-det-tx"><div class="vx-det-nome">${zUiHtml(clienteVendaTexto(v.cliente) || 'Sem cliente')}${v.distratada?` <span class="vx-chip red">${zUiText('DISTRATADA')}</span>`:''}</div><div class="vx-muted">${zUiHtml(v.produto)} ${zUiText('·')} ${zUiHtml(v.construtora)} ${zUiText('·')} ${zUiText('vendida em')} ${zUiText(v.data)}</div>${chipsTopo?`<div class="vx-row-chips">${chipsTopo}</div>`:''}</div></div>
+      ${acoesAdm}
     </div>
-    ${chipsTopo?`<div class="vx-row-chips">${chipsTopo}</div>`:''}
     ${vxAbasDetalheHTML(abas)}
   </div>
   ${vxPaneHTML('resumo',`

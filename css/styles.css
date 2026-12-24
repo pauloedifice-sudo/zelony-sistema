@@ -7669,54 +7669,81 @@ html[data-theme="light"] #mod-documentos .dcx-abas button.on,
 html[data-theme="light"] #mod-documentos .dcx-btn.cheio{color:#FFFFFF;}
 html[data-theme="light"] #mod-documentos .dcx-tag:not(.novo):not(.local){background:#EFE9DC;}
 
-/* VENDAS - venda em foco: o topo recolhe e o card usa a altura toda. Lógica em js/vendas-visual.js */
-#mod-vendas .vx-top-acoes{display:flex;gap:6px;flex-shrink:0;align-items:center;}
-#mod-vendas .vx-voltar-geral,#mod-vendas .vx-btn-foco{display:none;}
+/* VENDAS - topo compacto: números, filtros e etapas sempre visíveis, e o resto da altura para o card */
+#mod-vendas .vx-det-tx{min-width:0;}
+#mod-vendas .vx-det-tx .vx-row-chips{margin-top:8px;}
 @media (min-width:821px){
-  /* tela baixa: rola a página em vez de cortar o fim do card */
+  body:has(#mod-vendas:not(.hidden)) .pg-title{display:none;}
   #mod-vendas{overflow-y:auto;}
-  #mod-vendas .vx-btn-foco{display:inline-flex;}
-  body:has(#mod-vendas.vx-foco:not(.hidden)) .pg-title{display:none;}
-  #mod-vendas.vx-foco{overflow:hidden;}
-  #mod-vendas.vx-foco .v-toolbar{padding:12px 20px 8px !important;}
-  #mod-vendas.vx-foco .v-toolbar-top,
-  #mod-vendas.vx-foco .vx-kpis,
-  #mod-vendas.vx-foco .vf-stage-wrap{display:none !important;}
-  #mod-vendas.vx-foco .vx-voltar-geral{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--gold-bd);background:var(--gold-bg);color:var(--gold-l);font:600 12.5px 'Inter',sans-serif;cursor:pointer;white-space:nowrap;}
-  #mod-vendas.vx-foco .vx-voltar-geral:hover{border-color:var(--gold);}
-  #mod-vendas .vx-voltar-geral .vx-i > *{color:inherit;}
-  #mod-vendas.vx-foco .v-split{min-height:0;padding-bottom:14px;}
-  #mod-vendas.vx-foco .v-side{width:360px;}
+  #mod-vendas .v-toolbar{padding:12px 20px 8px !important;gap:9px !important;}
+  #mod-vendas .v-split{min-height:340px;padding:2px 20px 14px;}
+  #mod-vendas .v-side{width:360px;}
 
-  /* letras e áreas de clique maiores */
-  #mod-vendas.vx-foco .vx-det-head{padding:18px 22px 0;gap:12px;}
-  #mod-vendas.vx-foco .vx-det-nome{font-size:24px;}
-  #mod-vendas.vx-foco .vx-det-id .vx-muted{font-size:13px;}
-  #mod-vendas.vx-foco .v-detail .vx-chip{font-size:12.5px;padding:5px 11px;}
-  #mod-vendas.vx-foco .v-detail .vx-ibtn{width:40px;height:40px;}
-  #mod-vendas.vx-foco .vx-tab{padding:11px 16px;font-size:14px;}
-  #mod-vendas.vx-foco .vx-tab b{font-size:11.5px;}
-  #mod-vendas.vx-foco .vx-pane{padding:18px 22px 22px;gap:18px;}
-  #mod-vendas.vx-foco .vx-mini{padding:14px 16px;}
-  #mod-vendas.vx-foco .vx-mini-l{font-size:11px;}
-  #mod-vendas.vx-foco .vx-mini-v{font-size:21px;}
-  #mod-vendas.vx-foco .vx-mini-d,#mod-vendas.vx-foco .v-detail .vx-small{font-size:12.5px;}
-  #mod-vendas.vx-foco .vx-sp-t{font-size:11.5px;}
-  #mod-vendas.vx-foco .vx-etapa-nome{font-size:19px;}
-  #mod-vendas.vx-foco .vx-box{padding:16px 18px;gap:7px;}
-  #mod-vendas.vx-foco .vx-grid2 > .vx-box:only-child{grid-column:1/-1;}
-  #mod-vendas.vx-foco .v-detail .vx-btn{font-size:13.5px;padding:11px 16px;}
-  #mod-vendas.vx-foco .vx-sec-t{font-size:14px;}
-  #mod-vendas.vx-foco .vx-crow{padding:13px 16px;}
-  #mod-vendas.vx-foco .vx-crow-h{font-size:11px;padding:10px 16px 10px 58px;}
-  #mod-vendas.vx-foco .vx-crow-n b{font-size:14px;}
-  #mod-vendas.vx-foco .vx-crow-n small{font-size:12px;}
-  #mod-vendas.vx-foco .vx-crow-v{font-size:15px;}
-  #mod-vendas.vx-foco .vx-conta,#mod-vendas.vx-foco .vx-split-leg,#mod-vendas.vx-foco .vx-texto,#mod-vendas.vx-foco .vx-nota{font-size:13.5px;}
-  #mod-vendas.vx-foco .vx-textarea{font-size:14px;}
-  #mod-vendas.vx-foco .hist-item,#mod-vendas.vx-foco .pend-comercial-box,#mod-vendas.vx-foco [data-vx-pane="anexos"] > *{zoom:1.15;}
+  /* números na mesma linha do título */
+  #mod-vendas .v-toolbar-top{flex-wrap:nowrap;gap:14px;}
+  #mod-vendas .vl-ht{font-size:19px;white-space:nowrap;margin-right:0;}
+  #mod-vendas.vx-modo-rel .vl-ht{margin-right:auto;}
+  #mod-vendas .vx-kpis{display:flex;flex:1 1 auto;min-width:0;gap:0;justify-content:space-evenly;}
+  #mod-vendas .vx-kpi{flex:0 1 auto;padding:2px 12px;border:none;border-left:1px solid var(--vx-bd2);border-radius:0;background:none;}
+  #mod-vendas .vx-kpi.acc{background:none;}
+  #mod-vendas .vx-kpi-ic,#mod-vendas .vx-kpi-d{display:none;}
+  #mod-vendas .vx-kpi-l{font-size:9.5px;letter-spacing:.05em;}
+  #mod-vendas .vx-kpi-v{font-size:16px;margin-top:1px;}
+  #mod-vendas .vx-kpi.on{box-shadow:none;background:var(--vx-redbg);border-radius:8px;}
+  #mod-vendas .vx-kpi.click:hover .vx-kpi-l{color:var(--gold-l);}
+
+  /* etapas: filtro e prazos ao lado, cartões na mesma faixa */
+  #mod-vendas #vfilters{flex-direction:row;align-items:stretch;gap:12px;position:relative;}
+  #mod-vendas .vx-stage-head{flex:0 0 auto;display:grid;grid-template-columns:auto auto;align-content:space-between;gap:4px 5px;margin:0;}
+  #mod-vendas .vx-stage-head .vf-stage-summary{display:none;}
+  #mod-vendas .vx-stage-head .vf-stage-inline-tools,#mod-vendas .vx-stage-head .vf-chip-row{display:contents;}
+  #mod-vendas .vx-stage-head .vf-stage-filter-btn,#mod-vendas .vx-stage-head .fe{padding:3px 8px;justify-content:space-between;}
+  #mod-vendas .vx-stage-head .vf-stage-panel{position:absolute;top:calc(100% + 6px);left:0;width:min(560px,100%);z-index:30;background:var(--vx-card) !important;box-shadow:0 18px 40px rgba(0,0,0,.45);}
+  #mod-vendas .vf-chip-stage-row.vx-stage-row{flex:1 1 auto;min-width:0;gap:5px !important;}
+  #mod-vendas .vx-stage-row .fe.vx-stage{padding:6px 7px !important;gap:1px;}
+  #mod-vendas .vx-stage-row .fe.vx-stage .fe-label{letter-spacing:-.01em;}
+
+  /* card da venda: letras e áreas de clique maiores */
+  #mod-vendas .vx-det-head{padding:14px 20px 0;gap:8px;}
+  #mod-vendas .vx-det-nome{font-size:22px;}
+  #mod-vendas .v-detail .vx-ibtn{width:38px;height:38px;}
+  #mod-vendas .vx-tab{padding:9px 15px;font-size:13.5px;}
+  #mod-vendas .vx-pane{padding:14px 20px 20px;gap:14px;}
+  #mod-vendas .vx-mini{padding:11px 14px;}
+  #mod-vendas .vx-mini-v{font-size:19px;}
+  #mod-vendas .v-detail .vx-small{font-size:12.5px;}
+  #mod-vendas .vx-sp-t{font-size:11.5px;}
+  #mod-vendas .vx-etapa-nome{font-size:18px;}
+  #mod-vendas .vx-grid2 > .vx-box:only-child{grid-column:1/-1;}
+  #mod-vendas .v-detail .vx-btn{font-size:13px;padding:10px 15px;}
+  #mod-vendas .vx-crow-n b{font-size:14px;}
+  #mod-vendas .vx-crow-n small{font-size:12px;}
+  #mod-vendas .vx-crow-v{font-size:15px;}
+  #mod-vendas .vx-conta,#mod-vendas .vx-split-leg,#mod-vendas .vx-texto,#mod-vendas .vx-nota{font-size:13px;}
+  #mod-vendas .vx-textarea{font-size:14px;}
 }
-@media (min-width:821px) and (max-width:1180px){
-  #mod-vendas.vx-foco .v-side{width:300px;}
-  #mod-vendas.vx-foco .vx-sp-t{font-size:10px;}
+@media (min-width:821px) and (max-width:1400px){
+  #mod-vendas .v-toolbar-top{flex-wrap:wrap;}
+  #mod-vendas .vl-ht{margin-right:auto;}
+  #mod-vendas .vx-kpis{order:3;flex:1 1 100%;justify-content:space-between;}
+  #mod-vendas .vx-kpi:first-child{border-left:none;padding-left:0;}
+  #mod-vendas .v-side{width:310px;}
+  #mod-vendas .vf-chip-stage-row.vx-stage-row{display:grid !important;grid-template-columns:repeat(5,minmax(0,1fr));}
+  #mod-vendas .vx-stage-row .fe.vx-stage{flex-direction:row;align-items:center !important;justify-content:space-between !important;}
+  #mod-vendas .vx-stage-bar{display:none;}
+  #mod-vendas .vx-stage-c{font-size:14px;gap:4px;}
+  #mod-vendas .vx-sp-t{font-size:10px;}
+}
+/* notebook: tira folgas para os botões da etapa caberem sem rolar */
+@media (min-width:821px) and (max-height:820px){
+  #mod-vendas .vx-det-head{padding-top:11px;gap:4px;}
+  #mod-vendas .vx-det-tx .vx-row-chips{margin-top:6px;}
+  #mod-vendas .vx-pane{padding-top:11px;gap:10px;}
+  #mod-vendas .vx-mini{padding:8px 14px;}
+  #mod-vendas .vx-box{padding-top:10px;padding-bottom:12px;}
+}
+@media (min-width:821px) and (max-width:1100px){
+  #mod-vendas #vfilters{flex-direction:column;align-items:stretch;gap:6px;}
+  #mod-vendas .vx-stage-head{display:flex;flex-direction:row;justify-content:flex-start;}
+  #mod-vendas .vf-chip-stage-row.vx-stage-row{flex:none;}
 }
