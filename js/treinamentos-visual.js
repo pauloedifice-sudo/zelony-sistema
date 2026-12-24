@@ -76,6 +76,108 @@ function tnxLimparFiltros() {
   setTcat(TREIN_CAT_ALL);
 }
 
+/* ---------- capa do cartão: começo do primeiro vídeo ---------- */
+
+let tnxCapas = {};
+let tnxPreviaTimer = null;
+let tnxPreviaCapa = null;
+
+function tnxCapaImg(video) {
+  if (!video) return '';
+  const src = isTreinVideoYoutube(video) ? getTreinVideoThumb(video) : tnxCapas[video.id];
+  // O YouTube devolve uma imagem cinza de 120px quando o vídeo não existe mais.
+  return src ? `<img src="${zEscapeHtml(src)}" alt="" onload="if(this.naturalWidth<=120)this.remove()" onerror="this.remove()">` : '';
+}
+
+// Vídeo enviado como arquivo não tem imagem pronta: tira uma foto do primeiro segundo.
+function tnxFotoDoInicio(src) {
+  return new Promise(resolve => {
+    const video = document.createElement('video');
+    const fim = foto => {
+      clearTimeout(limite);
+      video.onloadeddata = video.onseeked = video.onerror = null;
+      video.removeAttribute('src');
+      video.load();
+      resolve(foto);
+    };
+    const limite = setTimeout(() => fim(''), 15000);
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = 'auto';
+    video.onloadeddata = () => { video.currentTime = Math.min(1, (video.duration || 0) / 2); };
+    video.onseeked = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = 480;
+        canvas.height = Math.round(480 * video.videoHeight / video.videoWidth) || 270;
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        fim(canvas.toDataURL('image/jpeg', 0.8));
+      } catch (e) {
+        fim('');
+      }
+    };
+    video.onerror = () => fim('');
+    video.src = src;
+  });
+}
+
+async function tnxCarregarCapas(lista) {
+  for (const t of lista) {
+    const compartilhado = Array.isArray(t.videos) ? t.videos[0] : null;
+    if (compartilhado && isTreinVideoYoutube(compartilhado)) continue;
+    await garantirTreinVideosCarregados(t);
+    const video = getTreinVideos(t)[0];
+    if (!video) continue;
+    if (!isTreinVideoYoutube(video) && tnxCapas[video.id] === undefined) {
+      tnxCapas[video.id] = '';
+      const src = getTreinVideoSrc(video);
+      if (src) tnxCapas[video.id] = await tnxFotoDoInicio(src);
+    }
+    const capa = document.querySelector(`[data-capa="${tnxToken(t)}"]`);
+    if (capa && !capa.querySelector('img')) capa.querySelector('.tnx-emoji').insertAdjacentHTML('afterend', tnxCapaImg(video));
+  }
+}
+
+function tnxPararPrevia() {
+  clearTimeout(tnxPreviaTimer);
+  if (tnxPreviaCapa) tnxPreviaCapa.querySelectorAll('.tnx-previa').forEach(el => el.remove());
+  tnxPreviaCapa = null;
+}
+
+function tnxTocarPrevia(capa) {
+  const t = getTreinPorToken(capa.dataset.capa);
+  const video = t && getTreinVideos(t)[0];
+  const src = video ? getTreinVideoSrc(video) : '';
+  if (!src) return;
+  const youtube = isTreinVideoYoutube(video);
+  const previa = document.createElement(youtube ? 'iframe' : 'video');
+  previa.className = 'tnx-previa';
+  previa.tabIndex = -1;
+  if (youtube) {
+    previa.allow = 'autoplay; encrypted-media';
+    previa.referrerPolicy = 'strict-origin-when-cross-origin';
+    previa.src = `${src}?autoplay=1&mute=1&controls=0&start=0&end=30&playsinline=1&rel=0&disablekb=1`;
+  } else {
+    previa.muted = true;
+    previa.autoplay = true;
+    previa.playsInline = true;
+    previa.src = src;
+  }
+  capa.insertBefore(previa, capa.querySelector('.tnx-capa-ic'));
+}
+
+// Parar o mouse no cartão toca o começo do vídeo, sem som. O clique continua abrindo o curso.
+document.addEventListener('pointerover', evento => {
+  if (evento.pointerType !== 'mouse' || !evento.target.closest) return;
+  const cartao = evento.target.closest('#trein-content .tnx-card');
+  const capa = cartao && !cartao.classList.contains('bloqueado') ? cartao.querySelector('.tnx-capa') : null;
+  if (capa === tnxPreviaCapa) return;
+  tnxPararPrevia();
+  if (!capa || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  tnxPreviaCapa = capa;
+  tnxPreviaTimer = setTimeout(() => tnxTocarPrevia(capa), 500);
+});
+
 /* ---------- catálogo ---------- */
 
 function tnxTopoCatalogo(cats, filtrada) {
@@ -138,8 +240,7 @@ function tnxContinuar(filtrada) {
 
 function tnxCartao(t) {
   const p = getTreinProgresso(t);
-  const videos = Array.isArray(t.videos) ? t.videos : [];
-  const comCapa = videos.find(video => isTreinVideoYoutube(video) && getTreinVideoThumb(video));
+  const videos = getTreinVideos(t);
   const prerequisito = getTreinPrerequisito(t);
   const bloqueado = isTreinBloqueado(t);
   const acao = bloqueado ? 'Ver o que falta'
@@ -149,9 +250,9 @@ function tnxCartao(t) {
   return `
     <article class="tnx-card${bloqueado ? ' bloqueado' : ''}">
       <button type="button" class="tnx-card-abrir" onclick="selecionarTrein('${tnxToken(t)}')">
-        <span class="tnx-capa">
+        <span class="tnx-capa" data-capa="${tnxToken(t)}">
           <span class="tnx-emoji g">${tnxEmoji(t)}</span>
-          ${comCapa ? `<img src="${zEscapeHtml(getTreinVideoThumb(comCapa))}" alt="" loading="lazy" onerror="this.remove()">` : ''}
+          ${tnxCapaImg(videos[0])}
           <span class="tnx-capa-ic">${tnxIcone(bloqueado ? 'cadeado' : 'play')}</span>
           ${t.dur ? `<span class="tnx-dur">${zUiHtml(t.dur)}</span>` : ''}
         </span>
@@ -337,16 +438,19 @@ function renderTrein() {
   const cats = garantirCategoriaTreinAtiva();
   const selecionado = treinSelKey ? TREIN.find(t => treinKey(t) === treinSelKey) || null : null;
   if (selecionado) {
+    tnxPararPrevia();
     garantirTreinVideosCarregados(selecionado);
     tnxMostrarEstudo(root, selecionado);
     return;
   }
 
+  tnxPararPrevia();
   const busca = document.activeElement && document.activeElement.id === 'tnx-busca' ? document.activeElement : null;
   const cursor = busca ? [busca.selectionStart, busca.selectionEnd] : null;
   const trocouDeTela = root.dataset.tela !== 'catalogo';
   root.innerHTML = tnxHtmlCatalogo(cats);
   root.dataset.tela = 'catalogo';
+  tnxCarregarCapas(TREIN.slice());
   tnxPlayerAtual = '';
   if (trocouDeTela) root.scrollTop = 0;
   if (cursor) {

@@ -29,7 +29,7 @@ function sourceFunction(source, name) {
 
 function makeContext(overrides = {}) {
   const ctx = vm.createContext({
-    console, Date, Math, Array, Number, String, Object, JSON, URL, URLSearchParams,
+    console, Date, Math, Array, Number, String, Object, JSON, URL, URLSearchParams, setTimeout, clearTimeout,
     window: {}, localStorage: { getItem: () => null, setItem: () => {} },
     document: { addEventListener: () => {}, getElementById: () => null },
     role: 'dir',
@@ -160,7 +160,7 @@ function makeTela(treinos, extra = {}) {
   };
   const ctx = makeContext({
     TREIN: treinos,
-    document: { addEventListener: () => {}, getElementById: id => id === 'trein-content' ? root : null, activeElement: null },
+    document: { addEventListener: () => {}, getElementById: id => id === 'trein-content' ? root : null, querySelector: () => null, activeElement: null },
     ...extra
   });
   // Estado de topo (let/const) vive no contexto, não no objeto global.
@@ -221,4 +221,12 @@ test('novo treinamento usa a categoria escolhida no modal', () => {
   const salvar = sourceFunction(treinSource, 'salvarTrein');
   assert.match(salvar, /cat: lerMtCategoria\(\)/);
   assert.doesNotMatch(salvar, /tcatAtivo/);
+});
+
+test('cartao usa a capa do primeiro video e mantem o icone quando nao ha video', () => {
+  const { ctx, root } = makeTela(cursos());
+  ctx.renderTrein();
+  const capas = root.innerHTML.match(/<img src="[^"]+"/g);
+  assert.deepEqual(capas, ['<img src="https://img.youtube.com/vi/AAA/hqdefault.jpg"']);
+  assert.equal((root.innerHTML.match(/class="tnx-emoji g"/g) || []).length, 2);
 });

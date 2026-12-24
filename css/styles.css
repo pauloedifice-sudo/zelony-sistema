@@ -7580,6 +7580,7 @@ html[data-theme="light"] #mod-rh .rhx-tr:not(.p1):not(.p2):not(.p3) .rhx-pos{bac
 #mod-trein .tnx-card-abrir:focus-visible{outline-offset:-3px;}
 #mod-trein .tnx-capa{position:relative;width:100%;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center;background:radial-gradient(90% 120% at 50% 0%,rgba(201,154,46,.22),transparent 70%),#1D1A14;overflow:hidden;}
 #mod-trein .tnx-capa img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;}
+#mod-trein .tnx-previa{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;object-fit:cover;pointer-events:none;}
 #mod-trein .tnx-capa-ic{position:absolute;right:10px;bottom:10px;width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.72);color:#F0C75E;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .15s;}
 #mod-trein .tnx-capa-ic .tnx-i{width:16px;height:16px;}
 #mod-trein .tnx-card:hover .tnx-capa-ic,#mod-trein .tnx-card.bloqueado .tnx-capa-ic{opacity:1;}
