@@ -1272,9 +1272,8 @@ function setVTab(t,el){
   const a=document.getElementById('vd-acomp'),r=document.getElementById('vd-rel');
   const pagina=document.getElementById('mod-vendas');
   if(pagina) pagina.classList.toggle('vx-modo-rel',t==='rel');
-  if(t==='rel') vxDefinirFoco(false);
   const titulo=document.getElementById('vx-title-txt');
-  if(titulo) titulo.textContent=zUiText(t==='rel'?'Relatório do período':'Acompanhamento de vendas');
+  if(titulo) titulo.textContent=zUiText(t==='rel'?'Relatório do período':'Vendas');
   if(t==='acomp'){a.style.display='flex';r.classList.add('hidden');}
   else{a.style.display='none';r.classList.remove('hidden');renderRel();}
 }
