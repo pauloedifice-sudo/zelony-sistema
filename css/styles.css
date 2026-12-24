@@ -7668,3 +7668,55 @@ html[data-theme="light"] #mod-trein .tnx-player:not(.sem){background:#000000;}
 html[data-theme="light"] #mod-documentos .dcx-abas button.on,
 html[data-theme="light"] #mod-documentos .dcx-btn.cheio{color:#FFFFFF;}
 html[data-theme="light"] #mod-documentos .dcx-tag:not(.novo):not(.local){background:#EFE9DC;}
+
+/* VENDAS - venda em foco: o topo recolhe e o card usa a altura toda. Lógica em js/vendas-visual.js */
+#mod-vendas .vx-top-acoes{display:flex;gap:6px;flex-shrink:0;align-items:center;}
+#mod-vendas .vx-voltar-geral,#mod-vendas .vx-btn-foco{display:none;}
+@media (min-width:821px){
+  /* tela baixa: rola a página em vez de cortar o fim do card */
+  #mod-vendas{overflow-y:auto;}
+  #mod-vendas .vx-btn-foco{display:inline-flex;}
+  body:has(#mod-vendas.vx-foco:not(.hidden)) .pg-title{display:none;}
+  #mod-vendas.vx-foco{overflow:hidden;}
+  #mod-vendas.vx-foco .v-toolbar{padding:12px 20px 8px !important;}
+  #mod-vendas.vx-foco .v-toolbar-top,
+  #mod-vendas.vx-foco .vx-kpis,
+  #mod-vendas.vx-foco .vf-stage-wrap{display:none !important;}
+  #mod-vendas.vx-foco .vx-voltar-geral{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;border-radius:10px;border:1px solid var(--gold-bd);background:var(--gold-bg);color:var(--gold-l);font:600 12.5px 'Inter',sans-serif;cursor:pointer;white-space:nowrap;}
+  #mod-vendas.vx-foco .vx-voltar-geral:hover{border-color:var(--gold);}
+  #mod-vendas .vx-voltar-geral .vx-i > *{color:inherit;}
+  #mod-vendas.vx-foco .v-split{min-height:0;padding-bottom:14px;}
+  #mod-vendas.vx-foco .v-side{width:360px;}
+
+  /* letras e áreas de clique maiores */
+  #mod-vendas.vx-foco .vx-det-head{padding:18px 22px 0;gap:12px;}
+  #mod-vendas.vx-foco .vx-det-nome{font-size:24px;}
+  #mod-vendas.vx-foco .vx-det-id .vx-muted{font-size:13px;}
+  #mod-vendas.vx-foco .v-detail .vx-chip{font-size:12.5px;padding:5px 11px;}
+  #mod-vendas.vx-foco .v-detail .vx-ibtn{width:40px;height:40px;}
+  #mod-vendas.vx-foco .vx-tab{padding:11px 16px;font-size:14px;}
+  #mod-vendas.vx-foco .vx-tab b{font-size:11.5px;}
+  #mod-vendas.vx-foco .vx-pane{padding:18px 22px 22px;gap:18px;}
+  #mod-vendas.vx-foco .vx-mini{padding:14px 16px;}
+  #mod-vendas.vx-foco .vx-mini-l{font-size:11px;}
+  #mod-vendas.vx-foco .vx-mini-v{font-size:21px;}
+  #mod-vendas.vx-foco .vx-mini-d,#mod-vendas.vx-foco .v-detail .vx-small{font-size:12.5px;}
+  #mod-vendas.vx-foco .vx-sp-t{font-size:11.5px;}
+  #mod-vendas.vx-foco .vx-etapa-nome{font-size:19px;}
+  #mod-vendas.vx-foco .vx-box{padding:16px 18px;gap:7px;}
+  #mod-vendas.vx-foco .vx-grid2 > .vx-box:only-child{grid-column:1/-1;}
+  #mod-vendas.vx-foco .v-detail .vx-btn{font-size:13.5px;padding:11px 16px;}
+  #mod-vendas.vx-foco .vx-sec-t{font-size:14px;}
+  #mod-vendas.vx-foco .vx-crow{padding:13px 16px;}
+  #mod-vendas.vx-foco .vx-crow-h{font-size:11px;padding:10px 16px 10px 58px;}
+  #mod-vendas.vx-foco .vx-crow-n b{font-size:14px;}
+  #mod-vendas.vx-foco .vx-crow-n small{font-size:12px;}
+  #mod-vendas.vx-foco .vx-crow-v{font-size:15px;}
+  #mod-vendas.vx-foco .vx-conta,#mod-vendas.vx-foco .vx-split-leg,#mod-vendas.vx-foco .vx-texto,#mod-vendas.vx-foco .vx-nota{font-size:13.5px;}
+  #mod-vendas.vx-foco .vx-textarea{font-size:14px;}
+  #mod-vendas.vx-foco .hist-item,#mod-vendas.vx-foco .pend-comercial-box,#mod-vendas.vx-foco [data-vx-pane="anexos"] > *{zoom:1.15;}
+}
+@media (min-width:821px) and (max-width:1180px){
+  #mod-vendas.vx-foco .v-side{width:300px;}
+  #mod-vendas.vx-foco .vx-sp-t{font-size:10px;}
+}

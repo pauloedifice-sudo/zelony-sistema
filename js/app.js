@@ -402,7 +402,7 @@ function showVDetail(id){
   <div class="vx-det-head">
     <div class="vx-between vx-top">
       <div class="vx-det-id"><div class="vx-av lg${v.distratada?' red':''}">${ini(v.cliente)}</div><div><div class="vx-det-nome">${zUiHtml(clienteVendaTexto(v.cliente) || 'Sem cliente')}${v.distratada?` <span class="vx-chip red">${zUiText('DISTRATADA')}</span>`:''}</div><div class="vx-muted">${zUiHtml(v.produto)} ${zUiText('·')} ${zUiHtml(v.construtora)} ${zUiText('·')} ${zUiText('vendida em')} ${zUiText(v.data)}</div></div></div>
-      ${acoesAdm}
+      <div class="vx-top-acoes">${acoesAdm}${vxBotaoFocoHTML()}</div>
     </div>
     ${chipsTopo?`<div class="vx-row-chips">${chipsTopo}</div>`:''}
     ${vxAbasDetalheHTML(abas)}

@@ -16,6 +16,8 @@ const VX_ICONES={
   pin:'<path d="M12 21s-7-6-7-11a7 7 0 0 1 14 0c0 5-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   pessoa:'<circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/>',
   seta:'<path d="M5 12h14M13 6l6 6-6 6"/>',
+  ampliar:'<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>',
+  reduzir:'<path d="M20 10h-6V4M14 10l6-6M4 14h6v6M10 14l-6 6"/>',
   voltar:'<path d="M19 12H5M11 6l-6 6 6 6"/>',
   bandeira:'<path d="M5 21V4h11l-2 4 2 4H5"/>',
   alerta:'<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
@@ -129,6 +131,43 @@ function renderVendasResumo(lista){
 
 // Abas do detalhe da venda. A aba escolhida fica guardada ao trocar de venda.
 let vxAbaDetalhe='resumo';
+// Venda em foco: o topo do módulo recolhe e o card usa a altura toda da tela.
+// A lista continua ao lado. No celular (até 820px) o CSS não muda nada.
+function vxEmFoco(){
+  return !!document.getElementById('mod-vendas')?.classList.contains('vx-foco');
+}
+
+function vxBotaoFocoHTML(){
+  const foco=vxEmFoco();
+  const texto=zUiText(foco?'Reduzir venda':'Ampliar venda');
+  return `<button class="vx-ibtn vx-btn-foco" type="button" title="${texto}" aria-label="${texto}" onclick="vxDefinirFoco(${!foco})">${vxIcon(foco?'reduzir':'ampliar')}</button>`;
+}
+
+function vxDefinirFoco(ligado){
+  const pagina=document.getElementById('mod-vendas');
+  if(!pagina||pagina.classList.contains('vx-foco')===!!ligado) return;
+  pagina.classList.toggle('vx-foco',!!ligado);
+  pagina.scrollTop=0;
+  const botao=pagina.querySelector('.vx-btn-foco');
+  if(botao) botao.outerHTML=vxBotaoFocoHTML();
+  if(curVId) document.getElementById('vr-'+curVId)?.scrollIntoView({block:'nearest'});
+}
+
+function vxAbrirVenda(id){
+  const mudou=curVId!==id;
+  showVDetail(id);
+  vxDefinirFoco(true);
+  const corpo=document.getElementById('vd-body');
+  if(mudou&&corpo) corpo.scrollTop=0;
+}
+
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||!vxEmFoco()) return;
+  if(document.getElementById('mod-vendas').classList.contains('hidden')) return;
+  if(document.querySelector('.modal-backdrop.show')||/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName||'')) return;
+  vxDefinirFoco(false);
+});
+
 function setVxAbaDetalhe(aba){
   vxAbaDetalhe=aba||'resumo';
   const corpo=document.getElementById('vd-body');
