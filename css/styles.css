@@ -7779,3 +7779,22 @@ html[data-theme="light"] #mod-documentos .dcx-tag:not(.novo):not(.local){backgro
 @media (max-width:920px){.mkc-2{grid-template-columns:minmax(0,1fr);}.mkc-ck{margin-left:0;}}
 @media (max-width:760px){.mkc-5{grid-template-columns:repeat(2,minmax(0,1fr));}.mkc-5 .mkc-kc:first-child{grid-column:1/-1;}.mkc-kc .v{font-size:21px;}.mkc-mini{grid-template-columns:1fr;}.mkc-mini div{border-left:0;border-top:1px solid var(--c-bd2);}.mkc-mini div:first-child{border-top:0;}
  .mkc-fn{grid-template-columns:1fr;gap:14px;}.mkc-fn>div{border-left:0;padding:0;}.mkc-f .zia-sel{max-width:100%;}}
+
+/* App instalado no celular (js/app-instalavel.js) */
+.app-inst-btn{display:flex;align-items:center;gap:10px;min-height:44px;padding:0 14px;border:1px solid var(--gold-bd);border-radius:10px;background:var(--gold-bg);color:var(--gold);font:600 13px 'Inter',sans-serif;cursor:pointer;}
+.app-inst-btn[hidden]{display:none;}
+.app-inst-btn svg{width:17px;height:17px;flex-shrink:0;}
+.sidebar .app-inst-btn{margin:16px 14px 20px;width:calc(100% - 28px);}
+.login-box .app-inst-btn{margin:18px auto 0;}
+.app-passos{position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;}
+.app-passos-cx{width:100%;max-width:480px;max-height:90dvh;overflow-y:auto;box-sizing:border-box;padding:22px 20px max(22px,env(safe-area-inset-bottom));background:var(--bg2);border:1px solid var(--gold-bd);border-bottom:0;border-radius:20px 20px 0 0;color:var(--tx);font-family:'Inter',sans-serif;}
+.app-passos-top{display:flex;align-items:center;gap:14px;}
+.app-passos-top img{border-radius:11px;}
+.app-passos h2{margin:0;font-size:18px;}
+.app-passos p{margin:3px 0 0;font-size:13px;color:var(--ts);}
+.app-passos ol{list-style:none;counter-reset:p;margin:20px 0;padding:0;display:flex;flex-direction:column;gap:14px;}
+.app-passos li{counter-increment:p;display:flex;gap:12px;font-size:15px;line-height:1.45;}
+.app-passos li::before{content:counter(p);flex:0 0 26px;height:26px;border-radius:50%;background:var(--gold-bg);border:1px solid var(--gold-bd);color:var(--gold);font-size:13px;font-weight:700;display:flex;align-items:center;justify-content:center;box-sizing:border-box;}
+.app-passos-ok{width:100%;min-height:48px;border:0;border-radius:12px;background:var(--gold);color:#fff;font:600 15px 'Inter',sans-serif;cursor:pointer;}
+.app-versao{position:fixed;left:12px;right:12px;bottom:max(14px,env(safe-area-inset-bottom));z-index:9000;margin:auto;max-width:460px;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 10px 10px 16px;background:var(--bg2);border:1px solid var(--gold-bd);border-radius:14px;color:var(--tx);font:500 14px 'Inter',sans-serif;box-shadow:0 12px 34px rgba(0,0,0,.4);}
+.app-versao button{min-height:40px;padding:0 16px;border:0;border-radius:10px;background:var(--gold);color:#fff;font:600 14px 'Inter',sans-serif;cursor:pointer;}
