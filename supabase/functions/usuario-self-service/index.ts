@@ -3517,6 +3517,164 @@ async function crmRegraSalvar(req: Request, body: Record<string, unknown>) {
   return jsonResponse({ ok: true });
 }
 
+// ---------- Marketing > Campanhas: leitura dos números da Meta ----------
+const META_API = "https://graph.facebook.com/v27.0/";
+const META_GUARDA_MIN = 15;
+const META_CAMPOS = "spend,impressions,inline_link_clicks,actions";
+
+class MetaErro extends Error {
+  codigo: number;
+  constructor(codigo: number, mensagem: string) { super(mensagem); this.codigo = codigo; }
+}
+
+// O que a pessoa pode fazer em cada recusa da Meta. O texto original vai só para o log.
+function metaMensagem(codigo: number) {
+  if ([102, 190].includes(codigo)) return "A chave da Meta venceu ou foi cancelada. Gere outra e troque o META_ACCESS_TOKEN no Supabase.";
+  if ([10, 200, 294].includes(codigo)) return "A chave da Meta não tem permissão para ler esta conta. Confira se o usuário do sistema recebeu a conta de anúncios e a permissão ads_read.";
+  if ([4, 17, 32, 613].includes(codigo) || (codigo >= 80000 && codigo <= 80014)) return "A Meta pediu para esperar antes de consultar de novo. Tente em alguns minutos.";
+  return "A Meta não respondeu como esperado. Tente de novo em alguns minutos.";
+}
+
+// Segue as páginas pelo cursor: o endereço pronto que a Meta devolve traz a chave dentro.
+async function metaLer(caminho: string, params: Record<string, string>) {
+  const linhas: Record<string, any>[] = [];
+  let depois = "";
+  for (let pagina = 0; pagina < 20; pagina++) {
+    const q = new URLSearchParams({ limit: "500", ...params, ...(depois ? { after: depois } : {}) });
+    const r = await fetch(META_API + caminho + "?" + q, { headers: { Authorization: "Bearer " + (Deno.env.get("META_ACCESS_TOKEN") || "").trim() }, signal: AbortSignal.timeout(25000) });
+    const j = await r.json().catch(() => null);
+    if (!r.ok || !j || j.error) {
+      const codigo = Number(j?.error?.code || 0);
+      console.error("meta", caminho, r.status, codigo, String(j?.error?.message || "").slice(0, 200));
+      throw new MetaErro(codigo, metaMensagem(codigo));
+    }
+    linhas.push(...(j.data || []));
+    depois = j.paging?.next ? String(j.paging?.cursors?.after || "") : "";
+    if (!depois) break;
+  }
+  return linhas;
+}
+
+// Uma linha da Meta com só o que a tela usa.
+function metaNumeros(l: Record<string, any>) {
+  const acao = (tipo: string) => {
+    const a = (l.actions || []).find((x: Record<string, any>) => x.action_type === tipo);
+    return a ? Number(a.value) || 0 : null;
+  };
+  return {
+    g: Number(l.spend) || 0, i: Number(l.impressions) || 0, k: Number(l.inline_link_clicks) || 0,
+    f: acao("onsite_conversion.lead_grouped") ?? acao("lead") ?? 0,
+    w: acao("onsite_conversion.messaging_conversation_started_7d") ?? 0,
+  };
+}
+
+const metaDiaMais = (dia: string, n: number) => new Date(Date.parse(dia + "T00:00:00Z") + n * 86400000).toISOString().slice(0, 10);
+
+// Período pedido pela tela e o anterior, do mesmo tamanho. Nulo se não vale.
+function metaPeriodo(body: Record<string, unknown>) {
+  const de = String(body.de || ""), ate = String(body.ate || "");
+  const vale = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + "T00:00:00Z")) && metaDiaMais(d, 0) === d;
+  if (!vale(de) || !vale(ate) || de > ate) return null;
+  const dias = Math.round((Date.parse(ate) - Date.parse(de)) / 86400000) + 1;
+  return dias > 93 ? null : { de, ate, dias, antes_de: metaDiaMais(de, -dias), antes_ate: metaDiaMais(de, -1) };
+}
+
+async function metaBuscar(p: NonNullable<ReturnType<typeof metaPeriodo>>) {
+  const contas = (await metaLer("me/adaccounts", { fields: "account_id,name,account_status,currency", limit: "100" }))
+    .map((c) => ({ id: String(c.account_id), nome: String(c.name || c.account_id), status: Number(c.account_status), moeda: String(c.currency || ""), erro: "" }));
+  const faixa = (since: string, until: string) => JSON.stringify({ since, until });
+  const dias: unknown[] = [], antes: unknown[] = [], publico: unknown[] = [], campanhas: Record<string, unknown> = {};
+  let ultimo: unknown = null, leu = 0;
+  await Promise.all(contas.slice(0, 25).map(async (c) => {
+    const ins = "act_" + c.id + "/insights", base = { level: "campaign", fields: "campaign_id,campaign_name," + META_CAMPOS };
+    try {
+      const [porDia, anterior, idade, lista] = await Promise.all([
+        metaLer(ins, { ...base, time_range: faixa(p.de, p.ate), time_increment: "1" }),
+        metaLer(ins, { ...base, time_range: faixa(p.antes_de, p.antes_ate) }),
+        metaLer(ins, { ...base, time_range: faixa(p.de, p.ate), breakdowns: "age,gender" }),
+        metaLer("act_" + c.id + "/campaigns", { fields: "id,effective_status" }),
+      ]);
+      const status = new Map(lista.map((x) => [String(x.id), String(x.effective_status || "")]));
+      for (const l of [...anterior, ...porDia]) campanhas[l.campaign_id] = { nome: String(l.campaign_name || "Sem nome"), conta: c.id, status: status.get(String(l.campaign_id)) || "" };
+      for (const l of porDia) dias.push({ c: String(l.campaign_id), d: l.date_start, ...metaNumeros(l) });
+      for (const l of anterior) antes.push({ c: String(l.campaign_id), ...metaNumeros(l) });
+      for (const l of idade) publico.push({ c: String(l.campaign_id), idade: String(l.age || ""), sexo: String(l.gender || ""), ...metaNumeros(l) });
+      leu++;
+    } catch (e) {
+      ultimo = e;
+      c.erro = e instanceof MetaErro ? e.message : metaMensagem(0);
+    }
+  }));
+  if (contas.length && !leu) throw ultimo;
+  return { contas, campanhas, dias, antes, publico };
+}
+
+// Lê do que foi guardado há pouco; se a Meta recusar, mostra o último que deu certo.
+async function metaGuardado(sb: CrmCtx["supabase"], chave: string, forcar: boolean, buscar: () => Promise<unknown>) {
+  const { data: g, error } = await sb.from("crm_meta_cache").select("dados,em").eq("chave", chave).maybeSingle();
+  if (error) throw error;
+  const idade = g ? Date.now() - Date.parse(g.em) : Infinity;
+  if (g && idade < (forcar ? 1 : META_GUARDA_MIN) * 60000) return { dados: g.dados, em: g.em, aviso: "" };
+  try {
+    const dados = await buscar(), em = new Date().toISOString();
+    const { error: eg } = await sb.from("crm_meta_cache").upsert({ chave, dados, em });
+    if (eg) throw eg;
+    await sb.from("crm_meta_cache").delete().lt("em", new Date(Date.now() - 7 * 86400000).toISOString());
+    return { dados, em, aviso: "" };
+  } catch (e) {
+    if (!(e instanceof MetaErro) || !g) throw e;
+    return { dados: g.dados, em: g.em, aviso: e.message };
+  }
+}
+
+// Leads que entraram no período vindos de anúncio: nota e venda saem do CRM.
+async function metaLeadsCrm(sb: CrmCtx["supabase"], de: string, ate: string) {
+  const { data: etapas, error: ee } = await sb.from("crm_etapas").select("id").eq("tipo", "ganho");
+  if (ee) throw ee;
+  const ganho = new Set((etapas || []).map((e) => Number(e.id))), leads: unknown[] = [];
+  for (let n = 0; n < 10; n++) {
+    const { data, error } = await sb.from("crm_leads").select("campanha,meta_campanha_id,nota,etapa_id").eq("teste", false)
+      .or("meta_campanha_id.not.is.null,campanha.not.is.null").gte("criado_em", de + "T00:00:00-03:00").lt("criado_em", metaDiaMais(ate, 1) + "T00:00:00-03:00")
+      .order("id").range(n * 1000, n * 1000 + 999);
+    if (error) throw error;
+    leads.push(...(data || []).map((l) => ({ c: l.meta_campanha_id || "", nome: l.campanha || "", nota: l.nota, venda: ganho.has(Number(l.etapa_id)) })));
+    if ((data || []).length < 1000) break;
+  }
+  return leads;
+}
+
+async function crmMetaPainel(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const p = metaPeriodo(body);
+  if (!p) return jsonResponse({ error: "Escolha um período de até 93 dias." }, { status: 400 });
+  if (!(Deno.env.get("META_ACCESS_TOKEN") || "").trim()) return jsonResponse({ ok: true, conectado: false });
+  try {
+    const [g, leads] = await Promise.all([metaGuardado(ctx.supabase, `painel:${p.de}:${p.ate}`, body.atualizar === true, () => metaBuscar(p)), metaLeadsCrm(ctx.supabase, p.de, p.ate)]);
+    return jsonResponse({ ok: true, conectado: true, ...(g.dados as Record<string, unknown>), em: g.em, aviso: g.aviso, leads });
+  } catch (e) {
+    if (e instanceof MetaErro) return jsonResponse({ error: e.message }, { status: 400 });
+    throw e;
+  }
+}
+
+// Conjuntos e anúncios de uma campanha, só quando a pessoa abre a linha.
+async function crmMetaCampanha(req: Request, body: Record<string, unknown>) {
+  const ctx = await crmEntradasAuth(req);
+  if ("response" in ctx) return ctx.response;
+  const p = metaPeriodo(body), id = String(body.id || "");
+  if (!p || !/^\d{5,30}$/.test(id)) return jsonResponse({ error: "Campanha ou período inválido." }, { status: 400 });
+  try {
+    const g = await metaGuardado(ctx.supabase, `campanha:${id}:${p.de}:${p.ate}`, false, async () =>
+      (await metaLer(id + "/insights", { level: "ad", fields: "adset_id,adset_name,ad_id,ad_name," + META_CAMPOS, time_range: JSON.stringify({ since: p.de, until: p.ate }) }))
+        .map((l) => ({ conjunto_id: String(l.adset_id), conjunto: String(l.adset_name || "Sem nome"), id: String(l.ad_id), nome: String(l.ad_name || "Sem nome"), ...metaNumeros(l) })));
+    return jsonResponse({ ok: true, anuncios: g.dados });
+  } catch (e) {
+    if (e instanceof MetaErro) return jsonResponse({ error: e.message }, { status: 400 });
+    throw e;
+  }
+}
+
 // Tela Marketing > Entrada de leads: só quem configura.
 async function crmEntradasAuth(req: Request): Promise<CrmCtx | { response: Response }> {
   const ctx = await crmAuth(req);
@@ -4238,6 +4396,14 @@ Deno.serve(async (req) => {
 
     if (action === "crm_regra_salvar") {
       return await crmRegraSalvar(req, body);
+    }
+
+    if (action === "crm_meta_painel") {
+      return await crmMetaPainel(req, body);
+    }
+
+    if (action === "crm_meta_campanha") {
+      return await crmMetaCampanha(req, body);
     }
 
     if (action === "crm_entradas_carregar") {

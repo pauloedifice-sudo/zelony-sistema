@@ -1,5 +1,5 @@
-// Marketing: por enquanto, a tela "Entrada de leads" (por onde o lead chega ao
-// CRM). Campanhas e contas de anúncio da Meta entram nas próximas etapas.
+// Marketing: a tela "Entrada de leads" (por onde o lead chega ao CRM) e o
+// desenho do módulo. Campanhas e contas da Meta ficam em marketing-campanhas.js.
 //
 // MÓDULO PRIVADO, com a mesma trava do CRM: quem libera é a lista crm_acessos
 // no servidor (crmPodeAcessar), e só Dono/Diretor dela (crmPodeConfigurar).
@@ -32,6 +32,7 @@ function mktVazio() {
 
 function mktLimpar() {
   mkt = mktVazio();
+  mkcLimpar();
   const el = crmEl('marketing-content');
   if (el) el.innerHTML = '';
 }
@@ -61,7 +62,7 @@ async function mktCarregar(silencioso) {
 function mktAoAbrirModulo() {
   mkt.modal = false; mkt.chave = ''; mkt.trocarChave = false; mkt.resultado = null;
   renderMarketing();
-  mktCarregar(true);
+  if (mkc.aba === 'leads') mktCarregar(true); else mkcCarregar();
 }
 
 async function mktExecutar(action, payload, ok) {
@@ -190,7 +191,8 @@ function renderMarketing() {
   const alvo = crmEl('marketing-content');
   if (!alvo) return;
   if (!mktPodeAcessar()) { alvo.innerHTML = ''; return; }
-  const topo = `<div class="crm-top"><div><div class="crm-row"><span class="crm-kick">Marketing</span><span class="crm-priv">Privado · só você vê</span></div><div class="crm-h1">Entrada de leads</div><div class="muted sm">Por onde o lead chega ao CRM. O mesmo telefone nunca vira dois leads.</div></div><button class="crm-btn sm" onclick="mktCarregar(true)" title="Atualizar">${crmIcone('refresh')}</button></div>`;
+  const topo = mkcTopoHtml();
+  if (mkc.aba !== 'leads') { alvo.innerHTML = `<div class="crm-wrap">${topo}${mkcHtml()}</div>`; return; }
   if (!mkt.dados) {
     alvo.innerHTML = `<div class="crm-wrap">${topo}<div class="crm-vazio">${mkt.erro ? `<h2>Não foi possível abrir</h2><p>${crmEsc(mkt.erro)}</p><button class="crm-btn gold" onclick="mktCarregar()">Tentar de novo</button>` : '<p>Carregando…</p>'}</div></div>`;
     return;
