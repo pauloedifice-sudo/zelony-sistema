@@ -666,7 +666,7 @@
         <div class="modal-top mt-top">
           <div class="mt-head-copy">
             <div class="modal-title" id="mt-modal-title">Novo Treinamento</div>
-            <div class="mt-head-meta">Categoria do treinamento <span class="mt-cat-chip" id="mt-cat-lbl"></span></div>
+            <div class="mt-head-meta"><label for="mt-cat">Categoria</label> <select class="mt-cat-chip" id="mt-cat" onchange="atualizarMtRegras()"><option>Corretor</option><option>Capitão</option><option>Gerente</option></select></div>
           </div>
           <button class="mclose" onclick="fecharMT()">✕</button>
         </div>
@@ -716,12 +716,12 @@
             <div class="f-field">
               <div class="mt-label-row">
                 <label>Regras da trilha</label>
-                <span class="mt-label-hint">Defina se o curso e obrigatorio e se depende de outro treinamento</span>
+                <span class="mt-label-hint">Defina se o curso é obrigatório e se depende de outro treinamento</span>
               </div>
               <div class="mt-rule-card">
                 <div class="rh-toggle-wrap mt-toggle-wrap">
                   <div>
-                    <div class="rh-toggle-label">Treinamento obrigatorio</div>
+                    <div class="rh-toggle-label">Treinamento obrigatório</div>
                     <div class="rh-toggle-sub">Destaca o curso como prioridade para o colaborador</div>
                   </div>
                   <label class="toggle-switch">
@@ -730,7 +730,7 @@
                   </label>
                 </div>
                 <div class="f-field">
-                  <label>Pre-requisito</label>
+                  <label>Pré-requisito</label>
                   <select id="mt-prereq">
                     <option value="">Nenhum</option>
                   </select>
@@ -741,15 +741,15 @@
 
           <div class="mt-section">
             <div class="mt-section-head">
-              <div class="mt-section-kicker">Conteudo em video</div>
-              <div class="mt-section-sub">Use upload local ou cole o link do YouTube para liberar o video dentro do treinamento.</div>
+              <div class="mt-section-kicker">Conteúdo em vídeo</div>
+              <div class="mt-section-sub">Use upload local ou cole o link do YouTube para liberar o vídeo dentro do treinamento.</div>
             </div>
             <div class="f-field">
-              <label>Videos do treinamento</label>
+              <label>Vídeos do treinamento</label>
               <div class="trein-video-upload" onclick="document.getElementById('mt-videos-input').click()">
                 <div class="trein-video-upload-icon">🎬</div>
                 <div class="trein-video-upload-main">
-                  <strong>Adicionar videos</strong>
+                  <strong>Adicionar vídeos</strong>
                   <span>MP4, WEBM ou MOV · até 80MB por arquivo</span>
                 </div>
                 <button type="button" class="btn-c trein-video-upload-btn">Selecionar</button>
@@ -758,8 +758,8 @@
               <div class="trein-video-link-card">
                 <div class="f-row">
                   <div class="f-field">
-                    <label>Nome do video</label>
-                    <input type="text" id="mt-video-nome" placeholder="Ex: Aula 1 - Apresentacao">
+                    <label>Nome do vídeo</label>
+                    <input type="text" id="mt-video-nome" placeholder="Ex: Aula 1 - Apresentação">
                   </div>
                   <div class="f-field">
                     <label>Link do YouTube</label>
@@ -767,7 +767,7 @@
                   </div>
                 </div>
                 <div class="mt-video-link-actions">
-                  <span class="mt-label-hint">Ao adicionar o link, o video fica disponivel para todos os usuarios desse treinamento.</span>
+                  <span class="mt-label-hint">Ao adicionar o link, o vídeo fica disponível para todos os usuários desse treinamento.</span>
                   <button type="button" class="btn-c" onclick="adicionarMtVideoYoutube()">Adicionar link</button>
                 </div>
               </div>
@@ -1389,17 +1389,7 @@
     </div>
 
     <div class="page hidden" id="mod-trein">
-      <div class="trein-wrap">
-        <div class="trein-top">
-          <div style="font-family:'Playfair Display',serif;font-size:16px;font-weight:500;">Treinamentos</div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            <div class="trein-cats" id="tcats"></div>
-            <div id="btn-add-wrap"></div>
-          </div>
-        </div>
-        <div class="mets" id="trein-stats"></div>
-        <div class="trein-grid" id="trein-grid"></div>
-      </div>
+      <div class="trein-wrap" id="trein-content"></div>
     </div>
 
     <div class="page hidden" id="mod-agendamentos">
@@ -1788,6 +1778,7 @@
 <script src="js/treinamentos-nucleo.js?v=20261224.1"></script>
 <script src="js/treinamentos-paineis-legado.js?v=20261224.1"></script>
 <script src="js/treinamentos-paineis.js?v=20261224.1"></script>
+<script src="js/treinamentos-visual.js?v=20261224.1"></script>
 <script src="js/treinamentos-catalogo.js?v=20261224.1"></script>
 <!-- 10. Documentos: biblioteca de PDFs, visualizacao e download -->
 <script src="js/documentos.js?v=20261224.1"></script>
