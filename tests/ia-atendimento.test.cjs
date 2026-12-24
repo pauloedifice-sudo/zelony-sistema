@@ -125,13 +125,13 @@ test('histórico para a IA começa pelo lead e pula o que não foi enviado', { s
   assert.match(h[3].content, /pessoa da equipe/);
 });
 
-const CFG = { personalidade: 'Fala com calma.', objetivo: '', pergunta_renda: 'R?', pergunta_regiao: 'G?', pergunta_tipo: 'T?', pergunta_nome: 'N?', conhecimento: 'Só na planta.', duvidas: [{ p: 'Tem FGTS?', r: 'Sim.' }, { p: 'x', r: '' }], pode_prometer: 'Visita', nao_pode: '' };
+const CFG = { personalidade: 'Fala com calma.', objetivo: '', pergunta_renda: 'R?', pergunta_regiao: 'G?', pergunta_nome: 'N?', conhecimento: 'Só na planta.', duvidas: [{ p: 'Tem FGTS?', r: 'Sim.' }, { p: 'x', r: '' }], pode_prometer: 'Visita', nao_pode: '' };
 
 test('textos da tela entram nas instruções, sem tirar as regras fixas', { skip: semTipos }, () => {
   const { instrucoes } = funcao();
   const t = instrucoes(CFG, ['Pinhais']);
   for (const parte of ['Fala com calma.', 'Só na planta.', '- Tem FGTS?\n  Sim.', 'Visita', 'Pinhais', 'nem diga que é uma pessoa', 'não negue', 'Não invente valores', 'Não conte ao lead a regra']) assert.ok(t.includes(parte), parte);
-  assert.ok(t.indexOf('G?') < t.indexOf('T?') && t.indexOf('T?') < t.indexOf('R?') && t.indexOf('R?') < t.indexOf('N?'));
+  assert.ok(t.indexOf('G?') < t.indexOf('R?') && t.indexOf('R?') < t.indexOf('N?'));
   assert.doesNotMatch(t, /Objetivo da conversa:|não pode fazer:|undefined|- x/);
   assert.ok(t.indexOf('Regras do atendimento') > t.indexOf('Visita'));
 });
@@ -145,6 +145,7 @@ test('fim das perguntas responde a dúvida do lead, e desqualificado não recebe
   assert.equal(mensagemFinal({ ...cfg, mensagem_fora_regiao: 'Não atendemos aí, {nome}.' }, 0, 'Ana', '', null, new Date(), 'fora'), 'Não atendemos aí, Ana.');
   assert.equal(mensagemFinal({ ...cfg, mensagem_fora_regiao: 'Não atendemos aí.' }, 0, 'Ana', '', null, new Date(), 'rm'), 'Obrigada, Ana!');
   assert.match(instrucoes(CFG, []), /sem perguntar se aceitaria Curitiba/);
+  assert.match(instrucoes(CFG, []), /Nunca pergunte se a pessoa prefere casa ou apartamento/);
   assert.match(instrucoes(CFG, []), /peça o nome já na primeira mensagem/);
   assert.match(instrucoes(CFG, []), /Nunca pergunte da restrição antes de saber a renda/);
   assert.match(situacao({ etapa: 'desqualificado' }, null), /nenhum corretor vai chamar/);
@@ -189,7 +190,7 @@ test('retomada usa a primeira pergunta que falta', { skip: semTipos }, () => {
   const { perguntaPendente } = funcao();
   assert.equal([{}, { renda: 0 }, { renda: 1, regiao: 'rm' }, { renda: 1, regiao: 'rm', nome_situacao: 'sujo' }].map(perguntaPendente).join(), 'regiao,regiao,nome,');
   assert.equal(perguntaPendente({ renda: 1, regiao: 'rm', nome_situacao: 'sujo', sem_nome: true }), 'chamar');
-  assert.equal([{ regiao: 'rm' }, { regiao: 'rm', tipo_imovel: 'casa' }, { regiao: 'rm', renda: 1 }].map(perguntaPendente).join(), 'tipo,renda,nome');
+  assert.equal([{ regiao: 'rm' }, { regiao: 'rm', tipo_imovel: 'casa' }, { regiao: 'rm', renda: 1 }].map(perguntaPendente).join(), 'renda,renda,nome');
 });
 
 test('tela e servidor editam os mesmos ajustes, e o banco tem todos eles', () => {
