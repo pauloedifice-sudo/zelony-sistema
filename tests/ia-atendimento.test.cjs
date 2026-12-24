@@ -145,6 +145,8 @@ test('fim das perguntas responde a dúvida do lead, e desqualificado não recebe
   assert.equal(mensagemFinal({ ...cfg, mensagem_fora_regiao: 'Não atendemos aí, {nome}.' }, 0, 'Ana', '', null, new Date(), 'fora'), 'Não atendemos aí, Ana.');
   assert.equal(mensagemFinal({ ...cfg, mensagem_fora_regiao: 'Não atendemos aí.' }, 0, 'Ana', '', null, new Date(), 'rm'), 'Obrigada, Ana!');
   assert.match(instrucoes(CFG, []), /sem perguntar se aceitaria Curitiba/);
+  assert.match(instrucoes(CFG, []), /peça o nome já na primeira mensagem/);
+  assert.match(instrucoes(CFG, []), /Nunca pergunte da restrição antes de saber a renda/);
   assert.match(situacao({ etapa: 'desqualificado' }, null), /nenhum corretor vai chamar/);
   assert.doesNotMatch(semPromessa('desqualificado', 'Já anotei. Um corretor da Zelony vai te chamar.'), /corretor/);
   assert.equal(semPromessa('desqualificado', 'Obrigada, Ana!'), 'Obrigada, Ana!');
@@ -169,9 +171,24 @@ test('fora do horário e no domingo a mensagem final avisa que o corretor chama 
   assert.equal(partes({ varias_mensagens: true }, '').length, 0);
 });
 
+test('sem nome de gente o lead não vai para a roleta, e a IA pede o nome', { skip: semTipos }, () => {
+  const { semNome, pedirNome } = funcao();
+  const ia = (nome, faltaNome) => ({ dados: { nome }, faltaNome });
+  assert.equal(semNome(ia('Lia', true), null), false);
+  assert.equal(semNome(ia(null, false), 'Maria Santos'), false);
+  assert.equal(semNome(ia(null, true), 'Deus é fiel'), true);
+  assert.equal(semNome(ia(null, false), '🔥'), true);
+  assert.equal(semNome(ia(null, false), null), true);
+  assert.equal(pedirNome('Ótimo! E como você se chama?'), 'Ótimo! E como você se chama?');
+  assert.match(pedirNome('Prontinho! Já passei para o corretor.'), /Como você se chama\?/);
+  const sql = ler('supabase/migrations/20261224002000_ia_nome_obrigatorio.sql');
+  assert.ok(sql.indexOf("'falta_nome', true") < sql.indexOf('crm_receber_lead('));
+});
+
 test('retomada usa a primeira pergunta que falta', { skip: semTipos }, () => {
   const { perguntaPendente } = funcao();
   assert.equal([{}, { renda: 0 }, { renda: 1, regiao: 'rm' }, { renda: 1, regiao: 'rm', nome_situacao: 'sujo' }].map(perguntaPendente).join(), 'regiao,regiao,nome,');
+  assert.equal(perguntaPendente({ renda: 1, regiao: 'rm', nome_situacao: 'sujo', sem_nome: true }), 'chamar');
   assert.equal([{ regiao: 'rm' }, { regiao: 'rm', tipo_imovel: 'casa' }, { regiao: 'rm', renda: 1 }].map(perguntaPendente).join(), 'tipo,renda,nome');
 });
 
