@@ -1426,39 +1426,33 @@
         </div>
         <div class="modal-body md-body">
           <div class="f-field">
-            <label>Titulo do documento *</label>
-            <input type="text" id="md-titulo" placeholder="Ex: Ficha cadastral, Contrato padrao...">
-          </div>
-          <div class="f-row">
-            <div class="f-field">
-              <label>Categoria *</label>
-              <input type="text" id="md-categoria" placeholder="Ex: Contratos, Formularios, RH">
-            </div>
-            <div class="f-field">
-              <label>Status do arquivo</label>
-              <div class="md-file-badge" id="md-file-badge">Nenhum PDF selecionado</div>
-            </div>
+            <label>Título do documento *</label>
+            <input type="text" id="md-titulo" placeholder="Ex: Ficha cadastral, Contrato padrão...">
           </div>
           <div class="f-field">
-            <label>Descricao</label>
-            <textarea id="md-descricao" rows="4" placeholder="Explique quando esse documento deve ser usado e o que ele contem."></textarea>
+            <label>Categoria *</label>
+            <input type="text" id="md-categoria" list="md-categorias" autocomplete="off" placeholder="Ex: Contratos, Formulários, RH">
+            <datalist id="md-categorias"></datalist>
           </div>
           <div class="f-field">
-            <label>Visivel para</label>
+            <label>Descrição</label>
+            <textarea id="md-descricao" rows="3" placeholder="Explique quando esse documento deve ser usado e o que ele contém."></textarea>
+          </div>
+          <div class="f-field">
+            <label>Visível para</label>
             <div class="md-perfis-wrap" id="md-perfis-wrap"></div>
-            <div class="md-file-summary">Nenhum perfil marcado = visivel para todos.</div>
+            <div class="md-file-summary">Sem nenhum perfil marcado, todos conseguem ver.</div>
           </div>
           <div class="f-field">
             <label>Arquivo PDF *</label>
             <div class="md-file-drop" id="md-file-drop" onclick="document.getElementById('md-arquivo').click()">
               <div class="md-file-drop-icon">PDF</div>
               <div class="md-file-drop-main">
-                <strong>Selecionar arquivo</strong>
-                <span>Clique para escolher um PDF e disponibilizar para a equipe.</span>
+                <strong id="md-file-nome">Escolher o PDF</strong>
+                <span id="md-file-info">Clique para escolher um arquivo de até 12 MB</span>
               </div>
             </div>
             <input type="file" id="md-arquivo" accept=".pdf,application/pdf" style="display:none;" onchange="onDocumentoFileChange(event)">
-            <div class="md-file-summary" id="md-file-summary">Selecione um PDF de ate 12 MB.</div>
           </div>
         </div>
         <div class="modal-foot">
@@ -1481,6 +1475,7 @@
           </div>
         </div>
         <div class="modal-body doc-view-body">
+          <div class="doc-view-estado" id="doc-view-estado" hidden></div>
           <iframe id="doc-view-frame" class="doc-view-frame" title="Visualizador de documento"></iframe>
         </div>
       </div>
@@ -1781,6 +1776,7 @@
 <script src="js/treinamentos-visual.js?v=20261224.1"></script>
 <script src="js/treinamentos-catalogo.js?v=20261224.1"></script>
 <!-- 10. Documentos: biblioteca de PDFs, visualizacao e download -->
+<script src="js/documentos-visual.js?v=20261224.1"></script>
 <script src="js/documentos.js?v=20261224.1"></script>
 <!-- 11. UsuÃ¡rios: CRUD, convite, onboarding, trocar senha -->
 <script src="js/usuarios.js?v=20261224.1"></script>

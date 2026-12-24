@@ -3,7 +3,6 @@
 
 let dBusca = '';
 let dCategoria = 'todos';
-let dSelectedToken = '';
 let dEditToken = '';
 let dViewToken = '';
 let dViewBlobUrl = '';
@@ -16,7 +15,6 @@ const DOCUMENTO_MAX_SIZE = 12 * 1024 * 1024;
 
 zSetState('state.ui.documentosBusca', dBusca);
 zSetState('state.ui.documentosCategoria', dCategoria);
-zSetState('state.ui.documentosSelecionado', dSelectedToken);
 
 function docsNorm(value){
   return zUiText(String(value || ''))
@@ -35,6 +33,11 @@ function escHtml(value){
     .replace(/'/g, '&#39;');
 }
 
+// encodeURIComponent não troca o apóstrofo, que quebraria o onclick.
+function docsTokenSeguro(value){
+  return encodeURIComponent(value).replace(/'/g, '%27');
+}
+
 function documentoLocalKey(doc){
   if(!doc) return '';
   return [
@@ -47,7 +50,7 @@ function documentoLocalKey(doc){
 function documentoToken(doc){
   if(!doc) return '';
   if(doc.id != null && String(doc.id) !== '') return `id:${doc.id}`;
-  return `local:${encodeURIComponent(documentoLocalKey(doc))}`;
+  return `local:${docsTokenSeguro(documentoLocalKey(doc))}`;
 }
 
 function getDocumentoPorToken(token){
@@ -75,16 +78,20 @@ function podeGerirDocumentos(){
   return DOCUMENTO_ROLES_GESTAO.includes(role);
 }
 
+function getPerfilNomeDocumento(codigo){
+  return String((RD[codigo] && RD[codigo].role) || codigo).replace('Capitao', 'Capitão');
+}
+
 function getDocumentoPerfisSelecionaveis(){
   // RD[codigo].nome e o primeiro nome da pessoa (usado no avatar), nao o
   // perfil — o rotulo do checkbox precisa do perfil (RD[codigo].role).
-  return Object.keys(RD).map(codigo => ({ codigo, nome: RD[codigo].role }));
+  return Object.keys(RD).map(codigo => ({ codigo, nome: getPerfilNomeDocumento(codigo) }));
 }
 
 function getDocumentoPerfisLabel(perfisPermitidos){
   const lista = Array.isArray(perfisPermitidos) ? perfisPermitidos : [];
   if(!lista.length) return zUiText('Todos os perfis');
-  return lista.map(codigo => (RD[codigo] && RD[codigo].role) || codigo).join(', ');
+  return lista.map(getPerfilNomeDocumento).join(', ');
 }
 
 function documentoVisivelParaPerfilAtual(doc){
@@ -100,15 +107,9 @@ function fmtDocumentoData(value){
   return data.toLocaleDateString('pt-BR');
 }
 
-function getDocumentoStatusLabel(doc){
-  if(doc && doc.storagePath) return zUiText('Compartilhado via Storage');
-  if(doc && doc.id) return zUiText('Compartilhado via banco');
-  return zUiText('Salvo localmente');
-}
-
 function getCategoriasDocumentos(){
   const categorias = new Set();
-  DOCUMENTOS.forEach(doc => {
+  getDocumentosBase().forEach(doc => {
     const categoria = String(doc && doc.categoria || '').trim();
     if(categoria) categorias.add(categoria);
   });
@@ -118,6 +119,7 @@ function getCategoriasDocumentos(){
 function getDocumentosBase(){
   return DOCUMENTOS
     .filter(doc => doc && doc.publicado !== false)
+    .filter(doc => podeGerirDocumentos() || documentoVisivelParaPerfilAtual(doc))
     .slice()
     .sort(documentoSorter);
 }
@@ -126,7 +128,6 @@ function getDocumentosVisiveis(){
   const busca = docsNorm(dBusca);
   const categoria = docsNorm(dCategoria);
   return getDocumentosBase().filter(doc => {
-    if(!podeGerirDocumentos() && !documentoVisivelParaPerfilAtual(doc)) return false;
     if(categoria !== 'todos' && docsNorm(doc.categoria) !== categoria) return false;
     if(!busca) return true;
     const alvo = [
@@ -134,8 +135,7 @@ function getDocumentosVisiveis(){
       doc.categoria,
       doc.descricao,
       doc.arquivoNome,
-      doc.criadoPor,
-      getDocumentoStatusLabel(doc)
+      doc.criadoPor
     ].map(docsNorm).join(' ');
     return alvo.includes(busca);
   });
@@ -145,196 +145,33 @@ function persistirDocumentosUI(){
   zSetState('state.data.documentos', DOCUMENTOS);
   zSetState('state.ui.documentosBusca', dBusca);
   zSetState('state.ui.documentosCategoria', dCategoria);
-  zSetState('state.ui.documentosSelecionado', dSelectedToken);
   salvarLS();
 }
 
-function garantirDocumentoSelecionado(lista){
-  if(!Array.isArray(lista) || !lista.length){
-    dSelectedToken = '';
-    zSetState('state.ui.documentosSelecionado', dSelectedToken);
-    return null;
-  }
-  const atual = getDocumentoPorToken(dSelectedToken);
-  if(atual){
-    const tokenAtual = documentoToken(atual);
-    if(lista.some(doc => documentoToken(doc) === tokenAtual)){
-      dSelectedToken = tokenAtual;
-      zSetState('state.ui.documentosSelecionado', dSelectedToken);
-      return atual;
-    }
-  }
-  dSelectedToken = documentoToken(lista[0]);
-  zSetState('state.ui.documentosSelecionado', dSelectedToken);
-  return lista[0];
-}
-
-function renderDocumentoCard(doc, ativo){
-  const token = documentoToken(doc);
-  const descricao = String(doc.descricao || '').trim();
-  const tags = [
-    `<span class="docs-card-tag cat">${escHtml(doc.categoria || 'Geral')}</span>`,
-    doc.storagePath
-      ? `<span class="docs-card-tag cat">${escHtml(zUiText('Storage'))}</span>`
-      : !doc.id
-        ? `<span class="docs-card-tag local">${escHtml(zUiText('Local'))}</span>`
-        : '',
-    (Array.isArray(doc.perfisPermitidos) && doc.perfisPermitidos.length)
-      ? `<span class="docs-card-tag local">${escHtml(zUiText('Restrito'))}</span>`
-      : ''
-  ].join('');
-
-  return `
-    <button type="button" class="docs-card ${ativo ? 'active' : ''}" onclick="selecionarDocumento('${token}')">
-      <div class="docs-card-top">
-        <div class="docs-card-icon">PDF</div>
-        <div class="docs-card-main">
-          <div class="docs-card-tags">${tags}</div>
-          <div class="docs-card-title">${escHtml(doc.titulo || 'Documento sem titulo')}</div>
-          <div class="docs-card-desc">${escHtml(descricao || zUiText('Documento pronto para consulta da equipe.'))}</div>
-          <div class="docs-card-meta">
-            <span>${escHtml(fmtTamanho(doc.size || 0))}</span>
-            <span>${escHtml(fmtDocumentoData(doc.atualizadoEm))}</span>
-            <span>${escHtml(doc.arquivoNome || 'arquivo.pdf')}</span>
-          </div>
-        </div>
-        <div class="docs-card-arrow">&rsaquo;</div>
-      </div>
-    </button>
-  `;
-}
-
-function renderDocumentoPainel(doc){
-  const token = documentoToken(doc);
-  const criadoPor = String(doc.criadoPor || '').trim();
-  const descricao = String(doc.descricao || '').trim();
-  const statusArquivo = getDocumentoStatusLabel(doc);
-  const notaStorage = doc.storagePath
-    ? zUiText('Este arquivo esta sendo servido pelo Supabase Storage.')
-    : doc.id
-      ? zUiText('Este arquivo ainda esta salvo diretamente no banco e pode ser migrado ao editar o documento.')
-      : zUiText('No momento ele tambem esta mantido no cache local deste navegador.');
-
-  return `
-    <div class="docs-detail-panel">
-      <div class="docs-preview">
-        <div class="docs-preview-main">
-          <div class="docs-preview-badge">${zUiText('Biblioteca em PDF')}</div>
-          <div class="docs-detail-title">${escHtml(doc.titulo || 'Documento sem titulo')}</div>
-          <div class="docs-detail-copy">${escHtml(descricao || zUiText('Este arquivo esta disponivel para consulta e download pelos usuarios do sistema.'))}</div>
-          <div class="docs-detail-meta">
-            <span>${escHtml(doc.categoria || 'Geral')}</span>
-            <span>${escHtml(fmtTamanho(doc.size || 0))}</span>
-            <span>${escHtml(statusArquivo)}</span>
-            <span>${escHtml(`${zUiText('Atualizado em')} ${fmtDocumentoData(doc.atualizadoEm)}`)}</span>
-            ${criadoPor ? `<span>${escHtml(`${zUiText('Publicado por')} ${criadoPor}`)}</span>` : ''}
-            <span>${escHtml(`${zUiText('Visivel para')}: ${getDocumentoPerfisLabel(doc.perfisPermitidos)}`)}</span>
-          </div>
-        </div>
-      </div>
-      <div class="docs-detail-actions">
-        <button class="btn-s" type="button" onclick="visualizarDocumento('${token}')">${zUiText('Visualizar PDF')}</button>
-        <button class="btn-c" type="button" onclick="baixarDocumento('${token}')">${zUiText('Baixar arquivo')}</button>
-        ${podeGerirDocumentos() ? `<button class="btn-c" type="button" onclick="abrirModalDocumento('${token}')">${zUiText('Editar')}</button>` : ''}
-        ${podeGerirDocumentos() ? `<button class="btn-c" type="button" style="border-color:#E4B1A4;color:#B65239;background:#FFF8F5;" onclick="excluirDocumento('${token}')">${zUiText('Excluir')}</button>` : ''}
-      </div>
-      <div class="docs-note">
-        <strong>${zUiText('Arquivo selecionado')}:</strong> ${escHtml(doc.arquivoNome || 'arquivo.pdf')}<br>
-        ${zUiText('Os usuarios podem abrir este PDF no sistema ou baixar uma copia pronta para uso.')} ${escHtml(notaStorage)}
-      </div>
-    </div>
-  `;
-}
-
-function renderDocumentos(options = {}){
+function renderDocumentos(){
   const wrap = document.getElementById('documentos-content');
   if(!wrap) return;
 
-  const docs = getDocumentosVisiveis();
   const categorias = getCategoriasDocumentos();
-  const selecionado = garantirDocumentoSelecionado(docs);
-  const base = getDocumentosBase();
-  const totalDocs = base.length;
-  const totalCategorias = Math.max(0, categorias.length - 1);
-  const totalBytes = base.reduce((acc, doc)=>acc + (parseInt(doc.size,10) || 0), 0);
+  if(!categorias.some(cat => docsNorm(cat) === docsNorm(dCategoria))){
+    dCategoria = 'todos';
+    zSetState('state.ui.documentosCategoria', dCategoria);
+  }
 
-  wrap.innerHTML = `
-    <div class="docs-hero">
-      <div>
-        <div class="docs-eyebrow">${zUiText('Central de arquivos')}</div>
-        <h2>${zUiText('Documentos prontos para a equipe')}</h2>
-        <p>${zUiText('Organize PDFs oficiais em um unico lugar para que os usuarios possam consultar, visualizar e baixar sempre a versao mais atualizada.')}</p>
-        <div class="docs-stats">
-          <div class="docs-stat"><strong>${totalDocs}</strong><span>${zUiText('documentos publicados')}</span></div>
-          <div class="docs-stat"><strong>${totalCategorias}</strong><span>${zUiText('categorias ativas')}</span></div>
-          <div class="docs-stat"><strong>${escHtml(fmtTamanho(totalBytes))}</strong><span>${zUiText('volume total em PDF')}</span></div>
-        </div>
-      </div>
-      <div class="docs-side">
-        <div>
-          <div class="docs-side-title">${zUiText('Biblioteca compartilhada')}</div>
-          <div class="docs-side-copy">${zUiText(podeGerirDocumentos() ? 'Voce pode adicionar, atualizar ou remover arquivos da base sempre que precisar.' : 'Seu perfil pode consultar os documentos liberados e baixar os PDFs prontos para uso imediato.')}</div>
-        </div>
-        <div class="docs-side-foot">
-          <span>${zUiText(`${docs.length} documento(s) no filtro atual`)}</span>
-          ${podeGerirDocumentos()
-            ? `<button type="button" class="btn-add-trein" onclick="abrirModalDocumento()">${zUiText('Novo PDF')}</button>`
-            : `<span>${zUiText('Consulta liberada para todos os usuarios')}</span>`}
-        </div>
-      </div>
-    </div>
-    <div class="docs-toolbar">
-      <div class="docs-search">
-        <span>&#128270;</span>
-        <input id="docs-busca" type="text" value="${escHtml(dBusca)}" placeholder="${zUiText('Buscar por titulo, categoria ou descricao...')}" oninput="setDBusca(this.value)">
-      </div>
-      <div class="docs-filter-actions">
-        ${categorias.map(cat => `
-          <button type="button" class="docs-cat ${docsNorm(dCategoria) === docsNorm(cat) ? 'active' : ''}" onclick="setDCategoria(decodeURIComponent('${encodeURIComponent(cat)}'))">
-            ${escHtml(cat === 'todos' ? zUiText('Todas') : cat)}
-          </button>
-        `).join('')}
-        ${(dBusca || docsNorm(dCategoria) !== 'todos') ? `<button type="button" class="docs-cat" onclick="limparFiltrosDocumentos()">${zUiText('Limpar filtros')}</button>` : ''}
-      </div>
-    </div>
-    <div class="docs-shell">
-      <div class="docs-list-col">
-        ${docs.length ? `<div class="docs-list">${docs.map(doc => renderDocumentoCard(doc, selecionado && documentoToken(doc) === documentoToken(selecionado))).join('')}</div>` : `
-          <div class="docs-empty-state">
-            <div class="docs-empty-icon">&#128236;</div>
-            <div class="docs-empty-title">${zUiText('Nenhum documento encontrado')}</div>
-            <div class="docs-empty-copy">${zUiText(dBusca || docsNorm(dCategoria) !== 'todos' ? 'Ajuste a busca ou troque a categoria selecionada para encontrar outro arquivo.' : 'Assim que os PDFs forem cadastrados, eles aparecerao aqui para consulta da equipe.')}</div>
-          </div>
-        `}
-      </div>
-      <div class="docs-detail-col">
-        ${selecionado ? renderDocumentoPainel(selecionado) : `
-          <div class="docs-detail-empty">
-            <div class="docs-empty-icon">&#128196;</div>
-            <div class="docs-empty-title">${zUiText('Selecione um documento')}</div>
-            <div class="docs-empty-copy">${zUiText('Escolha um item da lista para ver os detalhes, abrir o PDF no sistema ou baixar o arquivo.')}</div>
-          </div>
-        `}
-      </div>
-    </div>
-  `;
-
-  if(options.focusSearch){
-    setTimeout(() => {
-      const input = document.getElementById('docs-busca');
-      if(input){
-        input.focus();
-        const pos = input.value.length;
-        input.setSelectionRange(pos, pos);
-      }
-    }, 0);
+  const busca = document.activeElement && document.activeElement.id === 'docs-busca' ? document.activeElement : null;
+  const cursor = busca ? [busca.selectionStart, busca.selectionEnd] : null;
+  wrap.innerHTML = dcxHtml(getDocumentosBase(), getDocumentosVisiveis(), categorias);
+  if(cursor){
+    const campo = document.getElementById('docs-busca');
+    campo.focus({ preventScroll: true });
+    campo.setSelectionRange(cursor[0], cursor[1]);
   }
 }
 
 function setDBusca(value){
   dBusca = String(value || '');
   zSetState('state.ui.documentosBusca', dBusca);
-  renderDocumentos({ focusSearch:true });
+  renderDocumentos();
 }
 
 function setDCategoria(value){
@@ -351,17 +188,12 @@ function limparFiltrosDocumentos(){
   renderDocumentos();
 }
 
-function selecionarDocumento(token){
-  dSelectedToken = token || '';
-  zSetState('state.ui.documentosSelecionado', dSelectedToken);
-  renderDocumentos();
-}
-
 function preencherModalDocumento(doc){
   document.getElementById('md-title').textContent = zUiText(doc ? 'Editar documento' : 'Novo documento');
   document.getElementById('md-titulo').value = doc ? (doc.titulo || '') : '';
   document.getElementById('md-categoria').value = doc ? (doc.categoria || '') : '';
   document.getElementById('md-descricao').value = doc ? (doc.descricao || '') : '';
+  document.getElementById('md-categorias').innerHTML = getCategoriasDocumentos().slice(1).map(cat => `<option value="${escHtml(cat)}"></option>`).join('');
   renderPerfisCheckboxesDocumento(doc ? (doc.perfisPermitidos || []) : []);
   dFileObj = null;
   dFileDataUrl = doc ? (doc.dataUrl || '') : '';
@@ -394,7 +226,7 @@ function lerPerfisSelecionadosDocumento(){
 
 function abrirModalDocumento(token = ''){
   if(!podeGerirDocumentos()){
-    showToast(zUiText('⚠️'), zUiText('Seu perfil nao tem permissao para gerenciar documentos.'));
+    showToast(zUiText('⚠️'), zUiText('Seu perfil não tem permissão para gerenciar documentos.'));
     return;
   }
   const doc = token ? getDocumentoPorToken(token) : null;
@@ -421,20 +253,16 @@ function handleBackdropDocumento(event){
 }
 
 function renderResumoArquivoDocumento(){
-  const badge = document.getElementById('md-file-badge');
   const drop = document.getElementById('md-file-drop');
-  const summary = document.getElementById('md-file-summary');
-  if(!badge || !drop || !summary) return;
+  const nome = document.getElementById('md-file-nome');
+  const info = document.getElementById('md-file-info');
+  if(!drop || !nome || !info) return;
 
-  if(dFileMeta){
-    badge.textContent = dFileMeta.name;
-    summary.textContent = `${zUiText('Arquivo pronto')}: ${dFileMeta.name} | ${fmtTamanho(dFileMeta.size || 0)}`;
-    drop.classList.add('has-file');
-  }else{
-    badge.textContent = zUiText('Nenhum PDF selecionado');
-    summary.textContent = zUiText('Selecione um PDF de ate 12 MB.');
-    drop.classList.remove('has-file');
-  }
+  drop.classList.toggle('has-file', !!dFileMeta);
+  nome.textContent = dFileMeta ? dFileMeta.name : zUiText('Escolher o PDF');
+  info.textContent = dFileMeta
+    ? [dcxTamanho(dFileMeta.size), zUiText('Clique para trocar o arquivo')].filter(Boolean).join(' · ')
+    : zUiText('Clique para escolher um arquivo de até 12 MB');
 }
 
 function toggleSalvarDocumento(loading){
@@ -504,7 +332,7 @@ async function onDocumentoFileChange(event){
 
   if(file.size > DOCUMENTO_MAX_SIZE){
     if(input) input.value = '';
-    showToast(zUiText('⚠️'), zUiText('O PDF ultrapassa o limite de 12 MB para este modulo.'));
+    showToast(zUiText('⚠️'), zUiText('O PDF ultrapassa o limite de 12 MB para este módulo.'));
     return;
   }
 
@@ -524,14 +352,14 @@ async function onDocumentoFileChange(event){
     dFileDataUrl = '';
     dFileMeta = null;
     renderResumoArquivoDocumento();
-    showToast(zUiText('❌'), zUiText('Nao foi possivel carregar o PDF selecionado.'));
+    showToast(zUiText('❌'), zUiText('Não foi possível carregar o PDF selecionado.'));
   }
 }
 
 async function salvarDocumento(){
   if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({mensagem:'Sem conexão com o Supabase. Os documentos estão em modo consulta.'})) return;
   if(!podeGerirDocumentos()){
-    showToast(zUiText('⚠️'), zUiText('Seu perfil nao tem permissao para gerenciar documentos.'));
+    showToast(zUiText('⚠️'), zUiText('Seu perfil não tem permissão para gerenciar documentos.'));
     return;
   }
 
@@ -552,7 +380,7 @@ async function salvarDocumento(){
   const precisaMigrarStorage = !fileFoiAlterado && !!(atual && !atual.storagePath && atual.dataUrl);
 
   if(!titulo){
-    showToast(zUiText('⚠️'), zUiText('Informe o titulo do documento.'));
+    showToast(zUiText('⚠️'), zUiText('Informe o título do documento.'));
     document.getElementById('md-titulo').focus();
     return;
   }
@@ -621,18 +449,16 @@ async function salvarDocumento(){
       destino.storageBucket = '';
       destino.storagePath = '';
       DOCUMENTOS.sort(documentoSorter);
-      dSelectedToken = documentoToken(destino);
       persistirDocumentosUI();
       toggleSalvarDocumento(false);
       fecharModalDocumento();
       renderDocumentos();
-      showToast(zUiText('⚠️'), zUiText('Nao foi possivel enviar o PDF para o Supabase Storage. O documento ficou salvo apenas localmente neste navegador.'));
+      showToast(zUiText('⚠️'), zUiText('Não foi possível enviar o PDF. O documento ficou salvo só neste navegador.'));
       return;
     }
   }
 
   DOCUMENTOS.sort(documentoSorter);
-  dSelectedToken = documentoToken(destino);
   persistirDocumentosUI();
 
   let toastIcon = zUiText('✅');
@@ -641,7 +467,6 @@ async function salvarDocumento(){
   try{
     await dbSalvarDocumento(destino, atual && atual.id ? atual.id : null);
     if(destino.storagePath) destino.dataUrl = '';
-    dSelectedToken = documentoToken(destino);
     persistirDocumentosUI();
     if(storageAntigoParaExcluir){
       dbExcluirDocumentoArquivo(storageAntigoParaExcluir).catch(err=>console.warn('Falha ao excluir PDF antigo do Storage:', err));
@@ -656,8 +481,8 @@ async function salvarDocumento(){
     }
     toastIcon = zUiText('⚠️');
     toastMsg = zUiText(eraNovo
-      ? 'Documento salvo localmente. Se quiser compartilhar com todos os usuarios, confirme a tabela documentos e o bucket no Supabase.'
-      : 'Documento atualizado localmente. A sincronizacao com o banco nao foi concluida.');
+      ? 'O documento ficou salvo só neste navegador e ainda não aparece para a equipe. Tente salvar de novo.'
+      : 'A alteração ficou salva só neste navegador. Tente salvar de novo.');
     persistirDocumentosUI();
   }
 
@@ -670,7 +495,7 @@ async function salvarDocumento(){
 async function excluirDocumento(token){
   if(typeof appPodePersistirNoSupabase==='function'&&!appPodePersistirNoSupabase({mensagem:'Sem conexão com o Supabase. Os documentos estão em modo consulta.'})) return;
   if(!podeGerirDocumentos()){
-    showToast(zUiText('⚠️'), zUiText('Seu perfil nao tem permissao para excluir documentos.'));
+    showToast(zUiText('⚠️'), zUiText('Seu perfil não tem permissão para excluir documentos.'));
     return;
   }
 
@@ -682,7 +507,6 @@ async function excluirDocumento(token){
   if(idx < 0) return;
 
   DOCUMENTOS.splice(idx, 1);
-  if(dSelectedToken === token) dSelectedToken = '';
   persistirDocumentosUI();
   renderDocumentos();
 
@@ -691,40 +515,52 @@ async function excluirDocumento(token){
     if(doc.storageBucket && doc.storagePath){
       dbExcluirDocumentoArquivo(doc).catch(err=>console.warn('Falha ao excluir PDF do Storage:', err));
     }
-    showToast(zUiText('✅'), zUiText('Documento excluido com sucesso.'));
+    showToast(zUiText('✅'), zUiText('Documento excluído com sucesso.'));
   }catch(e){
     console.warn('Falha ao excluir documento do Supabase:', e);
-    showToast(zUiText('⚠️'), zUiText('Documento removido localmente, mas nao foi possivel excluir do banco.'));
+    showToast(zUiText('⚠️'), zUiText('Documento removido localmente, mas não foi possível excluir do banco.'));
   }
+}
+
+function mostrarEstadoViewerDocumento(texto){
+  const estado = document.getElementById('doc-view-estado');
+  if(!estado) return;
+  estado.textContent = zUiText(texto);
+  estado.hidden = !texto;
 }
 
 async function visualizarDocumento(token){
   const doc = getDocumentoPorToken(token);
   if(!doc){
-    showToast(zUiText('⚠️'), zUiText('Nao foi possivel localizar o PDF deste documento.'));
+    showToast(zUiText('⚠️'), zUiText('Não foi possível localizar o PDF deste documento.'));
     return;
   }
 
   const frame = document.getElementById('doc-view-frame');
   const modal = document.getElementById('m-doc-view');
-  const subtitulo = `${doc.categoria || 'Geral'} | ${fmtTamanho(doc.size || 0)} | ${zUiText('Atualizado em')} ${fmtDocumentoData(doc.atualizadoEm)}`;
+  const subtitulo = [doc.categoria || 'Geral', dcxTamanho(doc.size), `${zUiText('Atualizado em')} ${fmtDocumentoData(doc.atualizadoEm)}`].filter(Boolean).join(' · ');
 
   dViewToken = token;
   document.getElementById('doc-view-title').textContent = zUiText(doc.titulo || 'Documento');
   document.getElementById('doc-view-sub').textContent = subtitulo;
   if(frame) frame.src = 'about:blank';
+  mostrarEstadoViewerDocumento('Carregando documento...');
   if(modal) modal.classList.add('show');
 
   try{
     const blob = await obterBlobDocumento(doc);
+    if(dViewToken !== token) return;
     if(!blob) throw new Error('pdf-blob-empty');
     liberarBlobViewerDocumento();
     dViewBlobUrl = URL.createObjectURL(blob);
     if(frame) frame.src = `${dViewBlobUrl}#toolbar=1&navpanes=0&scrollbar=1`;
+    mostrarEstadoViewerDocumento('');
   }catch(e){
     console.warn('Falha ao preparar preview do PDF:', e);
+    if(dViewToken !== token) return;
+    mostrarEstadoViewerDocumento('Não foi possível abrir este PDF. Tente baixar o arquivo.');
     if(frame) frame.src = 'about:blank';
-    showToast(zUiText('⚠️'), zUiText('Nao foi possivel abrir este PDF para visualizacao.'));
+    showToast(zUiText('⚠️'), zUiText('Não foi possível abrir este PDF para visualizacao.'));
   }
 }
 
@@ -742,7 +578,7 @@ function handleBackdropViewerDocumento(event){
 async function baixarDocumento(token){
   const doc = getDocumentoPorToken(token);
   if(!doc){
-    showToast(zUiText('⚠️'), zUiText('Nao foi possivel localizar o PDF para download.'));
+    showToast(zUiText('⚠️'), zUiText('Não foi possível localizar o PDF para download.'));
     return;
   }
 
@@ -759,7 +595,7 @@ async function baixarDocumento(token){
     setTimeout(()=>URL.revokeObjectURL(url), 1500);
   }catch(e){
     console.warn('Falha ao baixar documento:', e);
-    showToast(zUiText('⚠️'), zUiText('Nao foi possivel baixar este PDF agora.'));
+    showToast(zUiText('⚠️'), zUiText('Não foi possível baixar este PDF agora.'));
   }
 }
 
